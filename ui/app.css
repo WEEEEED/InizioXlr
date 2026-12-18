@@ -244,8 +244,9 @@ kbd{font:inherit;font-size:10px;background:var(--well);border:1px solid var(--li
 
 /* ===== الميكسر مثل GoXLR Mini: FADERS | MUTE | MIXER ===== */
 .mx{display:flex;flex-direction:column}
-.mxrow{display:flex;justify-content:center;align-items:stretch;gap:24px;height:clamp(290px,calc(100vh - var(--dk) - 166px),400px);margin:auto 0;min-width:0}
-body{--dk:252px}body.nodeck{--dk:0px}
+/* --pgh: ارتفاع الصفحة كامل، عشان القسائم تعبيها بدون فراغ تحتها */
+.mxrow{display:flex;justify-content:center;align-items:stretch;gap:24px;height:max(290px,var(--pgh));min-width:0}
+body{--dk:252px}body.nodeck{--dk:0px}.pg{--pgh:calc(100vh - var(--dk) - 135px)}
 .box{padding:16px 24px 24px;display:flex;flex-direction:column;gap:14px}
 .box>.ph{flex:none;font-size:15px;font-weight:500;letter-spacing:.14em;color:var(--tx)}
 .box .sbh{height:34px;font-size:13.5px;font-weight:500;letter-spacing:.14em;color:var(--tx)}
@@ -269,10 +270,10 @@ body{--dk:252px}body.nodeck{--dk:0px}
 [dir=ltr] .mub .bigm .hold{transform-origin:left}
 .mub .bigm.pressing .hold{transform:scaleX(1);transition:transform .5s linear}
 .mub .bigm>*:not(.hold){position:relative}
-.mxb{flex:0 1 auto;min-width:300px;padding-inline:20px}
+.mxb{flex:1 1 auto;min-width:300px;padding-inline:20px}
 .strips{flex:1;min-height:0;display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;padding-bottom:4px}
-.grp{display:flex;flex:none;gap:4px}
-.strip{width:92px;flex:none;display:flex;flex-direction:column;align-items:stretch;background:var(--sub);position:relative}
+.grp{display:flex;flex:1 0 auto;gap:4px}
+.strip{flex:1 0 92px;display:flex;flex-direction:column;align-items:stretch;background:var(--sub);position:relative}
 .shd{height:44px;flex:none;display:flex;align-items:center;justify-content:center;padding:0 4px;font-size:13.5px;font-weight:400;letter-spacing:.1em;text-transform:uppercase;color:var(--tx);text-align:center;line-height:1.15;position:relative}
 .shd span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .shd .fb{position:absolute;top:0;inset-inline-start:0;min-width:16px;height:16px;display:grid;place-items:center;font-style:normal;font-size:10px;font-weight:700;color:var(--sel);background:var(--acc);letter-spacing:0}
@@ -322,23 +323,23 @@ body.light .vsl .tr{background:#b9c1bd}
 .rc.na::after{display:none}
 .rc.pop{animation:pop .3s var(--e)}
 @keyframes pop{40%{transform:scale(1.2)}}
-.rt3{padding:14px 18px 18px;overflow:auto;max-width:100%;display:flex;flex-direction:column;align-items:center}
+.rt3{padding:14px 18px 18px;overflow:auto;width:100%;min-height:var(--pgh);display:flex;flex-direction:column;align-items:center}
 .rt3 .rth{font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--tx);margin:2px 0 12px}
-.rt3 table{border-collapse:separate;border-spacing:4px}
+.rt3 table{border-collapse:separate;border-spacing:4px;flex:1;width:100%}
 .rt3 th,.rt3 td{border-radius:3px}
 .rt3 th.nb{background:transparent}
 .rt3 th.rtin{background:var(--hd);height:34px;font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--tx)}
 .rt3 th.ih{background:var(--hd);height:36px;min-width:98px;padding:0 10px;font-size:14px;font-weight:500;color:var(--tx);white-space:nowrap}
 .rt3 td.rtout{background:var(--hd);width:32px;padding:0}
 .rt3 td.rtout span{display:block;writing-mode:vertical-rl;transform:rotate(180deg);margin:auto;font-size:12.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--tx2)}
-.rt3 td.ol{background:var(--hd);padding:0 12px;height:38px;min-width:104px;max-width:126px;text-align:center;font-size:14px;line-height:1.15;color:var(--tx)}
-.rt3 td.cx{background:var(--item);padding:0;height:38px}
+.rt3 td.ol{background:var(--hd);padding:0 12px;height:38px;width:126px;min-width:100px;text-align:center;font-size:14px;line-height:1.15;color:var(--tx)}
+.rt3 td.cx{background:var(--item);padding:0;height:38px;position:relative}
 .rt3 td.cx.na{background:var(--sub);opacity:.5}
-.rtk{width:100%;height:100%;min-height:38px;display:grid;place-items:center;background:transparent;border:0;border-radius:3px;cursor:pointer;transition:background var(--t1)}
+.rtk{position:absolute;inset:0;width:100%;height:100%;display:grid;place-items:center;background:transparent;border:0;border-radius:3px;cursor:pointer;transition:background var(--t1)}
 .rtk:hover{background:rgba(255,255,255,.06)}
 body.light .rtk:hover{background:rgba(0,0,0,.05)}
 .rtk:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
-.rtk svg{width:20px;height:20px;transform:scale(.3);opacity:0;transition:transform .22s var(--e),opacity .14s}
+.rtk svg{width:22px;height:22px;transform:scale(.3);opacity:0;transition:transform .22s var(--e),opacity .14s}
 .rtk svg circle{fill:var(--acc)}
 .rtk svg path{fill:none;stroke:var(--panel);stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
 .rtk.on svg{transform:scale(1);opacity:1}
@@ -705,9 +706,9 @@ body.na .fxh.on .fxpw,body.na .qb.qfx.wait{animation:none}
 body.na .advb,body.na .advh i{transition:none}
 
 /* ---------- الساوند بورد ---------- */
-.sbrow{display:flex;justify-content:center;align-items:stretch;gap:24px;height:clamp(358px,calc(100vh - var(--dk) - 166px),470px);margin:auto 0;min-width:0}
+.sbrow{display:flex;justify-content:center;align-items:stretch;gap:24px;height:max(358px,var(--pgh));min-width:0}
 .sbp .box{gap:14px;min-height:0}
-.sbb{flex:1 1 600px;min-width:470px;max-width:900px}
+.sbb{flex:1 1 600px;min-width:470px}
 .rcb{flex:0 1 310px;min-width:270px}
 .sbb .sbx{flex:1}
 .rcb{justify-content:flex-start}
@@ -745,7 +746,7 @@ body.na .advb,body.na .advh i{transition:none}
 @keyframes sbrun{from{background-position:-50% 0}to{background-position:150% 0}}
 .sbft{display:flex;gap:8px;align-items:center;flex:none}
 .sbft .sp{flex:1}
-@media (max-width:1100px){.rcb{flex-basis:270px}}
+@media (max-width:1100px){.rcb{flex-basis:270px}.rt3 th.ih{min-width:84px;padding:0 4px}.rt3 td.ol{width:auto}}
 .sbft .btn{white-space:nowrap;flex:none}
 .sbft .vrow{display:flex;min-width:0;align-items:center;gap:10px;font-size:12.5px;color:var(--tx2);white-space:nowrap;margin-inline-end:8px}
 .sbft .vrow .hs{flex:0 1 120px;width:120px;min-width:50px}

@@ -333,6 +333,10 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
     }
 }
 
+/// قناة السامبل ما توصل لأي مخرج
+fn sb_lost(r: &[bool; 6], two: bool) -> bool {
+    !(r[0] || r[1] || r[2] || r[4] || (r[5] && two))
+}
 fn rival_up() -> bool {
     // المكسر الوهمي ما يشاركنا فيه أحد، فما نقفل برنامج الشخص وقت التجربة
     #[cfg(debug_assertions)]
@@ -1392,20 +1396,21 @@ impl Engine {
             let _ = std::fs::remove_file(Self::sb_dir().join(&f));
         }
     }
-    /// أول مرة نحط صوت: نوصل قناة السامبل للسماعات والشات والستريم لو كانت مو موصلة لشي
+    /// قناة السامبل مو موصلة لأي مكان: الزر بيشتغل وما يسمعه أحد، فنوصلها للسماعات والشات والستريم
     fn sb_route_init(&mut self) {
-        if self.st.sb.routed {
+        // الستريم 2 ما ينحسب لو الجهاز ما يعرفه
+        let two = self.dev.is_none() || self.feat.mix2;
+        if !sb_lost(&self.st.route[7], two) {
             return;
         }
-        self.st.sb.routed = true;
-        if self.st.route[7].iter().all(|x| !x) {
-            self.st.route[7] = [true, true, true, false, false, true];
-            if self.dev.is_some() {
-                let r = self.route(7);
-                self.guard(r);
-            }
-            self.sb_mon_sync();
+        self.st.route[7] = [true, true, true, false, false, true];
+        if self.dev.is_some() {
+            let r = self.route(7);
+            self.guard(r);
         }
+        self.sb_mon_sync();
+        self.mark();
+        self.push_state();
     }
     fn sb_set(&mut self, i: usize, file: String, name: String) {
         if i >= self.st.sb.slots.len() || file.contains(['/', '\\']) {
@@ -1924,7 +1929,6 @@ impl Engine {
                     self.hear_me()?;
                 }
                 if i == 7 {
-                    self.st.sb.routed = true;
                     self.sb_mon_sync();
                 }
                 if connected {
@@ -2541,6 +2545,19 @@ mod tests {
         // انفصل وهو ينتظر: من أول
         assert!(!p.ready(false, s(3000)) && !p.ready(true, s(3100)));
         assert!(!p.ready(false, s(3200)) && !p.ready(true, s(5300)) && p.ready(true, s(7300)));
+    }
+    #[test]
+    fn buttons_reach_someone() {
+        assert!(sb_lost(&[false; 6], true));
+        // جهاز ما عنده ستريم 2: علامته الباقية ما توصل لأحد
+        let two = [false, false, false, false, false, true];
+        assert!(sb_lost(&two, false) && !sb_lost(&two, true));
+        // أي مخرج شغال = اختياره، ما نلمسه
+        for o in [0, 1, 2, 4] {
+            let mut r = [false; 6];
+            r[o] = true;
+            assert!(!sb_lost(&r, false));
+        }
     }
     #[test]
     fn no_loud_moment() {
