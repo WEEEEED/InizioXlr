@@ -136,96 +136,11 @@ pub struct Mic {
     pub bleep: i8,
     pub gate_mode: u8,
     pub comp_select: u8,
-    /// ضبط كل نوع مايك لحاله، عشان يرجع له نفسه لو بدّل ورجع
-    pub keep: [Option<Tone>; 3],
 }
 impl Default for Mic {
     fn default() -> Self {
-        Mic { kind: 0, gain: [40, 30, 30], gate: Gate::default(), comp: Comp::default(), eq: [0; 6], freq: [90.0, 160.0, 480.0, 1500.0, 4500.0, 7800.0], deess: 0, bleep: -20, gate_mode: 2, comp_select: 1, keep: [None, None, None] }
+        Mic { kind: 0, gain: [40, 30, 30], gate: Gate::default(), comp: Comp::default(), eq: [0; 6], freq: [90.0, 160.0, 480.0, 1500.0, 4500.0, 7800.0], deess: 0, bleep: -20, gate_mode: 2, comp_select: 1 }
     }
-}
-
-/// ضبط المايك كله ما عدا نوعه وكسبه
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(default)]
-pub struct Tone {
-    pub gate: Gate,
-    pub comp: Comp,
-    pub eq: [i8; 6],
-    pub freq: [f32; 6],
-    pub deess: u8,
-}
-impl Default for Tone {
-    fn default() -> Self {
-        Mic::default().tone()
-    }
-}
-/// الضبط الجاهز لكل نوع مايك: نفس الملفات اللي تجي مع GoXLR App (Dynamic، Condenser، Headset)، والكبير غير الميني
-pub fn ready(mini: bool, kind: u8) -> (u16, Tone) {
-    let (gain, thr, makeup, deess, eq, freq) = match (mini, kind) {
-        (true, 0) => (50, -23, 9, 40, [0, 0, 1, 1, -1, 2], [30.0, 152.0, 496.0, 1500.0, 2600.0, 8200.0]),
-        (true, 1) => (35, -23, 9, 25, [0; 6], [30.0, 148.0, 563.0, 1300.0, 3800.0, 12000.0]),
-        (true, _) => (25, -18, 8, 40, [-9, 8, -2, -1, -1, 2], [30.0, 124.0, 538.0, 1500.0, 3300.0, 12200.0]),
-        (false, 0) => (45, -15, 11, 25, [0, 0, 1, 1, 2, 3], [30.0, 120.0, 500.0, 1000.0, 4400.0, 12000.0]),
-        (false, 1) => (30, -15, 11, 40, [0; 6], [30.0, 120.0, 500.0, 1000.0, 4400.0, 12000.0]),
-        (false, _) => (20, -15, 11, 40, [-9, 2, -3, -2, 2, 3], [30.0, 120.0, 500.0, 1000.0, 4400.0, 12000.0]),
-    };
-    let gate = Gate { on: true, thr: -50, atten: 80, attack: 0, release: 9, amount: 15 };
-    (gain, Tone { gate, comp: Comp { thr, ratio: 11, attack: 0, release: 9, makeup }, eq, freq, deess })
-}
-impl Mic {
-    pub fn tone(&self) -> Tone {
-        Tone { gate: self.gate.clone(), comp: self.comp.clone(), eq: self.eq, freq: self.freq, deess: self.deess }
-    }
-    fn set_tone(&mut self, t: Tone) {
-        self.gate = t.gate;
-        self.comp = t.comp;
-        self.eq = t.eq;
-        self.freq = t.freq;
-        self.deess = t.deess;
-        self.gate_mode = 2;
-        self.comp_select = 1;
-    }
-    /// ما انضبط منه شي: الكومبريسر والإيكولايزر والصفير كلها على الصفر
-    pub fn flat(&self) -> bool {
-        self.comp.thr == 0 && self.comp.makeup == 0 && self.deess == 0 && self.eq == [0; 6]
-    }
-    /// الضبط الجاهز لنوع المايك الحالي. الكسب اللي ضبطه الشخص بنفسه ما نلمسه
-    pub fn set_ready(&mut self, mini: bool) {
-        let k = self.kind.min(2) as usize;
-        let (g, t) = ready(mini, self.kind);
-        if self.gain[k] == Mic::default().gain[k] || self.gain[k] == 30 {
-            self.gain[k] = g;
-        }
-        self.set_tone(t);
-    }
-    /// اختار نوع المايك: ينحفظ ضبط القديم ويرجع ضبط الجديد، وأول مرة ياخذ الجاهز. يرجع true لو تغير الضبط
-    pub fn pick(&mut self, kind: u8, mini: bool) -> bool {
-        let (old, new) = (self.kind.min(2) as usize, kind.min(2) as usize);
-        if old == new && !self.flat() {
-            return false;
-        }
-        if old != new && !self.flat() {
-            self.keep[old] = Some(self.tone());
-        }
-        self.kind = new as u8;
-        match self.keep[new].take() {
-            Some(t) if old != new => self.set_tone(t),
-            _ => self.set_ready(mini),
-        }
-        true
-    }
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-#[serde(default)]
-pub struct Scene {
-    pub id: String,
-    pub name: String,
-    pub vol: Vec<u8>,
-    pub route: Vec<[bool; 6]>,
-    pub mutes: Vec<(bool, bool)>,
-    pub cough: (bool, bool),
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -241,7 +156,6 @@ pub struct State {
     pub anim: Anim,
     pub mic: Mic,
     pub monitor: u8, // اللي تسمعه بالسماعات: 0 مكسة السماعات، 1 الستريم، 2 شات مايك، 4 لاين أوت
-    pub scenes: Vec<Scene>,
     pub source: String,
     pub fx: crate::voice::Fx,
     pub sb: Sb,
@@ -271,7 +185,6 @@ impl Default for State {
             anim: Anim::default(),
             mic: Mic::default(),
             monitor: 0,
-            scenes: vec![],
             source: String::new(),
             fx: crate::voice::Fx::default(),
             sb: Sb::default(),

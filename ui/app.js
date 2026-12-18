@@ -15,7 +15,6 @@ const I = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>',
   micoff: '<path d="M3 3l18 18M9 9v2a3 3 0 0 0 5.1 2.1M15 9.3V6a3 3 0 0 0-5.7-1.3"/><path d="M19 11a7 7 0 0 1-1.1 3.7M5 11a7 7 0 0 0 11.5 5.4M12 18v3M8 21h8"/>',
   light: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
-  scenes: '<path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
   chat: '<path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l1.9-5.4A8.4 8.4 0 1 1 21 11.5z"/>',
@@ -90,13 +89,13 @@ const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24">${I[n] || ''
 // ---------- النصوص ----------
 const L = {
   ar: {
-    nav: { mixer: 'الميكسر', route: 'التوجيه', mic: 'المايك', fx: 'مغيّر الصوت', sb: 'الساوند بورد', light: 'الإضاءة', scenes: 'المشاهد', settings: 'النظام' },
+    nav: { mixer: 'الميكسر', route: 'التوجيه', mic: 'المايك', fx: 'مغيّر الصوت', sb: 'الساوند بورد', light: 'الإضاءة', settings: 'النظام' },
     sub_set: 'الإعدادات', sub_light: 'الإضاءة', bx_faders: 'الفيدرات', bx_channel: 'الفيدر', bx_input: 'الصوت', bx_mute: 'الكتم', bx_option: 'وش ينكتم', bx_mixer: 'الميكسر', mute_now: 'اكتم الحين',
-    hint: { sb: 'حط صوت في أي خانة وشغّله بزره من أي مكان، حتى وانت داخل لعبة', mixer: 'كبّر وصغّر أي صوت بأزرار + و − أو اسحب الفيدر أو استخدم عجلة الماوس', route: 'اضغط أي مربع عشان توديه للمخرج أو تشيله', mic: 'الصوت يمشي من اليمين: الكسب ثم البوابة ثم الكومبريسر', fx: 'اختار صوت، واضغط اسمع صوتك عشان تسمع التغيير بنفسك', light: 'اضغط على أي جزء في صورة الجهاز فوق عشان تعدل لونه', scenes: 'اضغط المشهد عشان يتطبق على طول', settings: 'كل التغييرات تنحفظ تلقائي' },
+    hint: { sb: 'حط صوت في أي خانة وشغّله بزره من أي مكان، حتى وانت داخل لعبة', mixer: 'كبّر وصغّر أي صوت بأزرار + و − أو اسحب الفيدر أو استخدم عجلة الماوس', route: 'اضغط أي مربع عشان توديه للمخرج أو تشيله', mic: 'الصوت يمشي من اليمين: الكسب ثم البوابة ثم الكومبريسر', fx: 'اختار صوت، واضغط اسمع صوتك عشان تسمع التغيير بنفسك', light: 'اضغط على أي جزء في صورة الجهاز فوق عشان تعدل لونه', settings: 'كل التغييرات تنحفظ تلقائي' },
     ch: ['المايك', 'لاين إن', 'الكونسول', 'النظام', 'اللعبة', 'الشات', 'السامبل', 'الموسيقى', 'السماعات', 'مراقبة المايك', 'لاين أوت'],
     outs: ['السماعات', 'الستريم', 'شات مايك', 'السامبلر', 'لاين أوت', 'الستريم 2'],
     inputs: 'المداخل', outputs: 'المخارج', faders_row: 'الفيدرات في الجهاز', to_fader: 'على فيدر', on_fader: 'فيدر',
-    quick: 'تحكم سريع', hp_vol: 'صوت السماعات', keys_any: 'من أي مكان', scenes_tab: 'المشاهد', prof_tab: 'بروفايلات GoXLR', all_sc: 'كل المشاهد', save_now: 'احفظ الحالي', qmt: 'اسمع صوتك', qmon: 'اسمع الستريم',
+    quick: 'تحكم سريع', hp_vol: 'صوت السماعات', keys_any: 'من أي مكان', prof_tab: 'بروفايلات GoXLR', qmt: 'اسمع صوتك', qmon: 'اسمع الستريم',
     hide_dev: 'اخفي الجهاز', show_dev: 'اظهر الجهاز', lang_ar: 'عربي', lang_en: 'English', dark: 'داكن', lightm: 'فاتح',
     fader: 'فيدر', mute: 'كتم', muted: 'مكتوم', muted_all: 'الكل',
     mfn: ['كتم كامل', 'كتم عن الستريم', 'كتم عن الشات', 'كتم عن السماعات', 'كتم عن اللاين أوت', 'كتم عن الستريم 2', 'كتم عن الستريمين'],
@@ -120,8 +119,6 @@ const L = {
     themes: 'ثيمات جاهزة', anims: 'حركة الإضاءة', anim_m: { 5: 'بدون', 0: 'قوس قزح كلاسيك', 1: 'قوس قزح غامق', 2: 'قوس قزح فاتح', 3: 'بسيط', 4: 'تموج', 10: 'نبض', 11: 'دوران الألوان', 12: 'موجة', 13: 'شرطة', 14: 'نار', 15: 'شفق' },
     speed: 'السرعة', bright: 'ألوان ساطعة في الجهاز', bright_n: 'كل لون يطلع بأقوى إضاءة عشان يبان واضح', pick_hint: 'اضغط على أي جزء في صورة الجهاز وغيّر لونه على طول', an_hw: 'من الجهاز', an_sw: 'من البرنامج',
     m1: 'الشدة', m2: 'النطاق', wf: 'اتجاه الشلال', wfs: ['لتحت', 'لفوق', 'بدون'], noanim: 'حركة الإضاءة تحتاج إصدار أحدث للجهاز',
-    sc_ph: 'اسم المشهد، مثلا: لعب، ستريم، سهرة', sc_save: 'احفظ الحالي', sc_empty: 'ما عندك مشاهد للحين', sc_empty_n: 'اضبط الأصوات اللي تبيها واحفظها هنا، وتقدر تحط لها اختصار',
-    applied: 'تم تطبيق المشهد', saved: 'انحفظ المشهد', rename: 'غيّر الاسم', del: 'احذف', hk: 'اختصار',
     look: 'الشكل', skins: 'الثيمات', skins_n: 'شكل البرنامج كامل: الخلفية والألوان والحدود', skin0: 'الأصلي', skdev: 'لوّن الجهاز مثل الثيم', skdev_n: 'يغيّر إضاءة المكسر نفسه لألوان الثيم', skdev_ok: 'تلوّن الجهاز', anim: 'الأنميشن', anim_n: 'حركات ناعمة بكل مكان', accent: 'لون البرنامج', lang: 'اللغة', mode: 'الوضع',
     run: 'التشغيل', autostart: 'يشتغل مع الويندوز', autostart_n: 'يفتح بالخلفية ويضبط الجهاز أول ما يشتغل الكمبيوتر',
     takeover: 'يسكر GoXLR App تلقائي', takeover_n: 'لو اشتغل البرنامج الرسمي يسكره عشان ما يتضاربون',
@@ -154,7 +151,7 @@ const L = {
     fx_reset: 'رجّع صوتي طبيعي', fx_reset_done: 'رجع صوتك طبيعي', sz_n: 'حرّك الشريط عشان تضخّم صوتك أو تصغّره', sz_deep: 'أضخم', sz_high: 'أصغر', sz_nat: 'طبيعي',
     adv: 'تعديل متقدم', adv_n: 'الطبقة والحنجرة والروبوت والصدى وغيرها',
     imp: 'من GoXLR App', imp_n: 'خذ إعداداتك من البرنامج الرسمي', prof: 'البروفايل', micprof: 'بروفايل المايك', do_imp: 'استورد', imported: 'تم الاستيراد وانطبق على الجهاز', tuned: 'انضبط كل شي على نوع مايكك',
-    ms_btn: 'ضبط تلقائي', ms_t: 'ضبط المايك', ms_0: 'نسمع غرفتك ثم صوتك، ونضبط لك الكسب والبوابة والكومبريسر والصفير والإيكولايزر. تاخذ عشر ثواني.', ms_ready: 'الجاهز بدون سماع', ms_go: 'ابدأ', ms_q: 'لا تتكلم', ms_qn: 'نسمع صوت الغرفة', ms_s: 'تكلم الحين', ms_sn: 'سولف بصوتك العادي لين يخلص الشريط', ms_d: 'مايكك جاهز', ms_dn: 'لو صوتك الحين ما عجبك رجّع القديم', ms_e: 'ما سمعت صوتك', ms_en: 'تأكد إن المايك موصول ونوعه صحيح، وجرّب مرة ثانية', ms_undo: 'رجّع القديم', ms_ok: 'تمام', ms_again: 'جرّب مرة ثانية', ms_x: 'إلغاء', no_files: 'ما فيه ملفات',
+    no_files: 'ما فيه ملفات',
     reset_off: 'رجّع إعدادات GoXLR App', sure: 'اضغط مرة ثانية للتأكيد', done: 'تم',
     device: 'الجهاز', model: 'الموديل', serial: 'الرقم التسلسلي', fw: 'إصدار الجهاز', drv: 'التعريف', made: 'تاريخ الصنع',
     reconnect: 'أعد الاتصال', reapply: 'أعد إرسال الإعدادات', datadir: 'مجلد الإعدادات', sound: 'إعدادات الصوت', quit: 'سكّر InizioXlr', ver: 'الإصدار',
@@ -172,14 +169,14 @@ const L = {
     }
   },
   en: {
-    nav: { mixer: 'Mixer', route: 'Routing', mic: 'Mic', fx: 'Voice Changer', sb: 'Soundboard', light: 'Lighting', scenes: 'Scenes', settings: 'System' },
+    nav: { mixer: 'Mixer', route: 'Routing', mic: 'Mic', fx: 'Voice Changer', sb: 'Soundboard', light: 'Lighting', settings: 'System' },
     chs: ['Mic', 'Line In', 'Console', 'System', 'Game', 'Chat', 'Sample', 'Music', 'Phones', 'Mic Mon', 'Line Out'],
     sub_set: 'Settings', sub_light: 'Lighting', bx_faders: 'Faders', bx_channel: 'Channel', bx_input: 'Input', bx_mute: 'Mute', bx_option: 'Option', bx_mixer: 'Mixer', mute_now: 'Mute now',
-    hint: { sb: 'Put a sound in any slot and play it with its key from anywhere, even inside a game', mixer: 'Raise or lower any sound with + and −, drag the fader or use the mouse wheel', route: 'Click a square to send a source to that output or take it off', mic: 'Sound flows left to right: gain, gate, then compressor', fx: 'Pick a voice, then press Hear yourself to hear the change', light: 'Click any part of the device picture above to change its colour', scenes: 'Click a scene to apply it right away', settings: 'Everything saves on its own' },
+    hint: { sb: 'Put a sound in any slot and play it with its key from anywhere, even inside a game', mixer: 'Raise or lower any sound with + and −, drag the fader or use the mouse wheel', route: 'Click a square to send a source to that output or take it off', mic: 'Sound flows left to right: gain, gate, then compressor', fx: 'Pick a voice, then press Hear yourself to hear the change', light: 'Click any part of the device picture above to change its colour', settings: 'Everything saves on its own' },
     ch: ['Mic', 'Line In', 'Console', 'System', 'Game', 'Chat', 'Samples', 'Music', 'Headphones', 'Mic Monitor', 'Line Out'],
     outs: ['Headphones', 'Stream', 'Chat Mic', 'Sampler', 'Line Out', 'Stream 2'],
     inputs: 'Inputs', outputs: 'Outputs', faders_row: 'Device faders', to_fader: 'To fader', on_fader: 'Fader',
-    quick: 'Quick control', hp_vol: 'Headphones', keys_any: 'From anywhere', scenes_tab: 'Scenes', prof_tab: 'GoXLR profiles', all_sc: 'All scenes', save_now: 'Save', qmt: 'Hear me', qmon: 'Hear stream',
+    quick: 'Quick control', hp_vol: 'Headphones', keys_any: 'From anywhere', prof_tab: 'GoXLR profiles', qmt: 'Hear me', qmon: 'Hear stream',
     hide_dev: 'Hide device', show_dev: 'Show device', lang_ar: 'عربي', lang_en: 'English', dark: 'Dark', lightm: 'Light',
     fader: 'Fader', mute: 'Mute', muted: 'Muted', muted_all: 'All',
     mfn: ['Mute all', 'Mute to stream', 'Mute to chat', 'Mute to headphones', 'Mute to line out', 'Mute to stream 2', 'Mute to both streams'],
@@ -203,8 +200,6 @@ const L = {
     themes: 'Ready themes', anims: 'Light animation', anim_m: { 5: 'None', 0: 'Retro rainbow', 1: 'Dark rainbow', 2: 'Bright rainbow', 3: 'Simple', 4: 'Ripple', 10: 'Breathe', 11: 'Colour cycle', 12: 'Wave', 13: 'Police', 14: 'Fire', 15: 'Aurora' },
     speed: 'Speed', bright: 'Bright colours on the device', bright_n: 'Every colour at full brightness so it shows clearly', pick_hint: 'Click any part of the device picture to change its colour', an_hw: 'From the device', an_sw: 'From the app',
     m1: 'Strength', m2: 'Range', wf: 'Waterfall', wfs: ['Down', 'Up', 'Off'], noanim: 'Light animation needs newer device firmware',
-    sc_ph: 'Scene name, like: Gaming, Stream, Night', sc_save: 'Save current', sc_empty: 'No scenes yet', sc_empty_n: 'Set the volumes you like and save them here, you can give each one a hotkey',
-    applied: 'Scene applied', saved: 'Scene saved', rename: 'Rename', del: 'Delete', hk: 'Hotkey',
     look: 'Look', skins: 'Themes', skins_n: 'The whole app: background, colours and edges', skin0: 'Classic', skdev: 'Match the device', skdev_n: 'Sets the mixer lights to the theme colours', skdev_ok: 'Device colours set', anim: 'Animations', anim_n: 'Smooth motion everywhere', accent: 'App colour', lang: 'Language', mode: 'Mode',
     run: 'Startup', autostart: 'Start with Windows', autostart_n: 'Opens in the background and sets up the device at boot',
     takeover: 'Close GoXLR App automatically', takeover_n: 'If the official app starts it gets closed so they do not fight',
@@ -237,7 +232,7 @@ const L = {
     fx_reset: 'Back to my voice', fx_reset_done: 'Your voice is back to normal', sz_n: 'Move the bar to make your voice deeper or higher', sz_deep: 'Deeper', sz_high: 'Higher', sz_nat: 'Natural',
     adv: 'Advanced', adv_n: 'Pitch, throat, robot, echo and more',
     imp: 'From GoXLR App', imp_n: 'Bring your settings over from the official app', prof: 'Profile', micprof: 'Mic profile', do_imp: 'Import', imported: 'Imported and applied to the device', tuned: 'Everything is set for your mic type',
-    ms_btn: 'Auto setup', ms_t: 'Mic setup', ms_0: 'We listen to your room, then to your voice, and set the gain, gate, compressor, de-esser and equalizer for you. It takes ten seconds.', ms_ready: 'Skip the listening', ms_go: 'Start', ms_q: 'Stay quiet', ms_qn: 'Listening to the room', ms_s: 'Now talk', ms_sn: 'Speak in your normal voice until the bar fills', ms_d: 'Your mic is ready', ms_dn: 'Not happy with the sound? Undo brings the old settings back', ms_e: 'Couldn\'t hear you', ms_en: 'Check that the mic is plugged in and its type is right, then try again', ms_undo: 'Undo', ms_ok: 'Done', ms_again: 'Try again', ms_x: 'Cancel', no_files: 'No files',
+    no_files: 'No files',
     reset_off: 'Reload GoXLR App settings', sure: 'Click again to confirm', done: 'Done',
     device: 'Device', model: 'Model', serial: 'Serial', fw: 'Firmware', drv: 'Driver', made: 'Made',
     reconnect: 'Reconnect', reapply: 'Resend settings', datadir: 'Settings folder', sound: 'Sound settings', quit: 'Quit InizioXlr', ver: 'Version',
@@ -310,7 +305,7 @@ const isRtl = () => C.lang !== 'en';
 let C = { theme: 'dark', anim: true, lang: 'ar', accent: DEF_ACC, skin: '', skin_acc: '', step: 5, hotkeys: {}, autostart: true, takeover: true, tray: true, osd: true };
 let S = null, D = { conn: false, msg: 'search' }, P = { profiles: [], mics: [], last: '', last_mic: '' }, VER = '1.0.0', BAD = [];
 let page = 'mixer', binds = [], lvs = [], skey = '', LVL = -72, FXL = -72, booted = false, LT = 'f0';
-let deckTab = store('tab') || 'sc', lastSc = store('sc') || '', profSel = '';
+let profSel = '';
 
 function bind(f) { binds.push(f); }
 // حركات البرنامج: نحرك صورة الجهاز مع الجهاز
@@ -542,7 +537,7 @@ function render(animate, keepDeck) {
   sync();
 }
 function structKey() {
-  return JSON.stringify([page, S.faders.map(f => f.ch), S.scenes.map(s => s.id + s.name), S.mix2, C.lang, page === 'settings' || page === 'scenes' ? [C.hotkeys, BAD] : 0, page === 'light' ? [D.anim, LT] : 0, page === 'fx' && S.full && devFull() ? dialMax(0) : 0, page === 'sb' ? [S.sb.slots.map(x => x.file + '|' + x.name), C.hotkeys, BAD] : 0]);
+  return JSON.stringify([page, S.faders.map(f => f.ch), S.mix2, C.lang, page === 'settings' ? [C.hotkeys, BAD] : 0, page === 'light' ? [D.anim, LT] : 0, page === 'fx' && S.full && devFull() ? dialMax(0) : 0, page === 'sb' ? [S.sb.slots.map(x => x.file + '|' + x.name), C.hotkeys, BAD] : 0]);
 }
 
 // ---------- الثيم ----------
@@ -823,62 +818,36 @@ function muteHold(b, f) {
   b.onpointerup = () => { if (!down) return; down = false; clearTimeout(ht); b.classList.remove('pressing'); if (!held) post({ t: 'mute', f, hold: false }); };
   b.onpointerleave = () => { if (!down) return; down = false; clearTimeout(ht); b.classList.remove('pressing'); };
 }
-function applyScene(id) {
-  post({ t: 'scene', id }); lastSc = id; store('sc', id);
-  $$('[data-sc]').forEach(x => x.classList.toggle('on', x.dataset.sc === id));
-  toast(t('applied'));
-}
-function saveScene(name) {
-  const n = (name || '').trim() || (T().nav.scenes + ' ' + (S.scenes.length + 1));
-  post({ t: 'scene_save', name: n }); toast(t('saved'));
-}
-
-// ---------- الجزء العلوي: المشاهد + الجهاز + التحكم السريع ----------
+// ---------- الجزء العلوي: البروفايلات + الجهاز + التحكم السريع ----------
 function buildDeck() {
   const d = $('#deck');
   const first = !d.firstElementChild;
   d.replaceChildren(leftPanel(), devPanel());
   if (first && C.anim) d.classList.add('enter');
 }
+// الملف اللي كان شغال في GoXLR App. اسمه ينكتب هناك مع الامتداد أو بدونه
+const lastFile = (list, last) => { const n = x => x.replace(/\.goxlr(micprofile)?$/i, '').toLowerCase(); return list.find(x => last && n(x) === n(last)); };
 function leftPanel() {
-  const p = el(`<div class="panel lp"><div class="ptabs"><button data-k="sc">${ic('scenes')}<span>${esc(t('scenes_tab'))}</span></button><button data-k="pr">${ic('import')}<span>${esc(t('prof_tab'))}</span></button></div><div class="plist"></div><div class="pbar"></div></div>`);
-  $$('.ptabs button', p).forEach(b => { b.classList.toggle('on', b.dataset.k === deckTab); b.onclick = () => { if (deckTab === b.dataset.k) return; deckTab = b.dataset.k; store('tab', deckTab); const n = leftPanel(); p.replaceWith(n); sync(); }; });
+  const p = el(`<div class="panel lp"><div class="ptabs"><b>${esc(t('prof_tab'))}</b></div><div class="plist"></div><div class="pbar"></div></div>`);
   const list = $('.plist', p), bar = $('.pbar', p);
-  if (deckTab === 'sc') {
-    if (!S.scenes.length) list.appendChild(el(`<div class="pe">${ic('scenes')}<span>${esc(t('sc_empty'))}</span></div>`));
-    S.scenes.forEach(sc => {
-      const hk = C.hotkeys['scene:' + sc.id];
-      const b = el(`<button class="pi" data-sc="${esc(sc.id)}"><i></i><span></span>${hk ? `<em>${keyHtml(hk)}</em>` : ''}</button>`);
-      $('span', b).textContent = sc.name;
-      b.classList.toggle('on', sc.id === lastSc);
-      b.onclick = () => applyScene(sc.id);
-      list.appendChild(b);
-    });
-    const sv = el(`<button class="btn sm pri">${ic('plus')}<span>${esc(t('save_now'))}</span></button>`);
-    sv.onclick = () => saveScene('');
-    const al = el(`<button class="btn sm">${ic('scenes')}<span>${esc(t('all_sc'))}</span></button>`);
-    al.onclick = () => go('scenes');
-    bar.append(sv, al);
-  } else {
-    if (!P.profiles.length) list.appendChild(el(`<div class="pe">${ic('import')}<span>${esc(t('no_files'))}</span></div>`));
-    if (!profSel || !P.profiles.includes(profSel)) profSel = P.profiles.find(x => x.replace(/\.goxlr$/i, '') === P.last) || P.profiles[0] || '';
-    P.profiles.forEach(x => {
-      const b = el(`<button class="pi"><i></i><span></span></button>`);
-      $('span', b).textContent = x.replace(/\.goxlr$/i, '');
-      b.classList.toggle('on', x === profSel);
-      b.onclick = () => { profSel = x; $$('.pi', list).forEach(y => y.classList.toggle('on', y === b)); };
-      list.appendChild(b);
-    });
-    const im = el(`<button class="btn sm pri">${ic('import')}<span>${esc(t('do_imp'))}</span></button>`);
-    im.onclick = () => {
-      if (!profSel) return;
-      if (!im.dataset.sure) { im.dataset.sure = 1; $('span', im).textContent = t('sure'); setTimeout(() => { delete im.dataset.sure; $('span', im).textContent = t('do_imp'); }, 2600); return; }
-      delete im.dataset.sure; $('span', im).textContent = t('do_imp');
-      const mic = P.mics.find(x => x.replace(/\.goxlrmicprofile$/i, '') === P.last_mic) || P.mics[0] || '';
-      post({ t: 'import', p: profSel, mic });
-    };
-    bar.append(im);
-  }
+  if (!P.profiles.length) list.appendChild(el(`<div class="pe">${ic('import')}<span>${esc(t('no_files'))}</span></div>`));
+  if (!profSel || !P.profiles.includes(profSel)) profSel = lastFile(P.profiles, P.last) || P.profiles[0] || '';
+  P.profiles.forEach(x => {
+    const b = el(`<button class="pi"><i></i><span></span></button>`);
+    $('span', b).textContent = x.replace(/\.goxlr$/i, '');
+    b.classList.toggle('on', x === profSel);
+    b.onclick = () => { profSel = x; $$('.pi', list).forEach(y => y.classList.toggle('on', y === b)); };
+    list.appendChild(b);
+  });
+  const im = el(`<button class="btn sm pri">${ic('import')}<span>${esc(t('do_imp'))}</span></button>`);
+  im.onclick = () => {
+    if (!profSel) return;
+    if (!im.dataset.sure) { im.dataset.sure = 1; $('span', im).textContent = t('sure'); setTimeout(() => { delete im.dataset.sure; $('span', im).textContent = t('do_imp'); }, 2600); return; }
+    delete im.dataset.sure; $('span', im).textContent = t('do_imp');
+    const mic = lastFile(P.mics, P.last_mic) || '';
+    post({ t: 'import', p: profSel, mic });
+  };
+  bar.append(im);
   return p;
 }
 function devPanel() {
@@ -1355,10 +1324,6 @@ function pMic() {
     bind(() => b.classList.toggle('on', S.mic.kind === i));
     $('.lst', b1).appendChild(b);
   });
-  const au = el(`<button class="mau">${ic('spark')}<span>${esc(t('ms_btn'))}</span></button>`);
-  au.onclick = () => micSetup();
-  bind(() => au.disabled = !D.conn);
-  $('.lst', b1).append(el('<i class="sp"></i>'), au);
   const gi = () => Math.min(S.mic.kind, 2);
   $('.gw', b1).append(vs({ label: t('gain'), min: 0, max: 72, get: () => S.mic.gain[gi()], set: v => { S.mic.gain[gi()] = v; micSet('gain', v); }, fmt: v => v + ' dB' }), micMeter(false, true));
   c1.append(b1, el(`<p class="pn">${esc(t('gain_n'))}</p>`));
@@ -1402,80 +1367,6 @@ function pMic() {
   eqCanvas($('canvas', c5), $('.eqb', c5));
   root.appendChild(c5);
   return root;
-}
-// ضبط المايك تلقائي: نسمع الغرفة ثم الصوت
-let MS = null;
-const msSend = (k, v) => post({ t: 'mic', k, v });
-const pctl = (a, p) => { const b = [...a].sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(b.length * p))]; };
-function msGain(d) {
-  const g = clamp(Math.round(MS.gain + d), 0, 72);
-  MS.noise = Math.max(-72, MS.noise + g - MS.gain); MS.gain = g; msSend('gain', g);
-}
-function msEnd(undo) {
-  if (!MS) return;
-  clearInterval(MS.iv);
-  if (undo && MS.touched) msSend('put', MS.prev);
-  if (MS.cal) msSend('cal', false);
-  const a = $('#mset'); MS = null;
-  if (a) { a.classList.remove('in'); setTimeout(() => a.remove(), 220); }
-}
-function msShow(st) {
-  MS.st = st; MS.t0 = performance.now(); MS.v = [];
-  const a = $('#mset'), run = st === 'q' || st === 's', m = S.mic;
-  const btn = (c, k, pri) => `<button class="btn sm ${c}${pri ? ' pri' : ''}">${esc(t(k))}</button>`;
-  const head = { i: 'ms_t', q: 'ms_q', s: 'ms_s', d: 'ms_d', e: 'ms_e' }[st], note = { i: 'ms_0', q: 'ms_qn', s: 'ms_sn', d: 'ms_dn', e: 'ms_en' }[st];
-  const big = v => `<b dir="ltr">${v}</b>`;
-  const rows = st !== 'd' ? '' : `<div class="msr">${[[t('gain'), MS.gain + ' dB'], [t('gate'), MS.thr + ' dB'], [t('comp'), m.comp.thr + ' dB · ' + RATIO[m.comp.ratio] + ':1'], [t('deess'), m.deess + '%']].map(([l, v]) => `<div><span>${esc(l)}</span>${big(v)}</div>`).join('')}</div>`;
-  a.innerHTML = `<div class="dlg ms-${st}"><div class="dh">${ic(st === 'd' ? 'check' : 'mic')}<b>${esc(t(head))}</b></div><p>${esc(t(note))}</p>${run ? '<div class="msl"><i></i></div><div class="msp"><i></i></div>' : rows}<div class="db">${st === 'i' ? btn('rdy', 'ms_ready') : ''}${st === 'd' ? btn('und', 'ms_undo') : ''}<span class="sp"></span>${st === 'd' ? '' : btn('x', 'ms_x')}${st === 'i' ? btn('go', 'ms_go', 1) : st === 'e' ? btn('go', 'ms_again', 1) : st === 'd' ? btn('ok', 'ms_ok', 1) : ''}</div></div>`;
-  const on = (c, f) => { const b = $('.' + c, a); if (b) b.onclick = f; };
-  on('x', () => msEnd(true)); on('und', () => msEnd(true)); on('ok', () => msEnd(false));
-  on('rdy', () => { MS.touched = true; msSend('ready', 0); msEnd(false); toast(t('tuned')); });
-  on('go', msStart);
-  ($('.pri', a) || a).focus({ preventScroll: true });
-}
-function micSetup() {
-  if (MS || !D.conn) return;
-  const a = el('<div id="mset" tabindex="-1"></div>'); document.body.appendChild(a); a.offsetWidth; a.classList.add('in');
-  MS = { prev: JSON.parse(JSON.stringify(S.mic)), v: [], gain: 0, noise: -72 };
-  a.onkeydown = e => { if (e.key === 'Escape') msEnd(true); };
-  msShow('i');
-}
-function msStart() {
-  MS.touched = MS.cal = true; MS.pass = 0; MS.noise = -72;
-  msSend('cal', true); msSend('ready', 0);
-  clearInterval(MS.iv); MS.iv = setInterval(msTick, 60);
-  msShow('q');
-}
-const MSQ = 3000, MSS = 7600;
-function msTick() {
-  const dt = performance.now() - MS.t0, a = $('#mset');
-  const bar = $('.msp i', a); if (bar) bar.style.width = clamp(dt / (MS.st === 'q' ? MSQ : MSS), 0, 1) * 100 + '%';
-  if (MS.st === 'q') {
-    if (dt < MSQ) return;
-    if (!MS.v.length) return msFail();
-    MS.gain = S.mic.gain[Math.min(S.mic.kind, 2)]; MS.noise = pctl(MS.v, .9);
-    return msShow('s');
-  }
-  const talk = () => MS.v.filter(x => x > MS.noise + 8);
-  if (MS.pass === 0 && dt > 3700) {
-    const v = talk(); MS.pass = 1;
-    if (v.length < 8) { MS.v = []; return; }
-    const top = pctl(v, .9); MS.heard = true; msGain(top > -3 ? -24 : Math.min(-14 - top, 35)); MS.hold = performance.now() + 450; MS.v = [];
-  } else if (dt >= MSS) {
-    const v = talk();
-    if (v.length >= 8) { MS.heard = true; let d = clamp(-14 - pctl(v, .9), -14, MS.pass ? 10 : 35); if (Math.max(...v) + d > -4) d -= 3; msGain(d); }
-    if (!MS.heard) return msFail();
-    clearInterval(MS.iv);
-    MS.thr = Math.round(clamp(MS.noise + 7, -52, -30));
-    msSend('gate.thr', MS.thr); msSend('cal', false); MS.cal = false;
-    setTimeout(() => MS && msShow('d'), 150);
-  }
-}
-function msFail() { clearInterval(MS.iv); msSend('put', MS.prev); msSend('cal', false); MS.cal = MS.touched = MS.heard = false; msShow('e'); }
-function msLevel(db) {
-  const a = $('.msl i'); if (a) a.style.setProperty('--l', clamp((db + 60) / 60, 0, 1));
-  const n = performance.now();
-  if (n - MS.t0 > 500 && !(MS.hold > n)) MS.v.push(db);
 }
 function eqCanvas(cv, lab) {
   let act = -1, hov = -1;
@@ -1903,48 +1794,6 @@ function setL(k, v) {
   else if (p[0] === 'scr') S.full.scr = S.full.scr.map((c, i) => p[1] === 'all' || i === +p[1] ? v : c);
 }
 
-// ---------- المشاهد ----------
-function pScenes() {
-  const root = el('<div class="pg"></div>');
-  const nw = el(`<div class="panel newsc">${ic('scenes')}<input class="inp" maxlength="32"><button class="btn pri">${ic('plus')}${esc(t('sc_save'))}</button></div>`);
-  const inp = $('input', nw); inp.placeholder = t('sc_ph');
-  const save = () => { saveScene(inp.value); inp.value = ''; };
-  $('button', nw).onclick = save; inp.onkeydown = e => { if (e.key === 'Enter') save(); };
-  root.appendChild(nw);
-  if (!S.scenes.length) {
-    root.appendChild(el(`<div class="panel empty">${ic('scenes')}<b>${esc(t('sc_empty'))}</b><span>${esc(t('sc_empty_n'))}</span></div>`));
-    return root;
-  }
-  const g = el('<div class="scenes stag"></div>');
-  S.scenes.forEach(sc => {
-    const bars = S.faders.map(f => `<i style="height:${Math.max(4, (sc.vol[f.ch] || 0) / 255 * 100)}%"></i>`).join('');
-    const c = el(`<div class="panel sc" data-sc="${esc(sc.id)}"><div class="nm">${ic('scenes')}<span></span></div><div class="bars">${bars}</div><div class="ft"><span class="key set kk"></span><div class="sp"></div><button data-a="k" title="${esc(t('hk'))}">${ic('key')}</button><button data-a="r" title="${esc(t('rename'))}">${ic('edit')}</button><button data-a="d" title="${esc(t('del'))}">${ic('trash')}</button></div></div>`);
-    $('.nm span', c).textContent = sc.name;
-    c.classList.toggle('on', sc.id === lastSc);
-    const hk = C.hotkeys['scene:' + sc.id];
-    $('.kk', c).innerHTML = hk ? keyHtml(hk) : '';
-    c.onclick = e => {
-      const a = e.target.closest('[data-a]');
-      if (!a) { applyScene(sc.id); if (C.anim) { c.classList.remove('flash'); c.offsetWidth; c.classList.add('flash'); } return; }
-      e.stopPropagation();
-      if (a.dataset.a === 'd') { if (a.dataset.sure) { post({ t: 'scene_del', id: sc.id }); if (hk) post({ t: 'hk', a: 'scene:' + sc.id, k: '' }); } else { a.dataset.sure = 1; a.style.color = 'var(--bad)'; a.title = t('sure'); setTimeout(() => { delete a.dataset.sure; a.style.color = ''; }, 2500); } }
-      if (a.dataset.a === 'r') {
-        const sp = $('.nm span', c);
-        const i = el('<input class="inp" maxlength="32" style="height:30px">'); i.value = sc.name;
-        sp.replaceWith(i); i.focus(); i.select();
-        const done = () => { const v = i.value.trim(); if (v && v !== sc.name) post({ t: 'scene_rename', id: sc.id, name: v }); else i.replaceWith(sp); };
-        i.onclick = e => e.stopPropagation();
-        i.onkeydown = e => { if (e.key === 'Enter') i.blur(); if (e.key === 'Escape') { i.value = sc.name; i.blur(); } };
-        i.onblur = done;
-      }
-      if (a.dataset.a === 'k') { e.preventDefault(); setTimeout(() => recKey($('.kk', c), 'scene:' + sc.id)); }
-    };
-    g.appendChild(c);
-  });
-  root.appendChild(g);
-  return root;
-}
-
 // ---------- الاختصارات ----------
 const KEYN = { ArrowUp: '\u2191', ArrowDown: '\u2193', ArrowLeft: '\u2190', ArrowRight: '\u2192', Space: 'Space', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', PageUp: 'PgUp', PageDown: 'PgDn' };
 function keyParts(k) {
@@ -2076,7 +1925,7 @@ function pSettings() {
   imp.appendChild(el(`<div class="row"><span class="lb">${esc(t('prof'))}</span><button class="sel" data-popsrc data-k="p"></button></div>`));
   imp.appendChild(el(`<div class="row"><span class="lb">${esc(t('micprof'))}</span><button class="sel" data-popsrc data-k="m"></button></div>`));
   imp.appendChild(el(`<div class="row btns"><button class="btn pri" id="doimp">${ic('import')}${esc(t('do_imp'))}</button><button class="btn" id="rsoff">${ic('refresh')}${esc(t('reset_off'))}</button></div>`));
-  let pSel = (P.profiles.find(x => x.replace(/\.goxlr$/i, '') === P.last) || P.profiles[0] || ''), mSel = (P.mics.find(x => x.replace(/\.goxlrmicprofile$/i, '') === P.last_mic) || P.mics[0] || '');
+  let pSel = lastFile(P.profiles, P.last) || P.profiles[0] || '', mSel = lastFile(P.mics, P.last_mic) || P.mics[0] || '';
   const showSel = () => {
     $('[data-k=p]', imp).innerHTML = `<span>${esc(pSel.replace(/\.goxlr$/i, '') || t('no_files'))}</span>${ic('down')}`;
     $('[data-k=m]', imp).innerHTML = `<span>${esc(mSel.replace(/\.goxlrmicprofile$/i, '') || t('no_files'))}</span>${ic('down')}`;
@@ -2104,7 +1953,7 @@ function pSettings() {
   return root;
 }
 
-const PAGES = { mixer: pMixer, route: pRoute, mic: pMic, fx: pFx, sb: pSb, light: pLight, scenes: pScenes, settings: pSettings };
+const PAGES = { mixer: pMixer, route: pRoute, mic: pMic, fx: pFx, sb: pSb, light: pLight, settings: pSettings };
 
 // ---------- من البرنامج ----------
 window.INIT = i => {
@@ -2124,7 +1973,7 @@ window.CFG = c => {
   const old = C.lang;
   C = Object.assign(C, c); applyCfg();
   if (c.lang && c.lang !== old) { shell(); render(false); }
-  else if (!recState && (page === 'settings' || page === 'scenes' || page === 'mixer' || page === 'sb')) { const k = structKey(); if (k !== skey) { skey = k; render(false, true); } else sync(); }
+  else if (!recState && (page === 'settings' || page === 'mixer' || page === 'sb')) { const k = structKey(); if (k !== skey) { skey = k; render(false, true); } else sync(); }
 };
 window.ST = s => {
   const first = !S; S = s;
@@ -2150,8 +1999,8 @@ window.DEV = d => {
   else sync();
   scrSync();
 };
-window.LV = (db, fx) => { LVL = db; FXL = fx ?? -72; for (const f of lvs) f(db, FXL); if (MS) msLevel(db); };
-window.HK = bad => { BAD = bad || []; if (booted && S && (page === 'settings' || page === 'scenes' || page === 'sb') && !recState) { skey = structKey(); render(false, true); } };
+window.LV = (db, fx) => { LVL = db; FXL = fx ?? -72; for (const f of lvs) f(db, FXL); };
+window.HK = bad => { BAD = bad || []; if (booted && S && (page === 'settings' || page === 'sb') && !recState) { skey = structKey(); render(false, true); } };
 window.W = m => { document.body.classList.toggle('max', !!m); const b = $('#mxb'); if (b) b.innerHTML = ic(m ? 'restore' : 'max'); };
 window.PROFILES = p => { P = p; if (S && booted) render(false, page !== 'settings'); };
 window.TOAST = k => toast(t(k));
@@ -2165,7 +2014,7 @@ window.UPD_DONE = () => setTimeout(() => toast(t('upd_ok')), 1800);
 function updOpen(force) {
   if (!NEW || $('#upd')) return;
   // بعد شاشة البداية، وما يطلع فوق نافذة ثانية
-  if (!booted || $('#mset') || $('#ask')) { setTimeout(() => updOpen(force), 900); return; }
+  if (!booted || $('#ask')) { setTimeout(() => updOpen(force), 900); return; }
   if (!force && NEW.version === updNo) return;
   const a = el('<div id="upd" tabindex="-1"></div>'); document.body.appendChild(a); a.offsetWidth; a.classList.add('in');
   a.onkeydown = e => { if (e.key === 'Escape') updClose(); };
@@ -2204,8 +2053,7 @@ function mockState() {
     faders: [F(0, '34d3c4', '0a6b66'), F(5, '34d3c4', '0a6b66'), F(7, '34d3c4', '0a6b66'), F(3, '34d3c4', '0a6b66')], vol: [254, 128, 128, 90, 200, 183, 255, 154, 200, 0, 230], route,
     cough: { toggle: false, mfn: 0, on: false, all: false, con: '34d3c4', coff: '0a6b66', offs: 0 }, bleep: { on: '34d3c4', off: '0a6b66', offs: 0 }, global: ['34d3c4', '000000'], accent: ['34d3c4', 'ffffff'],
     anim: { mode: 5, m1: 50, m2: 50, wf: 0, speed: 50 }, bright: true, mic: { kind: 1, gain: [40, 52, 30], gate: { on: true, thr: -39, atten: 100, attack: 0, release: 19, amount: 0 }, comp: { thr: 0, ratio: 9, attack: 1, release: 9, makeup: 0 }, eq: [2, 0, -2, 1, 3, 2], freq: [90, 160, 480, 1500, 4500, 7800], deess: 0, bleep: -20, gate_mode: 2, comp_select: 1 },
-    monitor: 0, scenes: [{ id: 'a', name: 'لعب', vol: [254, 128, 128, 90, 230, 120, 255, 60, 200, 0, 230], route, mutes: [], cough: [false, false] }, { id: 'b', name: 'ستريم', vol: [254, 128, 128, 140, 150, 200, 255, 120, 200, 0, 230], route, mutes: [], cough: [false, false] }],
-    source: '', mic_test: false, bleep_on: false, pressed: 0, mix2: false,
+    monitor: 0, source: '', mic_test: false, bleep_on: false, pressed: 0, mix2: false,
     fx: { preset: 'monster', pitch: -9, formant: -6, robot: 0, mega: 0, grit: 25, echo: 0, echo_ms: 280, reverb: 22, gain: 1, hq: true }, fx_on: true, fx_live: true, fx_err: '',
     sb: { slots: [{ name: 'ضحكة', file: 'laugh.mp3', gain: 100 }, { name: '', file: 'rec-19a2.wav', gain: 120 }, { name: 'Airhorn', file: 'airhorn.mp3', gain: 80 }, { name: '', file: '', gain: 100 }, { name: '', file: '', gain: 100 }], vol: 80, src: 0, routed: true },
     full: { ready: true, ex: Array.from({ length: 18 }, () => ({ on: '', off: '', offs: 0 })), dial: [['', '', ''], ['', '', ''], ['', '', ''], ['', '', '']], scr: ['', '', '', ''], pick: ['', '', '', ''], cur: 3, fx_on: true, bank: 0,

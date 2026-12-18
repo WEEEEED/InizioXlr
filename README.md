@@ -7,7 +7,7 @@
 
 برنامج يتحكم بمكسر GoXLR و GoXLR Mini بدل البرنامج الرسمي. لازم البرنامج الرسمي يظل مثبّت عشان تعريف الجهاز.
 
-فيه ١٥ ثيم، وضبط تلقائي للمايك على نوعه وصوتك، ومغيّر أصوات، وساوند بورد.
+فيه ١٥ ثيم، ومغيّر أصوات، وساوند بورد.
 
 الرخصة مفتوحة (MIT)، وشكر المشاريع اللي أخذنا منها في `THIRD-PARTY-NOTICES.md`. البرنامج مو من شركة TC-Helicon ولا له علاقة فيها.
 
@@ -15,6 +15,6 @@
 
 A controller app for the GoXLR and GoXLR Mini that replaces the official GoXLR App. The official app must stay installed for its driver.
 
-It has 15 themes, automatic mic setup for your mic type and voice, a voice changer and a soundboard.
+It has 15 themes, a voice changer and a soundboard.
 
 MIT licence, credits in `THIRD-PARTY-NOTICES.md`. Not made by or connected to TC-Helicon.

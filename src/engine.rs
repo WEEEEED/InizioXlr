@@ -62,7 +62,6 @@ pub struct Engine {
     // مغيّر الصوت
     fx_on: bool,
     fx_live: bool,
-    cal: Option<Instant>, // نضبط المايك الحين: البوابة مفتوحة عشان نسمع الغرفة
     voice: Option<Voice>,
     fx_id: u32,
     fx_retry: Option<Instant>,
@@ -171,7 +170,6 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         level: -72.2,
         fx_on: false,
         fx_live: false,
-        cal: None,
         voice: None,
         fx_id: 0,
         fx_retry: None,
@@ -510,11 +508,6 @@ impl Engine {
         self.lighting()?;
         for i in 0..8 {
             self.route(i)?;
-        }
-        if self.st.mic.tone() == crate::state::Tone::default() {
-            // ما لمس الضبط أبد: ياخذ الجاهز لنوع مايكه بدل الصفر
-            self.st.mic.set_ready(self.mini);
-            self.mark();
         }
         self.mic_all()?;
         if !self.mini {
@@ -1582,7 +1575,7 @@ impl Engine {
             (0x000b, m.deess as i32),
             (0x0010, m.gate_mode as i32),
             (0x0011, m.gate.thr as i32),
-            (0x0014, (m.gate.on && self.cal.is_none()) as i32),
+            (0x0014, m.gate.on as i32),
             (0x0015, atten as i32),
             (0x0016, m.gate.attack as i32),
             (0x0017, m.gate.release as i32),
@@ -1731,10 +1724,6 @@ impl Engine {
         match d.mic_level() {
             Ok(l) => {
                 self.level = l;
-                if self.cal.is_some_and(|t| t.elapsed() > Duration::from_secs(40)) {
-                    self.cal = None;
-                    let _ = self.mic_all();
-                }
                 let fx = self.voice.as_ref().filter(|_| self.fx_live).map(|v| v.peak_db()).unwrap_or(-72.0);
                 self.js(format!("LV({:.1},{:.1})", l, fx));
             }
@@ -1959,29 +1948,6 @@ impl Engine {
                 }
                 self.ask_close();
             }
-            "scene_save" => {
-                let id = format!("s{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
-                let sc = Scene {
-                    id,
-                    name: s("name").chars().take(32).collect(),
-                    vol: self.st.vol.to_vec(),
-                    route: self.st.route.to_vec(),
-                    mutes: self.st.faders.iter().map(|f| (f.muted, f.all)).collect(),
-                    cough: (self.st.cough.on, self.st.cough.all),
-                };
-                self.st.scenes.push(sc);
-            }
-            "scene_del" => {
-                let id = s("id");
-                self.st.scenes.retain(|x| x.id != id);
-            }
-            "scene_rename" => {
-                let (id, name) = (s("id"), s("name").chars().take(32).collect::<String>());
-                if let Some(x) = self.st.scenes.iter_mut().find(|x| x.id == id) {
-                    x.name = name;
-                }
-            }
-            "scene" => self.scene(&s("id"))?,
             "import" => {
                 let (pdir, mdir, _, _) = official_dirs();
                 let mut st = self.st.clone();
@@ -1993,7 +1959,6 @@ impl Engine {
                 if !mic.is_empty() {
                     st.import_mic(&mdir.join(&mic))?;
                 }
-                st.scenes = self.st.scenes.clone();
                 self.st = st;
                 self.adopt_faders();
                 if connected {
@@ -2002,9 +1967,7 @@ impl Engine {
                 self.js("TOAST('imported')".into());
             }
             "reset_state" => {
-                let scenes = self.st.scenes.clone();
                 self.st = State::from_official().unwrap_or_default();
-                self.st.scenes = scenes;
                 self.adopt_faders();
                 if connected {
                     self.apply_all()?;
@@ -2080,52 +2043,6 @@ impl Engine {
                 self.route(i)?;
             }
         }
-        Ok(())
-    }
-
-    fn scene(&mut self, id: &str) -> R {
-        let Some(sc) = self.st.scenes.iter().find(|x| x.id == id).cloned() else { return Ok(()) };
-        let connected = self.dev.is_some();
-        let (old_route, old_m, old_c) = (self.st.route, self.st.faders.iter().map(|f| (f.muted, f.all)).collect::<Vec<_>>(), (self.st.cough.on, self.st.cough.all));
-        let old_full: Vec<bool> = (0..4).map(|f| self.fader_mutes_channel(f)).collect();
-        for (ch, v) in sc.vol.iter().enumerate().take(11) {
-            if self.st.vol[ch] != *v {
-                self.st.vol[ch] = *v;
-                if connected {
-                    self.send_vol(ch, *v)?;
-                }
-            }
-        }
-        for (i, r) in sc.route.iter().enumerate().take(8) {
-            self.st.route[i] = *r;
-        }
-        for (f, (m, a)) in sc.mutes.iter().enumerate().take(4) {
-            self.st.faders[f].muted = *m;
-            self.st.faders[f].all = *a;
-        }
-        self.st.cough.on = sc.cough.0;
-        self.st.cough.all = sc.cough.1;
-        if connected {
-            let mutes_changed = old_m != self.st.faders.iter().map(|f| (f.muted, f.all)).collect::<Vec<_>>() || old_c != (self.st.cough.on, self.st.cough.all);
-            if mutes_changed {
-                for f in 0..4 {
-                    let ch = self.st.faders[f].ch;
-                    let full = self.fader_mutes_channel(f);
-                    if ch != MIC && full != old_full[f] {
-                        self.dev()?.set_muted(ch, full)?;
-                    }
-                }
-                self.mic_state()?;
-                self.colours()?;
-                self.buttons()?;
-            }
-            for i in 0..8 {
-                if mutes_changed || old_route[i] != self.st.route[i] {
-                    self.route(i)?;
-                }
-            }
-        }
-        // الفيدرات الحقيقية ترجع تتحكم أول ما تتحرك
         Ok(())
     }
 
@@ -2217,13 +2134,6 @@ impl Engine {
                 osd = Some(json!({"k": "rec", "on": self.rec.is_some()}));
             }
             ["sbesc"] => self.ask_close(),
-            ["scene", id] => {
-                let name = self.st.scenes.iter().find(|x| x.id == *id).map(|x| x.name.clone());
-                self.scene(id)?;
-                if let Some(n) = name {
-                    osd = Some(json!({"k": "scene", "name": n}));
-                }
-            }
             _ => {}
         }
         if let Some(o) = osd {
@@ -2233,26 +2143,11 @@ impl Engine {
     }
 
     fn mic_set(&mut self, k: &str, v: &Value) {
-        let mini = self.mini;
         let m = &mut self.st.mic;
         let i = v.as_f64().unwrap_or(0.0);
         let b = v.as_bool().unwrap_or(false);
         match k {
-            "kind" => {
-                if m.pick(i as u8, mini) {
-                    self.js("TOAST('tuned')".into());
-                }
-            }
-            "ready" => {
-                m.keep[m.kind.min(2) as usize] = None;
-                m.set_ready(mini);
-            }
-            "put" => {
-                if let Ok(x) = serde_json::from_value::<crate::state::Mic>(v.clone()) {
-                    *m = x;
-                }
-            }
-            "cal" => self.cal = b.then(Instant::now),
+            "kind" => m.kind = (i as u8).min(2),
             "gain" => {
                 let kd = m.kind.min(2) as usize;
                 m.gain[kd] = i.clamp(0.0, 72.0) as u16;

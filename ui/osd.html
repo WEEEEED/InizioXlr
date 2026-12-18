@@ -57,7 +57,6 @@ micoff:'<path d="M3 3l18 18M9 9v2a3 3 0 0 0 5.1 2.1M15 9.3V6a3 3 0 0 0-5.7-1.3"/
 vol:'<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
 volx:'<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6M16 9l6 6"/>',
 hp:'<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>',
-layers:'<path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>',
 fx:'<path d="M2 13h2l2-5 3 9 3-13 3 11 2-4h5"/><path d="M19 3v4M17 5h4"/>',
 play:'<path d="M7.5 4.8v14.4L19 12z" fill="currentColor" stroke="none"/>',
 stop:'<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor" stroke="none"/>',
@@ -65,9 +64,9 @@ rec:'<circle cx="12" cy="12" r="7" fill="currentColor" stroke="none"/>',
 check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
 alert:'<path d="M12 3 2 20h20L12 3zM12 10v4.5M12 17.5h.01"/>',
 stream:'<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>'};
-const N={ar:{mic:'المايك',linein:'لاين إن',console:'الكونسول',system:'النظام',game:'اللعبة',chat:'الشات',sample:'السامبل',music:'الموسيقى',headphones:'السماعات',micmon:'مراقبة المايك',lineout:'لاين أوت',mictest:'اسمع صوتك',monitor:'اسمع الستريم',fx:'مغيّر الصوت',muted:'مكتوم',on:'شغال',off:'طافي',scene:'مشهد',
+const N={ar:{mic:'المايك',linein:'لاين إن',console:'الكونسول',system:'النظام',game:'اللعبة',chat:'الشات',sample:'السامبل',music:'الموسيقى',headphones:'السماعات',micmon:'مراقبة المايك',lineout:'لاين أوت',mictest:'اسمع صوتك',monitor:'اسمع الستريم',fx:'مغيّر الصوت',muted:'مكتوم',on:'شغال',off:'طافي',
 sb:'زر',empty:'فاضي',recn:'تسجيل',rec:'يسجّل',saving:'يحفظ التسجيل',stopk:'للإيقاف',ask:'وين تحط التسجيل؟',askf:'اضغط زر الخانة. Esc يخليه لبعدين',put:'انحفظ على',recerr:'ما انحفظ التسجيل',silent:'ما انسمع أي صوت',s:'ث'},
-en:{mic:'Mic',linein:'Line In',console:'Console',system:'System',game:'Game',chat:'Chat',sample:'Samples',music:'Music',headphones:'Headphones',micmon:'Mic Monitor',lineout:'Line Out',mictest:'Hear yourself',monitor:'Hear the stream',fx:'Voice Changer',muted:'Muted',on:'On',off:'Off',scene:'Scene',
+en:{mic:'Mic',linein:'Line In',console:'Console',system:'System',game:'Game',chat:'Chat',sample:'Samples',music:'Music',headphones:'Headphones',micmon:'Mic Monitor',lineout:'Line Out',mictest:'Hear yourself',monitor:'Hear the stream',fx:'Voice Changer',muted:'Muted',on:'On',off:'Off',
 sb:'Button',empty:'Empty',recn:'Recording',rec:'Recording',saving:'Saving the recording',stopk:'to stop',ask:'Where should the recording go?',askf:'Press a slot key. Esc keeps it for later',put:'Saved on',recerr:'The recording was not saved',silent:'No sound was recorded',s:'s'}};
 let tm=0;const o=document.getElementById('o'),q=document.getElementById('q');
 const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -94,8 +93,7 @@ function O(d){
     q.classList.add('on');hide(15000);return;
   }
   q.classList.remove('on');
-  if(k==='scene'){icon='layers';name=n.scene+': '+(d.name||'');}
-  else if(k==='sb'){icon=off?'stop':'play';name=d.name||(n.sb+' '+((d.i||0)+1));val=kn(d.key);vk=true;}
+  if(k==='sb'){icon=off?'stop':'play';name=d.name||(n.sb+' '+((d.i||0)+1));val=kn(d.key);vk=true;}
   else if(k==='rec'){
     if(d.on){icon='rec';name=n.rec;r0=Date.now();val='0:00';keep=0;
       rt=setInterval(()=>{const x=Math.floor((Date.now()-r0)/1000);o.querySelector('.v').textContent=Math.floor(x/60)+':'+String(x%60).padStart(2,'0');},250);

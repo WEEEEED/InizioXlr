@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.7.1",
+    "ar": ["انشال الضبط التلقائي للمايك، وما عاد يتغير ضبط مايكك إلا بيدك", "لو العزل خرب عليك: اختار بروفايلك من بروفايلات GoXLR واضغط استورد، ويرجع مايكك مثل ما كان", "بروفايلات GoXLR: صار يتحدد لحاله البروفايل اللي كنت تستخدمه في GoXLR App", "انشالت المشاهد اللي جنب بروفايلات GoXLR"],
+    "en": ["The automatic mic setup is gone: your mic settings only change when you change them", "If your noise gate broke: pick your profile in GoXLR profiles and press Import, and your mic is back as it was", "GoXLR profiles: the profile you last used in GoXLR App is the one picked for you", "The Scenes tab next to GoXLR profiles is gone"]
+  },
+  {
     "v": "1.7.0",
     "ar": ["البرنامج صار يحدّث نفسه: أول ما ينزل تحديث يطلع لك هنا وتحدّثه بضغطة", "لو البرنامج يشتغل مع ويندوز يتحدّث بهدوء قبل ما تفتحه", "ملف التثبيت يجيب لك آخر نسخة على طول"],
     "en": ["The app updates itself now: a new version shows up here and takes one click", "If it starts with Windows it updates quietly before you open it", "The installer always brings the newest version"]
@@ -11,7 +16,7 @@
   },
   {
     "v": "1.5.0",
-    "ar": ["المكسر الكبير: الألوان والإضاءة وكل الأزرار والشاشات صارت مدعومة", "المايك ينضبط لحاله: اختار نوع المايك واضغط الضبط التلقائي وتكلم", "تصليح الرسالة الحمرا اللي تطلع مع تغيير الصوت", "١٥ ثيم جديد من زر الثيمات فوق"],
-    "en": ["Full-size GoXLR: colours, lights, every button and the screens are supported", "The microphone sets itself up: pick your mic, press the automatic setup and talk", "Fixed the red message that came up with the voice changer", "15 new themes, from the themes button at the top"]
+    "ar": ["المكسر الكبير: الألوان والإضاءة وكل الأزرار والشاشات صارت مدعومة", "تصليح الرسالة الحمرا اللي تطلع مع تغيير الصوت", "١٥ ثيم جديد من زر الثيمات فوق"],
+    "en": ["Full-size GoXLR: colours, lights, every button and the screens are supported", "Fixed the red message that came up with the voice changer", "15 new themes, from the themes button at the top"]
   }
 ]
