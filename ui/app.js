@@ -1282,6 +1282,8 @@ function pMixer() {
 // البرامج تحت القنوات: اسحب البرنامج لأي قناة (تحت أو على شريطها فوق) وينتقل صوته لها
 let AP = { cols: [], apps: [] }, apOn = false, apDrag = false;
 const AIC = {};
+// المكسر الصغير: شات وميوزك وسيستم بس. الكبير: كل القنوات
+const apCols = () => devFull() ? AP.cols : AP.cols.filter(c => [5, 7, 3].includes(c));
 function appsLook() { const v = page === 'mixer'; if (v !== apOn) { apOn = v; post({ t: 'apps', on: v }); } }
 function appsBox() {
   const n = el(`<div class="panel apx"><div class="apt"><span>${esc(t('bx_apps'))}</span></div><div class="apw"></div></div>`);
@@ -1290,7 +1292,7 @@ function appsBox() {
 }
 function appsPaint(w = $('.apw')) {
   if (!w || apDrag) return;
-  w.replaceChildren(...AP.cols.map(ch => {
+  w.replaceChildren(...apCols().map(ch => {
     const c = el(`<div class="sbx" data-apch="${ch}"><div class="sbh">${ic(CHI[ch])}<span>${esc((T().chs || T().ch)[ch])}</span></div><div class="apl"></div></div>`);
     AP.apps.filter(a => a.c.includes(ch)).forEach(a => $('.apl', c).appendChild(appChip(a, ch)));
     return c;
@@ -1323,7 +1325,7 @@ function appChip(a, ch) {
       }
       g.style.transform = `translate(${m.clientX - dx}px,${m.clientY - dy}px)`;
       const o = document.elementFromPoint(m.clientX, m.clientY), c = o && o.closest('[data-apch]');
-      aim(c && AP.cols.includes(+c.dataset.apch) ? c : null);
+      aim(c && apCols().includes(+c.dataset.apch) ? c : null);
     };
     n.onpointermove = move;
     n.onpointerup = u => { move(u); end(true); };
