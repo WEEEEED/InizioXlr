@@ -43,6 +43,9 @@ const I = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/>',
+  save: '<path d="M5 3h11l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>',
+  filep: '<path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4M12 11v6M9 14h6"/>',
+  copy: '<rect x="9" y="8" width="11" height="13" rx="1.5"/><path d="M5 16H4V4a1 1 0 0 1 1-1h10v2"/>',
   edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   check: '<path d="m5 12 5 5L20 7"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5"/>',
@@ -150,6 +153,11 @@ const L = {
     quality: 'الجودة', q_fast: 'أسرع', q_hq: 'أنقى', q_n: 'أنقى = صوت أصفى، وأسرع = تأخير أقل',
     fx_reset: 'رجّع صوتي طبيعي', fx_reset_done: 'رجع صوتك طبيعي', sz_n: 'حرّك الشريط عشان تضخّم صوتك أو تصغّره', sz_deep: 'أضخم', sz_high: 'أصغر', sz_nat: 'طبيعي',
     adv: 'تعديل متقدم', adv_n: 'الطبقة والحنجرة والروبوت والصدى وغيرها',
+    mpt: 'بروفايلات المايك', mp_none: 'ما فيه بروفايلات للحين', mp_save: 'احفظ التغييرات في البروفايل الشغال', mp_new: 'بروفايل جديد', mp_copy: 'انسخ البروفايل الشغال', mp_del: 'احذف البروفايل الشغال', mp_ren: 'غيّر الاسم', mp_rm: 'احذف', mp_ph: 'اسم البروفايل',
+    mp_from: 'يبدأ من', mp_now: 'ضبطي الحالي', mp_def: 'الضبط الأساسي', mp_add: 'أضف', mp_ok: 'احفظ', mp_x: 'إلغاء', mp_drop: 'بدون حفظ', mp_back: 'رجّعه',
+    mp_d1: 'فيه تغييرات ما انحفظت', mp_d1n: 'غيّرت ضبط المايك في «%». تحفظها قبل ما تبدّل؟', mp_d0n: 'ضبط مايكك الحالي مو محفوظ في بروفايل. تحفظه قبل ما تبدّل؟', mp_d2: 'ترجّع المحفوظ؟', mp_d2n: 'يرجع المايك مثل آخر مرة حفظت فيها «%».',
+    mp_rmt: 'تحذف البروفايل؟', mp_rmn: '«%» ينتقل لسلة المحذوفات. ضبط مايكك الحالي ما يتغير.',
+    mp_saved: 'انحفظ البروفايل', mp_bad: 'الملف هذا مو بروفايل مايك', mp_err: 'ما قدرنا نوصل لملف البروفايل', mp_name: 'الاسم ما ينفع. لا تستخدم \\ / : * ? " < > |', mp_dup: 'فيه بروفايل بنفس الاسم',
     imp: 'من GoXLR App', imp_n: 'خذ إعداداتك من البرنامج الرسمي', prof: 'البروفايل', micprof: 'بروفايل المايك', do_imp: 'استورد', imported: 'تم الاستيراد وانطبق على الجهاز', tuned: 'انضبط كل شي على نوع مايكك',
     no_files: 'ما فيه ملفات',
     reset_off: 'رجّع إعدادات GoXLR App', sure: 'اضغط مرة ثانية للتأكيد', done: 'تم',
@@ -231,6 +239,11 @@ const L = {
     quality: 'Quality', q_fast: 'Faster', q_hq: 'Cleaner', q_n: 'Cleaner = clearer voice, Faster = less delay',
     fx_reset: 'Back to my voice', fx_reset_done: 'Your voice is back to normal', sz_n: 'Move the bar to make your voice deeper or higher', sz_deep: 'Deeper', sz_high: 'Higher', sz_nat: 'Natural',
     adv: 'Advanced', adv_n: 'Pitch, throat, robot, echo and more',
+    mpt: 'Mic profiles', mp_none: 'No profiles yet', mp_save: 'Save the changes to the active profile', mp_new: 'New profile', mp_copy: 'Copy the active profile', mp_del: 'Delete the active profile', mp_ren: 'Rename', mp_rm: 'Delete', mp_ph: 'Profile name',
+    mp_from: 'Start from', mp_now: 'My current settings', mp_def: 'Default settings', mp_add: 'Add', mp_ok: 'Save', mp_x: 'Cancel', mp_drop: 'Don\'t save', mp_back: 'Bring it back',
+    mp_d1: 'Unsaved changes', mp_d1n: 'You changed the mic settings of “%”. Save them before switching?', mp_d0n: 'Your current mic settings are not saved in a profile. Save them before switching?', mp_d2: 'Go back to the saved settings?', mp_d2n: 'The mic goes back to how “%” was last saved.',
+    mp_rmt: 'Delete the profile?', mp_rmn: '“%” goes to the Recycle Bin. Your current mic settings stay.',
+    mp_saved: 'Profile saved', mp_bad: 'This file is not a mic profile', mp_err: 'Couldn\'t reach the profile file', mp_name: 'That name can\'t be used. Leave out \\ / : * ? " < > |', mp_dup: 'There is a profile with this name',
     imp: 'From GoXLR App', imp_n: 'Bring your settings over from the official app', prof: 'Profile', micprof: 'Mic profile', do_imp: 'Import', imported: 'Imported and applied to the device', tuned: 'Everything is set for your mic type',
     no_files: 'No files',
     reset_off: 'Reload GoXLR App settings', sure: 'Click again to confirm', done: 'Done',
@@ -537,7 +550,7 @@ function render(animate, keepDeck) {
   sync();
 }
 function structKey() {
-  return JSON.stringify([page, S.faders.map(f => f.ch), S.mix2, C.lang, page === 'settings' ? [C.hotkeys, BAD] : 0, page === 'light' ? [D.anim, LT] : 0, page === 'fx' && S.full && devFull() ? dialMax(0) : 0, page === 'sb' ? [S.sb.slots.map(x => x.file + '|' + x.name), C.hotkeys, BAD] : 0]);
+  return JSON.stringify([page, S.faders.map(f => f.ch), S.mix2, C.lang, page === 'settings' ? [C.hotkeys, BAD] : 0, page === 'light' ? [D.anim, LT] : 0, page === 'fx' && S.full && devFull() ? dialMax(0) : 0, page === 'mic' ? S.mp.list : 0, page === 'sb' ? [S.sb.slots.map(x => x.file + '|' + x.name), C.hotkeys, BAD] : 0]);
 }
 
 // ---------- الثيم ----------
@@ -844,8 +857,7 @@ function leftPanel() {
     if (!profSel) return;
     if (!im.dataset.sure) { im.dataset.sure = 1; $('span', im).textContent = t('sure'); setTimeout(() => { delete im.dataset.sure; $('span', im).textContent = t('do_imp'); }, 2600); return; }
     delete im.dataset.sure; $('span', im).textContent = t('do_imp');
-    const mic = lastFile(P.mics, P.last_mic) || '';
-    post({ t: 'import', p: profSel, mic });
+    post({ t: 'import', p: profSel, mic: '' });
   };
   bar.append(im);
   return p;
@@ -1309,6 +1321,72 @@ function pRoute() {
 }
 
 // ---------- المايك ----------
+// بروفايلات المايك: نفس ملفات GoXLR App
+const mpDo = (a, o) => post(Object.assign({ t: 'mp', a }, o));
+const mpT = (k, n) => t(k).replace('%', () => n);
+function mpDlg(title, note, btns, body) {
+  const old = $('#mpd'); if (old) old.remove();
+  const a = el(`<div id="mpd" tabindex="-1"><div class="dlg"><div class="dh"><b>${esc(title)}</b></div>${note ? `<p>${esc(note)}</p>` : ''}<div class="db"><span class="sp"></span></div></div></div>`);
+  const close = () => { a.classList.remove('in'); setTimeout(() => a.remove(), 220); };
+  if (body) $('.db', a).before(body);
+  btns.forEach(([l, f, pri]) => {
+    const b = el(`<button class="btn sm${pri ? ' pri' : ''}">${esc(l)}</button>`);
+    b.onclick = () => { if (!f || f() !== false) close(); };
+    $('.db', a).appendChild(b);
+  });
+  a.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') close(); if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $('.pri', a).click(); } };
+  document.body.appendChild(a); a.offsetWidth; a.classList.add('in');
+  const i = $('input', a); if (i) { i.focus(); i.select(); } else a.focus({ preventScroll: true });
+}
+function mpAskName(title, val, ok, f, from) {
+  const b = el(`<div class="mpn"><input class="inp" maxlength="60" spellcheck="false" placeholder="${esc(t('mp_ph'))}"><small class="bad"></small></div>`);
+  const i = $('input', b), er = $('small', b); i.value = val;
+  let def = 'now';
+  if (from) { const r = el(`<div class="row"><span class="lb">${esc(t('mp_from'))}</span></div>`); r.appendChild(seg([['now', t('mp_now')], ['def', t('mp_def')]], () => def, v => { def = v; }, true)); b.appendChild(r); }
+  i.oninput = () => er.textContent = '';
+  mpDlg(title, '', [[t('mp_x')], [ok, () => {
+    const v = i.value.trim().replace(/[.\s]+$/, '');
+    if (!v || /[<>:"/\\|?*]/.test(v)) { er.textContent = t('mp_name'); i.focus(); return false; }
+    if (v.toLowerCase() !== val.toLowerCase() || from !== undefined) if (S.mp.list.some(x => x.toLowerCase() === v.toLowerCase())) { er.textContent = t('mp_dup'); i.focus(); return false; }
+    f(v, def === 'def');
+  }, true]], b);
+}
+function mpFree(n) { const b = n.replace(/ \(\d+\)$/, ''); for (let i = 2; ; i++) { const x = `${b} (${i})`; if (!S.mp.list.some(y => y.toLowerCase() === x.toLowerCase())) return x; } }
+function mpPick(n) {
+  const { cur, dirty } = S.mp, load = () => mpDo('load', { n });
+  if (!dirty) { if (n !== cur) load(); return; }
+  if (n === cur) return mpDlg(t('mp_d2'), mpT('mp_d2n', cur), [[t('mp_x')], [t('mp_back'), load, true]]);
+  mpDlg(t('mp_d1'), cur ? mpT('mp_d1n', cur) : t('mp_d0n'), [[t('mp_x')], [t('mp_drop'), load], [t('mp_ok'), () => {
+    if (cur) mpDo('save', { then: n }); else setTimeout(() => mpAskName(t('mp_new'), '', t('mp_ok'), to => mpDo('new', { to, then: n }), false), 230);
+  }, true]]);
+}
+const mpDel = n => mpDlg(t('mp_rmt'), mpT('mp_rmn', n), [[t('mp_x')], [t('mp_rm'), () => mpDo('del', { n }), true]]);
+function micProfiles() {
+  const c = panel('mic', t('mpt'));
+  c.classList.add('mp', 'mpp');
+  const list = el('<div class="plist"></div>'), bar = el('<div class="pbar"></div>');
+  if (!S.mp.list.length) list.appendChild(el(`<div class="pe">${ic('mic')}<span>${esc(t('mp_none'))}</span></div>`));
+  S.mp.list.forEach(n => {
+    const b = el('<button class="pi" data-popsrc><i></i><span></span><u></u></button>');
+    $('span', b).textContent = b.title = n;
+    b.onclick = () => mpPick(n);
+    b.oncontextmenu = () => menu(b, [{ v: 'r', l: t('mp_ren'), icon: 'edit' }, { v: 'd', l: t('mp_rm'), icon: 'trash' }], v => v === 'd' ? mpDel(n) : mpAskName(t('mp_ren'), n, t('mp_ok'), to => { if (to !== n) mpDo('ren', { n, to }); }));
+    bind(() => { const on = S.mp.cur === n; b.classList.toggle('on', on); b.classList.toggle('dirty', on && S.mp.dirty); });
+    list.appendChild(b);
+  });
+  const add = () => mpAskName(t('mp_new'), '', t('mp_add'), (to, def) => mpDo('new', { to, def }), true);
+  [['save', 'mp_save', () => S.mp.cur ? mpDo('save') : add()], ['filep', 'mp_new', add],
+    ['copy', 'mp_copy', () => mpAskName(t('mp_copy'), mpFree(S.mp.cur), t('mp_add'), to => mpDo('new', { to }), false), 1], ['trash', 'mp_del', () => mpDel(S.mp.cur), 1]].forEach(([i, k, f, need]) => {
+    const b = el(`<button class="btn sm" title="${esc(t(k))}" aria-label="${esc(t(k))}">${ic(i)}</button>`);
+    b.onclick = f;
+    if (need) bind(() => b.disabled = !S.mp.cur);
+    if (k === 'mp_save') bind(() => b.classList.toggle('hot', S.mp.dirty));
+    bar.appendChild(b);
+  });
+  c.append(list, bar);
+  requestAnimationFrame(() => { const o = $('.pi.on', list); if (o) list.scrollTop = o.offsetTop - list.offsetTop - list.clientHeight / 2 + 14; });
+  return c;
+}
 const micSet = (k, v) => later('m' + k, { t: 'mic', k, v });
 function pMic() {
   const root = el('<div class="pg mc"></div>');
@@ -1359,13 +1437,16 @@ function pMic() {
     vs({ label: t('bleep'), min: -36, max: 0, get: () => S.mic.bleep, set: v => { S.mic.bleep = v; micSet('bleep', v); }, fmt: v => v + ' dB' }),
     vs({ label: t('micmon'), min: 0, max: 255, wstep: 5, get: () => S.vol[9], set: v => setVol(9, v), fmt: v => pct(v) + '%' }));
   c4.append(g4, el(`<p class="pn">${esc(t('extra_n'))}</p>`));
-  row.append(c1, arrow(), c2, arrow(), c3, arrow(), c4);
+  row.append(micProfiles(), c1, arrow(), c2, arrow(), c3);
   root.appendChild(row);
+  mpDo('list');
   // الإيكولايزر
   const c5 = el(`<div class="panel eqp"><div class="ph">${ic('eq')}<span>${esc(t('eq'))}</span><small>${esc(t('eq_n'))}</small><div class="sp"></div><button class="btn sm">${ic('refresh')}${esc(t('reset'))}</button></div><div class="eqw"><canvas></canvas></div><div class="eqb"></div></div>`);
   $('.ph .btn', c5).onclick = () => { S.mic.eq = [0, 0, 0, 0, 0, 0]; post({ t: 'mic', k: 'eqreset', v: 0 }); sync(); };
   eqCanvas($('canvas', c5), $('.eqb', c5));
-  root.appendChild(c5);
+  const r2 = el('<div class="mrow2"></div>');
+  r2.append(c5, c4);
+  root.appendChild(r2);
   return root;
 }
 function eqCanvas(cv, lab) {
@@ -1925,14 +2006,14 @@ function pSettings() {
   imp.appendChild(el(`<div class="row"><span class="lb">${esc(t('prof'))}</span><button class="sel" data-popsrc data-k="p"></button></div>`));
   imp.appendChild(el(`<div class="row"><span class="lb">${esc(t('micprof'))}</span><button class="sel" data-popsrc data-k="m"></button></div>`));
   imp.appendChild(el(`<div class="row btns"><button class="btn pri" id="doimp">${ic('import')}${esc(t('do_imp'))}</button><button class="btn" id="rsoff">${ic('refresh')}${esc(t('reset_off'))}</button></div>`));
-  let pSel = lastFile(P.profiles, P.last) || P.profiles[0] || '', mSel = lastFile(P.mics, P.last_mic) || P.mics[0] || '';
+  let pSel = lastFile(P.profiles, P.last) || P.profiles[0] || '', mSel = S.mp.cur || lastFile(S.mp.list, P.last_mic) || S.mp.list[0] || '';
   const showSel = () => {
     $('[data-k=p]', imp).innerHTML = `<span>${esc(pSel.replace(/\.goxlr$/i, '') || t('no_files'))}</span>${ic('down')}`;
-    $('[data-k=m]', imp).innerHTML = `<span>${esc(mSel.replace(/\.goxlrmicprofile$/i, '') || t('no_files'))}</span>${ic('down')}`;
+    $('[data-k=m]', imp).innerHTML = `<span>${esc(mSel || t('no_files'))}</span>${ic('down')}`;
   };
   showSel();
   $('[data-k=p]', imp).onclick = e => menu(e.currentTarget, P.profiles.map(x => ({ v: x, l: x.replace(/\.goxlr$/i, ''), on: x === pSel })), v => { pSel = v; showSel(); });
-  $('[data-k=m]', imp).onclick = e => menu(e.currentTarget, P.mics.map(x => ({ v: x, l: x.replace(/\.goxlrmicprofile$/i, ''), on: x === mSel })), v => { mSel = v; showSel(); });
+  $('[data-k=m]', imp).onclick = e => menu(e.currentTarget, S.mp.list.map(x => ({ v: x, l: x, on: x === mSel })), v => { mSel = v; showSel(); });
   $('#doimp', imp).onclick = () => post({ t: 'import', p: pSel, mic: mSel });
   const rs = $('#rsoff', imp);
   rs.onclick = () => { if (rs.dataset.sure) { post({ t: 'reset_state' }); rs.innerHTML = ic('check') + esc(t('done')); delete rs.dataset.sure; } else { rs.dataset.sure = 1; rs.innerHTML = ic('alert') + esc(t('sure')); setTimeout(() => { if (rs.dataset.sure) { delete rs.dataset.sure; rs.innerHTML = ic('refresh') + esc(t('reset_off')); } }, 3000); } };
@@ -2014,7 +2095,7 @@ window.UPD_DONE = () => setTimeout(() => toast(t('upd_ok')), 1800);
 function updOpen(force) {
   if (!NEW || $('#upd')) return;
   // بعد شاشة البداية، وما يطلع فوق نافذة ثانية
-  if (!booted || $('#ask')) { setTimeout(() => updOpen(force), 900); return; }
+  if (!booted || $('#ask') || $('#mpd')) { setTimeout(() => updOpen(force), 900); return; }
   if (!force && NEW.version === updNo) return;
   const a = el('<div id="upd" tabindex="-1"></div>'); document.body.appendChild(a); a.offsetWidth; a.classList.add('in');
   a.onkeydown = e => { if (e.key === 'Escape') updClose(); };
@@ -2053,6 +2134,7 @@ function mockState() {
     faders: [F(0, '34d3c4', '0a6b66'), F(5, '34d3c4', '0a6b66'), F(7, '34d3c4', '0a6b66'), F(3, '34d3c4', '0a6b66')], vol: [254, 128, 128, 90, 200, 183, 255, 154, 200, 0, 230], route,
     cough: { toggle: false, mfn: 0, on: false, all: false, con: '34d3c4', coff: '0a6b66', offs: 0 }, bleep: { on: '34d3c4', off: '0a6b66', offs: 0 }, global: ['34d3c4', '000000'], accent: ['34d3c4', 'ffffff'],
     anim: { mode: 5, m1: 50, m2: 50, wf: 0, speed: 50 }, bright: true, mic: { kind: 1, gain: [40, 52, 30], gate: { on: true, thr: -39, atten: 100, attack: 0, release: 19, amount: 0 }, comp: { thr: 0, ratio: 9, attack: 1, release: 9, makeup: 0 }, eq: [2, 0, -2, 1, 3, 2], freq: [90, 160, 480, 1500, 4500, 7800], deess: 0, bleep: -20, gate_mode: 2, comp_select: 1 },
+    mp: { list: ['DEFAULT (2)', 'GoXLR mini - Condenser', 'GoXLR mini - Dynamic', 'GoXLR mini - Headset', 'Stream'], cur: 'DEFAULT (2)', dirty: false },
     monitor: 0, source: '', mic_test: false, bleep_on: false, pressed: 0, mix2: false,
     fx: { preset: 'monster', pitch: -9, formant: -6, robot: 0, mega: 0, grit: 25, echo: 0, echo_ms: 280, reverb: 22, gain: 1, hq: true }, fx_on: true, fx_live: true, fx_err: '',
     sb: { slots: [{ name: 'ضحكة', file: 'laugh.mp3', gain: 100 }, { name: '', file: 'rec-19a2.wav', gain: 120 }, { name: 'Airhorn', file: 'airhorn.mp3', gain: 80 }, { name: '', file: '', gain: 100 }, { name: '', file: '', gain: 100 }], vol: 80, src: 0, routed: true },

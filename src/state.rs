@@ -123,7 +123,7 @@ impl Default for Comp {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Mic {
     pub kind: u8, // 0 دايناميك، 1 كوندنسر (48V)، 2 جاك
@@ -155,6 +155,7 @@ pub struct State {
     pub accent: [String; 2],
     pub anim: Anim,
     pub mic: Mic,
+    pub mic_prof: Option<String>, // بروفايل المايك الشغال. None: من قبل ما تجي البروفايلات، وفاضي: ولا واحد
     pub monitor: u8, // اللي تسمعه بالسماعات: 0 مكسة السماعات، 1 الستريم، 2 شات مايك، 4 لاين أوت
     pub source: String,
     pub fx: crate::voice::Fx,
@@ -184,6 +185,7 @@ impl Default for State {
             accent: ["ff0000".into(), "ffffff".into()],
             anim: Anim::default(),
             mic: Mic::default(),
+            mic_prof: None,
             monitor: 0,
             source: String::new(),
             fx: crate::voice::Fx::default(),
@@ -528,93 +530,8 @@ impl State {
 
     /// يطبق بروفايل المايك (.goxlrMicProfile)
     pub fn import_mic(&mut self, path: &Path) -> Result<(), String> {
-        let xml = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-        let m = &mut self.mic;
-        for (name, a) in xml_elems(&xml) {
-            match name.as_str() {
-                "setupTreeMicProfile" => {
-                    if let Some(v) = num(&a, "MIC_TYPE") {
-                        m.kind = (v as u8).min(2);
-                    }
-                    let g = |k: &str| num(&a, k).map(|v| ((v as u64 / 65536) as u16).min(72));
-                    if let Some(v) = g("DYNAMIC_MIC_GAIN") {
-                        m.gain[0] = v;
-                    }
-                    if let Some(v) = g("CONDENSER_MIC_GAIN") {
-                        m.gain[1] = v;
-                    }
-                    if let Some(v) = g("TRS_MIC_GAIN") {
-                        m.gain[2] = v;
-                    }
-                }
-                "dspTreeMicProfile" => {
-                    if let Some(v) = num(&a, "MIC_GATE_THRESOLD") {
-                        m.gate.thr = v.clamp(-59.0, 0.0) as i8;
-                    }
-                    if let Some(v) = num(&a, "MIC_GATE_ATTACK").filter(|v| *v <= 45.0) {
-                        m.gate.attack = v as u8;
-                    }
-                    if let Some(v) = num(&a, "MIC_GATE_RELEASE").filter(|v| *v <= 45.0) {
-                        m.gate.release = v as u8;
-                    }
-                    if let Some(v) = num(&a, "MIC_GATE_ATTEN") {
-                        m.gate.atten = v.clamp(0.0, 100.0) as u8;
-                    }
-                    if let Some(v) = num(&a, "MIC_GATE_MACRO_AMOUNT") {
-                        m.gate.amount = v.clamp(0.0, 100.0) as u8;
-                    }
-                    if let Some(v) = a.get("MIC_GATE_ENABLE") {
-                        m.gate.on = v != "0";
-                    }
-                    if let Some(v) = num(&a, "MIC_COMP_THRESHOLD") {
-                        m.comp.thr = v.clamp(-40.0, 0.0) as i8;
-                    }
-                    if let Some(v) = num(&a, "MIC_COMP_RATIO") {
-                        m.comp.ratio = (v as u8).min(14);
-                    }
-                    if let Some(v) = num(&a, "MIC_COMP_ATTACK") {
-                        m.comp.attack = (v as u8).min(19);
-                    }
-                    if let Some(v) = num(&a, "MIC_COMP_RELEASE") {
-                        m.comp.release = (v as u8).min(19);
-                    }
-                    if let Some(v) = num(&a, "MIC_COMP_MAKEUPGAIN") {
-                        m.comp.makeup = v.clamp(-6.0, 24.0) as i8;
-                    }
-                    if let Some(v) = num(&a, "MIC_DEESS_AMOUNT") {
-                        m.deess = v.clamp(0.0, 100.0) as u8;
-                    }
-                    if let Some(v) = num(&a, "BLEEP_LEVEL") {
-                        m.bleep = v.clamp(-36.0, 0.0) as i8;
-                    }
-                    if let Some(v) = num(&a, "MIC_GATE_MODE") {
-                        m.gate_mode = v as u8;
-                    }
-                    if let Some(v) = num(&a, "MIC_COMP_SELECT") {
-                        m.comp_select = v as u8;
-                    }
-                    // ملفات الكبير القديمة فيها الإيكولايزر الكامل بس
-                    if !a.contains_key("MIC_MINI_EQ_90HZ_GAIN") {
-                        for (i, b) in ["63HZ", "250HZ", "500HZ", "1KHZ", "4KHZ", "8KHZ"].iter().enumerate() {
-                            if let (Some(g), Some(f)) = (num(&a, &format!("MIC_EQ_{b}_GAIN")), num(&a, &format!("MIC_EQ_{b}_F"))) {
-                                m.eq[i] = g.clamp(-9.0, 9.0) as i8;
-                                m.freq[i] = f.clamp(20.0, 20000.0) as f32;
-                            }
-                        }
-                    }
-                    let bands = ["90HZ", "250HZ", "500HZ", "1KHZ", "3KHZ", "8KHZ"];
-                    for (i, b) in bands.iter().enumerate() {
-                        if let Some(v) = num(&a, &format!("MIC_MINI_EQ_{b}_GAIN")) {
-                            m.eq[i] = v.clamp(-9.0, 9.0) as i8;
-                        }
-                        if let Some(v) = num(&a, &format!("MIC_MINI_EQ_{b}_F")) {
-                            m.freq[i] = v.clamp(20.0, 20000.0) as f32;
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
+        self.mic = crate::micprof::read(path, &self.mic)?;
+        self.mic_prof = path.file_name().map(|n| crate::micprof::stem(&n.to_string_lossy()).to_string());
         Ok(())
     }
 

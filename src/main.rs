@@ -2,6 +2,7 @@
 mod engine;
 mod full;
 mod goxlr;
+mod micprof;
 mod mouse;
 mod names;
 mod net;

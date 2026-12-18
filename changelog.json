@@ -1,8 +1,13 @@
 [
   {
+    "v": "1.8.0",
+    "ar": ["صوت الهواء اللي كان يطلع من المايك يتصلح لحاله مع هذا التحديث", "بروفايلات المايك في صفحة المايك: اضغط أي بروفايل ويتغير ضبط المايك كامل، وتقدر تضيف وتحفظ وتنسخ وتحذف", "هي نفس بروفايلات GoXLR App، واللي تحفظه هنا يطلع هناك", "لو غيّرت شي وما حفظته يسألك قبل ما تبدّل البروفايل"],
+    "en": ["The air noise some mics had is fixed by this update on its own", "Mic profiles on the Mic page: click one and the whole mic setup changes. You can add, save, copy and delete them", "They are the same profiles as in GoXLR App, what you save here shows up there", "If you changed something and didn't save it, you are asked before switching"]
+  },
+  {
     "v": "1.7.1",
-    "ar": ["انشال الضبط التلقائي للمايك، وما عاد يتغير ضبط مايكك إلا بيدك", "لو العزل خرب عليك: اختار بروفايلك من بروفايلات GoXLR واضغط استورد، ويرجع مايكك مثل ما كان", "بروفايلات GoXLR: صار يتحدد لحاله البروفايل اللي كنت تستخدمه في GoXLR App", "انشالت المشاهد اللي جنب بروفايلات GoXLR"],
-    "en": ["The automatic mic setup is gone: your mic settings only change when you change them", "If your noise gate broke: pick your profile in GoXLR profiles and press Import, and your mic is back as it was", "GoXLR profiles: the profile you last used in GoXLR App is the one picked for you", "The Scenes tab next to GoXLR profiles is gone"]
+    "ar": ["انشال الضبط التلقائي للمايك، وما عاد يتغير ضبط مايكك إلا بيدك", "بروفايلات GoXLR: صار يتحدد لحاله البروفايل اللي كنت تستخدمه في GoXLR App", "انشالت المشاهد اللي جنب بروفايلات GoXLR"],
+    "en": ["The automatic mic setup is gone: your mic settings only change when you change them", "GoXLR profiles: the profile you last used in GoXLR App is the one picked for you", "The Scenes tab next to GoXLR profiles is gone"]
   },
   {
     "v": "1.7.0",

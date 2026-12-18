@@ -4,7 +4,7 @@ use crate::goxlr::{Dev, R};
 use crate::sb::{Board, Cmd, Rec, SbEv};
 use crate::state::*;
 use crate::voice::{Fx, Voice};
-use crate::{sys, tusb, Ev, Proxy};
+use crate::{micprof, sys, tusb, Ev, Proxy};
 use serde_json::{json, Value};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
@@ -84,6 +84,8 @@ pub struct Engine {
     clr: bool,                         // زر المسح مضغوط: الزر الجاي ينمسح صوته
     rec_pad: Option<(usize, Instant)>, // تسجيل على زر ماسكه
     rec_to: Option<(usize, bool)>,     // وين يروح التسجيل لما يخلص (false = انرمى)
+    mics: Vec<String>,     // بروفايلات المايك في مجلد GoXLR App
+    mic_file: Option<Mic>, // الضبط المحفوظ في البروفايل الشغال
 }
 
 fn hexc(s: &str) -> [u8; 4] {
@@ -190,8 +192,11 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         clr: false,
         rec_pad: None,
         rec_to: None,
+        mics: vec![],
+        mic_file: None,
     };
     e.st.full.fix();
+    e.mics_read();
     e.push_state();
     e.sb_boot();
     let mut next_connect = Instant::now();
@@ -344,6 +349,7 @@ impl Engine {
         v["ask"] = json!(self.ask_until.is_some());
         v["clr"] = json!(self.clr);
         v["rec_pad"] = json!(self.rec_pad.map(|p| p.0));
+        v["mp"] = json!({"list": self.mics, "cur": self.mic_cur(), "dirty": self.mic_dirty()});
         // الواجهة ما تحتاج الرسومات ولا أرقام المؤثرات
         v["full"]["pic"] = Value::Null;
         if let Some(a) = v["full"]["fx"].as_array_mut() {
@@ -1850,6 +1856,13 @@ impl Engine {
                     self.mic_all()?;
                 }
             }
+            "mp" => {
+                let ok = self.mic_prof(&s("a"), &s("n"), &s("to"), m["def"] == true)?;
+                // «احفظ ثم بدّل»: ما نبدّل إلا لو انحفظ
+                if ok && !s("then").is_empty() {
+                    self.mic_prof("load", &s("then"), "", false)?;
+                }
+            }
             "light" => {
                 self.light_set(&s("k"), &m["v"]);
                 if connected {
@@ -1949,7 +1962,7 @@ impl Engine {
                 self.ask_close();
             }
             "import" => {
-                let (pdir, mdir, _, _) = official_dirs();
+                let (pdir, _, _, _) = official_dirs();
                 let mut st = self.st.clone();
                 let p = s("p");
                 let mic = s("mic");
@@ -1957,9 +1970,10 @@ impl Engine {
                     st.import_profile(&pdir.join(&p))?;
                 }
                 if !mic.is_empty() {
-                    st.import_mic(&mdir.join(&mic))?;
+                    st.import_mic(&micprof::file(&micprof::dir(), micprof::stem(&mic)))?;
                 }
                 self.st = st;
+                self.mics_read();
                 self.adopt_faders();
                 if connected {
                     self.apply_all()?;
@@ -1968,6 +1982,7 @@ impl Engine {
             }
             "reset_state" => {
                 self.st = State::from_official().unwrap_or_default();
+                self.mics_read();
                 self.adopt_faders();
                 if connected {
                     self.apply_all()?;
@@ -2140,6 +2155,102 @@ impl Engine {
             let _ = self.px.send_event(Ev::Osd(o));
         }
         Ok(())
+    }
+
+    /// القائمة من المجلد، والضبط المحفوظ في ملف البروفايل الشغال
+    fn mics_read(&mut self) {
+        let d = micprof::dir();
+        self.mics = micprof::list(&d);
+        if self.st.mic_prof.is_none() {
+            // أول مرة: اللي كان شغال في GoXLR App
+            self.st.mic_prof = Some(micprof::stem(&official_dirs().3).to_string());
+            // اللي خرب مايكه الضبط التلقائي القديم يتصلح هنا مرة وحدة، والباقين ما نلمس ضبطهم
+            if micprof::auto_made(&self.st.mic) {
+                let f = micprof::read(&micprof::file(&d, self.mic_cur()), &self.st.mic).ok();
+                self.st.mic = micprof::mend(&self.st.mic, f);
+            }
+            self.mark();
+        }
+        let cur = self.mic_cur().to_string();
+        self.mic_file = (!cur.is_empty()).then(|| micprof::read(&micprof::file(&d, &cur), &self.st.mic).ok()).flatten();
+    }
+    /// اسم البروفايل الشغال، وفاضي لو ما فيه أو انحذف ملفه
+    fn mic_cur(&self) -> &str {
+        let n = self.st.mic_prof.as_deref().unwrap_or("");
+        self.mics.iter().find(|x| x.eq_ignore_ascii_case(n)).map(|x| x.as_str()).unwrap_or("")
+    }
+    /// تغير الضبط من بعد آخر حفظ. مستوى البيب مو من البروفايل
+    fn mic_dirty(&self) -> bool {
+        let f = self.mic_file.clone().unwrap_or_default();
+        Mic { bleep: self.st.mic.bleep, ..f } != self.st.mic
+    }
+    /// بروفايلات المايك: load و save و new و ren و del، و list تعيد قراءة المجلد
+    fn mic_prof(&mut self, a: &str, n: &str, to: &str, def: bool) -> R<bool> {
+        self.mics_read();
+        let (d, cur) = (micprof::dir(), self.mic_cur().to_string());
+        let path = micprof::file(&d, n);
+        let has = self.mics.iter().any(|x| x == n);
+        let taken = |to: &str| self.mics.iter().any(|x| x.to_lowercase() == to.to_lowercase() && !(a == "ren" && x == n));
+        let full = !self.mini;
+        let mut say = "";
+        let mut send = false;
+        match a {
+            "load" if has => match micprof::read(&path, &self.st.mic) {
+                Ok(m) => {
+                    self.st.mic = m;
+                    self.st.mic_prof = Some(n.into());
+                    send = true;
+                }
+                Err(_) => say = "mp_bad",
+            },
+            "save" if !cur.is_empty() => {
+                let p = micprof::file(&d, &cur);
+                let old = std::fs::read_to_string(&p).unwrap_or_default();
+                say = if micprof::write(&p, &micprof::render(&old, &self.st.mic, full)).is_ok() { "mp_saved" } else { "mp_err" };
+            }
+            "new" | "ren" => match micprof::clean(to) {
+                None => say = "mp_name",
+                Some(to) if taken(&to) => say = "mp_dup",
+                Some(to) if a == "ren" => {
+                    if has && std::fs::rename(&path, micprof::file(&d, &to)).is_ok() {
+                        if cur == n {
+                            self.st.mic_prof = Some(to);
+                        }
+                    } else {
+                        say = "mp_err";
+                    }
+                }
+                Some(to) => {
+                    let now = &self.st.mic;
+                    let m = if def { Mic { kind: now.kind, bleep: now.bleep, ..Mic::default() } } else { now.clone() };
+                    let old = if def || cur.is_empty() { String::new() } else { std::fs::read_to_string(micprof::file(&d, &cur)).unwrap_or_default() };
+                    if micprof::write(&micprof::file(&d, &to), &micprof::render(&old, &m, full)).is_ok() {
+                        send = m != self.st.mic;
+                        self.st.mic = m;
+                        self.st.mic_prof = Some(to);
+                        say = "mp_saved";
+                    } else {
+                        say = "mp_err";
+                    }
+                }
+            },
+            "del" if has => {
+                if !micprof::bin(&path) {
+                    say = "mp_err";
+                } else if cur == n {
+                    self.st.mic_prof = Some(String::new());
+                }
+            }
+            _ => {}
+        }
+        self.mics_read();
+        if !say.is_empty() {
+            self.js(format!("TOAST('{say}')"));
+        }
+        if send && self.dev.is_some() {
+            self.mic_all()?;
+        }
+        Ok(matches!(say, "" | "mp_saved"))
     }
 
     fn mic_set(&mut self, k: &str, v: &Value) {
