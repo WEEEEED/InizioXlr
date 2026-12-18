@@ -500,7 +500,7 @@ function shell() {
   const tabs = $('#tabs');
   tabs.innerHTML = '<i id="tabi"></i>' + NAV.map(([p, i]) => `<button class="tab" data-p="${p}">${ic(i)}<span>${esc(T().nav[p])}</span></button>`).join('') + `<div class="sp"></div><button class="dkt" id="dkt"></button>`;
   $$('.tab', tabs).forEach(b => b.onclick = () => go(b.dataset.p));
-  $('#dkt').onclick = () => { const h = !document.body.classList.contains('nodeck'); store('deck', h ? '0' : '1'); document.body.classList.toggle('nodeck', h); deckBtn(); };
+  $('#dkt').onclick = () => { const h = !document.body.classList.contains('nodeck'); store('deck', h ? '0' : '1'); const d = $('#deck'); d.classList.add('mv'); void d.offsetHeight; document.body.classList.toggle('nodeck', h); deckBtn(); setTimeout(() => d.classList.remove('mv'), 500); };
   $('#sb').innerHTML = `<div class="sst"><span class="dot"></span><span class="tx"></span></div><div class="hint"></div><div class="vr">InizioXlr</div>`;
   topState(); deckBtn(); status(); hint(); tabi(true); updPaint();
 }
@@ -564,11 +564,13 @@ function applyCfg() {
 // الثيم المختار (الثيمات للوضع الداكن بس)
 const skin = () => C.theme !== 'light' && SKINS.by[C.skin] || null;
 const accent = () => (skin() || {}).acc || C.accent || DEF_ACC;
+// ارتفاع قسم الجهاز، نفس --dh في app.css
+const deckH = () => innerHeight <= 780 ? 214 : Math.max(252, Math.min(innerHeight * .46, innerHeight - 560));
 let skKey = '', skVis = true, skFoc = true;
 function skinPaint() {
   const k = skin(); let key = '';
   if (k) {
-    const dk = innerHeight >= 1200 ? 400 : innerHeight >= 960 ? 340 : innerHeight <= 780 ? 214 : 252, full = devFull(), W = innerWidth;
+    const dk = deckH(), full = devFull(), W = innerWidth;
     key = [k.id, W, innerHeight, full, isRtl(), devicePixelRatio].join();
     if (key !== skKey) SKINS.paint(k.id, $('#bgp'), $('#bgd'), { deck: dk + 36, pw: full ? Math.min(W * 6 / 11 - 18, dk * 1.55 + 22) : dk * .84, rtl: isRtl() });
   }

@@ -54,7 +54,9 @@ body.light .wm{color:#5d6866}
 .tbtn .ic{width:15px;height:15px}
 
 /* الجزء العلوي: القائمة يسار + عرض الجهاز + التحكم السريع */
-#deck{--dvw:250px;flex:none;height:252px;display:grid;grid-template-columns:minmax(240px,5fr) minmax(var(--dvw),6fr);gap:0;padding:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);transition:height .45s var(--e),opacity .3s var(--e);overflow:hidden}
+#deck{--dvw:calc(var(--dh)*.85);flex:none;height:var(--dh);display:grid;grid-template-columns:minmax(240px,5fr) minmax(var(--dvw),6fr);gap:0;padding:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);overflow:hidden}
+/* الحركة لما يخفيه أو يظهره بس، عشان ما يتأخر وراك وأنت تكبر النافذة */
+#deck.mv{transition:height .45s var(--e),opacity .3s var(--e)}
 body.nodeck #deck{height:0;opacity:0;border-width:0}
 #deck.enter>*{animation:fadein .5s var(--e) both}
 #deck.enter>*:nth-child(2){animation-delay:.06s}#deck.enter>*:nth-child(3){animation-delay:.12s}
@@ -183,7 +185,7 @@ body.light .tab.on{color:var(--tx);text-shadow:none}
 /* ===== عرض الجهاز ===== */
 .devp{display:flex;align-items:center;justify-content:center;padding:6px 10px 2px}
 .dv{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
-.dv svg{width:100%;height:100%;max-height:242px;overflow:visible;filter:drop-shadow(0 6px 10px rgba(0,0,0,.4))}
+.dv svg{width:100%;height:100%;max-height:calc(var(--dh) - 10px);overflow:visible;filter:drop-shadow(0 6px 10px rgba(0,0,0,.4))}
 .dv .cap{transition:transform .2s var(--e)}
 .dv.dragging .cap{transition:none}
 .dv .dz{cursor:grab}.dv.dragging .dz{cursor:grabbing}
@@ -246,7 +248,8 @@ kbd{font:inherit;font-size:10px;background:var(--well);border:1px solid var(--li
 .mx{display:flex;flex-direction:column;gap:14px}
 /* --pgh: ارتفاع الصفحة كامل، عشان القسائم تعبيها بدون فراغ تحتها */
 .mxrow{display:flex;justify-content:center;align-items:stretch;gap:24px;height:max(270px,calc(var(--pgh) - 138px));min-width:0}
-body{--dk:252px}body.nodeck{--dk:0px}.pg{--pgh:calc(100vh - var(--dk) - 135px)}
+/* --dh: ارتفاع قسم الجهاز. يكبر مع النافذة مثل GoXLR App ويترك للصفحة تحته 425 (نفس الحسبة في deckH) */
+body{--dh:max(252px,min(46vh,100vh - 560px));--dk:var(--dh)}body.nodeck{--dk:0px}.pg{--pgh:calc(100vh - var(--dk) - 135px)}
 .box{padding:16px 24px 24px;display:flex;flex-direction:column;gap:14px}
 .box>.ph{flex:none;font-size:15px;font-weight:500;letter-spacing:.14em;color:var(--tx)}
 .box .sbh{height:34px;font-size:13.5px;font-weight:500;letter-spacing:.14em;color:var(--tx)}
@@ -261,7 +264,7 @@ body{--dk:252px}body.nodeck{--dk:0px}.pg{--pgh:calc(100vh - var(--dk) - 135px)}
 .mub{flex:none}
 .mub .sbx{width:200px;flex:1}
 .mub .mnote{font-size:11.5px;color:var(--tx3);line-height:1.5;padding:2px 2px 0;text-align:center}
-.mub .bigm{height:36px;margin:0 10px 12px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:2px;background:var(--item);font-size:13px;letter-spacing:.08em;position:relative;overflow:hidden;flex:none;transition:background var(--t1),color var(--t1)}
+.mub .bigm{height:36px;margin:9px 10px 12px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:2px;background:var(--item);font-size:13px;letter-spacing:.08em;position:relative;overflow:hidden;flex:none;transition:background var(--t1),color var(--t1)}
 .mub .bigm:hover{background:var(--hi)}
 .mub .bigm .ic{width:16px;height:16px}
 .mub .bigm.on{background:var(--bad);color:#fff}
@@ -637,9 +640,7 @@ body.na #app{opacity:1}
 body.na{transition:none}
 body.na .mbtn.all,body.na .qb.blink,body.na .bigm.all{filter:none}
 
-@media (max-height:780px){#deck{height:214px;--dvw:212px}body{--dk:214px}body.nodeck{--dk:0px}.dv svg{max-height:206px}.qp{gap:6px}.qk{display:none}}
-@media (min-height:960px){#deck{height:340px;--dvw:290px}body{--dk:340px}body.nodeck{--dk:0px}.dv svg{max-height:330px}}
-@media (min-height:1200px){#deck{height:400px;--dvw:340px}body{--dk:400px}body.nodeck{--dk:0px}.dv svg{max-height:390px}}
+@media (max-height:780px){body{--dh:214px}.qp{gap:6px}.qk{display:none}}
 @media (max-width:1180px){.lt2{grid-template-columns:1fr 1fr}.lt2>.led{grid-row:span 2}.st{grid-template-columns:1fr}}
 @media (max-width:1000px){.mxrow{flex-wrap:wrap;height:auto}.fdb,.mub{height:330px}.mxb{flex-basis:100%;height:330px}}
 @media (max-width:1120px){#deck{grid-template-columns:minmax(200px,5fr) minmax(var(--dvw),6fr)}.tab{min-width:0;padding:0 12px}.dkt span{display:none}}

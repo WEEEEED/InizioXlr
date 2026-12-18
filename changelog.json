@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.8.6",
+    "ar": ["صورة المكسر فوق صارت كبيرة مثل GoXLR App، وتكبر معك كل ما كبرت النافذة. للكبير والصغير", "تصليح: زر «اكتم الحين» كان لازق بالخيارات اللي فوقه"],
+    "en": ["The mixer picture at the top is big like in GoXLR App, and grows as you make the window bigger. For the full-size GoXLR and the Mini", "Fixed: the \"Mute now\" button was stuck to the options above it"]
+  },
+  {
     "v": "1.8.5",
     "ar": ["صفحة التوجيه رجعت مثل GoXLR App: مربعات نحيفة ومرتبة بعرض الصفحة. كانت متمططة بالطول من آخر تحديث"],
     "en": ["The Routing page looks like GoXLR App again: slim, tidy rows across the page. The last update had stretched them"]
