@@ -15,5 +15,14 @@ fn main() {
         .debug(false)
         .warnings(false)
         .compile("wxfx");
-    embed_resource::compile("app.rc", embed_resource::NONE).manifest_optional().unwrap();
+    resources("app.rc", env!("CARGO_PKG_VERSION"), "assets");
+}
+
+/// the version in the exe's properties is always the one in Cargo.toml
+fn resources(rc: &str, ver: &str, assets: &str) {
+    let at = std::path::absolute(assets).unwrap().display().to_string().replace('\\', "/");
+    let t = std::fs::read_to_string(rc).unwrap().replace("@N", &format!("{},0", ver.replace('.', ","))).replace("@V", ver).replace("@A", &at);
+    let out = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join(rc);
+    std::fs::write(&out, t).unwrap();
+    embed_resource::compile(&out, embed_resource::NONE).manifest_optional().unwrap();
 }
