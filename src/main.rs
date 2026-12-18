@@ -333,9 +333,22 @@ fn probe() {
     }
 }
 
+/// نافذة الصوت والكتم الصغيرة تروح من الذاكرة بعد هالوقت من آخر ظهور، لو البرنامج جنب الساعة
+const OSD_REST: Duration = Duration::from_secs(60);
+
 struct Ui {
     w: Window,
-    v: WebView,
+    /// الواجهة: تنبني إذا انفتحت النافذة، وتروح من الذاكرة إذا نزل البرنامج جنب الساعة
+    v: Option<WebView>,
+    /// آخر صفحة كان فيها (فاضي = أول فتحة، وتطلع معها شاشة البداية)
+    at: String,
+    /// أزرار ما قدر ويندوز يحجزها
+    bad: Vec<String>,
+    /// النسخة اللي قال لها "بعدين"
+    upd_no: String,
+    /// ينتظر الشخص يضغط زر جديد، والأزرار موقّفة
+    keyrec: bool,
+    osd_at: Option<std::time::Instant>,
     ctx: WebContext,
     osd: Option<(Window, WebView)>,
     osd_ready: bool,
@@ -352,12 +365,13 @@ struct Ui {
     tray: Option<(tray_icon::TrayIcon, tray_icon::menu::CheckMenuItem)>,
     engine: Option<std::thread::JoinHandle<()>>,
     mic_muted: bool,
-    shown: bool,
     sbk: (Vec<bool>, bool, bool),
     dropped: Vec<std::path::PathBuf>,
     /// نسخة جديدة تنتظر
     new: Option<Value>,
     updated: bool,
+    /// توه متحدث وما قلنا له للحين
+    fresh: bool,
     updating: bool,
     t0: std::time::Instant,
 }
@@ -402,28 +416,29 @@ fn app(hidden: bool, updated: bool) {
         .unwrap();
     round(&w);
     place(&w);
-    let mut ctx = WebContext::new(Some(sys::data().join("web")));
-    let v = match web(&mut ctx, &w, "index.html", false, px.clone()) {
-        Ok(v) => v,
-        Err(_) => unsafe {
-            MessageBoxW(None, w!("InizioXlr يحتاج WebView2 من مايكروسوفت."), w!("InizioXlr"), MB_ICONWARNING);
-            let _ = tx.send(Msg::Quit);
-            return;
-        },
-    };
+    let ctx = WebContext::new(Some(sys::data().join("web")));
     let p2 = Mutex::new(px.clone());
     GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
         if e.state() == HotKeyState::Pressed {
             let _ = p2.lock().unwrap().send_event(Ev::Hot(e.id()));
         }
     }));
-    let mut u = Ui { w, v, ctx, osd: None, osd_ready: false, osd_wait: None, hk: GlobalHotKeyManager::new().ok(), keys: HashMap::new(), hks: vec![], loaded: false, hidden, cfg, tx, apps: apps::start(px.clone()), px, tray: None, engine: Some(engine), mic_muted: false, shown: false, sbk: (vec![], false, false), dropped: vec![], new: None, updated, updating: false, t0: std::time::Instant::now() };
+    let mut u = Ui { w, v: None, at: if hidden { "mixer".into() } else { String::new() }, bad: vec![], upd_no: String::new(), keyrec: false, osd_at: None, ctx, osd: None, osd_ready: false, osd_wait: None, hk: GlobalHotKeyManager::new().ok(), keys: HashMap::new(), hks: vec![], loaded: false, hidden, cfg, tx, apps: apps::start(px.clone()), px, tray: None, engine: Some(engine), mic_muted: false, sbk: (vec![], false, false), dropped: vec![], new: None, updated, fresh: updated, updating: false, t0: std::time::Instant::now() };
     u.autostart();
     u.bind();
     u.tray();
+    if hidden {
+        u.seen(false);
+    } else if !u.open_view() {
+        let _ = u.tx.send(Msg::Quit);
+        return;
+    }
     update::watch(u.px.clone());
     el.run(move |e, t, cf| {
-        *cf = ControlFlow::Wait;
+        if u.osd_at.is_some_and(|t| std::time::Instant::now() >= t) {
+            u.osd_rest();
+        }
+        *cf = u.osd_at.map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
         match e {
             Event::WindowEvent { window_id, event, .. } if window_id == u.w.id() => match event {
                 WindowEvent::CloseRequested => u.close(),
@@ -524,8 +539,8 @@ fn place(w: &Window) {
 
 impl Ui {
     fn js(&self, s: &str) {
-        if self.loaded {
-            let _ = self.v.evaluate_script(s);
+        if let Some(v) = self.v.as_ref().filter(|_| self.loaded) {
+            let _ = v.evaluate_script(s);
         }
     }
     fn track(&mut self, s: &str) {
@@ -568,8 +583,13 @@ impl Ui {
         self.save_window();
         if self.cfg.tray {
             self.w.set_visible(false);
-            self.js("VIS(false)");
+            if quiet() {
+                unsafe {
+                    let _ = ShowWindow(hwnd(&self.w), SW_HIDE);
+                }
+            }
             self.seen(false);
+            self.close_view();
         } else {
             let _ = self.px.send_event(Ev::Quit);
         }
@@ -583,13 +603,68 @@ impl Ui {
         self.tray = None;
         *cf = ControlFlow::Exit;
     }
+    /// يبني الواجهة، والنافذة تظهر إذا صارت جاهزة
+    fn open_view(&mut self) -> bool {
+        let page = if self.at.is_empty() { "index.html".to_string() } else { format!("index.html#fast&at={}", self.at) };
+        for i in 0..6 {
+            // لو توها انقفلت، المتصفح القديم ياخذ لحظة لين يخلص
+            if i > 0 {
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            if let Ok(v) = web(&mut self.ctx, &self.w, &page, false, self.px.clone()) {
+                self.v = Some(v);
+                return true;
+            }
+        }
+        unsafe {
+            MessageBoxW(None, w!("InizioXlr يحتاج WebView2 من مايكروسوفت."), w!("InizioXlr"), MB_ICONWARNING);
+        }
+        false
+    }
+    /// الجهاز والأزرار والساوند بورد في المحرك، ما يحتاجون الواجهة
+    fn close_view(&mut self) {
+        let _ = self.apps.send(apps::Cmd::On(false));
+        self.loaded = false;
+        self.v = None;
+        if self.at.is_empty() {
+            self.at = "mixer".into();
+        }
+        if std::mem::take(&mut self.keyrec) {
+            self.bind();
+        }
+        self.osd_later();
+    }
+    fn osd_later(&mut self) {
+        if self.v.is_none() && self.osd.is_some() {
+            self.osd_at = Some(std::time::Instant::now() + OSD_REST);
+        }
+    }
+    fn osd_rest(&mut self) {
+        self.osd_at = None;
+        if self.v.is_some() {
+            return;
+        }
+        if self.osd.as_ref().is_some_and(|(w, _)| w.is_visible()) {
+            return self.osd_later();
+        }
+        if let Some((w, v)) = self.osd.take() {
+            // الصفحة قبل نافذتها
+            drop(v);
+            drop(w);
+        }
+        self.osd_ready = false;
+        self.osd_wait = None;
+    }
     fn show(&mut self) {
         self.hidden = false;
+        if self.v.is_none() {
+            self.open_view();
+            return;
+        }
         if !self.loaded {
             return;
         }
-        if quiet() && !self.shown {
-            self.shown = true;
+        if quiet() {
             unsafe {
                 let _ = ShowWindow(hwnd(&self.w), SW_SHOWNOACTIVATE);
             }
@@ -597,7 +672,9 @@ impl Ui {
             self.w.set_visible(true);
             self.w.set_minimized(false);
             self.w.set_focus();
-            let _ = self.v.focus();
+            if let Some(v) = &self.v {
+                let _ = v.focus();
+            }
         }
         self.js("VIS(true)");
         self.push_new(false);
@@ -629,10 +706,16 @@ impl Ui {
                 let (p, mp, last, last_mic) = state::list_official();
                 let i = json!({"cfg": self.cfg, "ver": env!("CARGO_PKG_VERSION"), "profiles": p, "mics": mp, "last": last, "last_mic": last_mic});
                 self.js(&format!("INIT({i})"));
-                if self.updated {
+                self.js(&format!("HK({})", json!(self.bad)));
+                self.js(&format!("W({})", self.w.is_maximized()));
+                if std::mem::take(&mut self.fresh) {
                     self.js("UPD_DONE()");
                 }
-                self.push_new(false);
+                self.js(&format!("UPD_NO({})", json!(self.upd_no)));
+                if self.updating {
+                    self.js("UPD_AT({\"p\":0})");
+                }
+                self.push_new(self.updating);
                 let _ = self.tx.send(Msg::Ui(json!({"t": "push"})));
                 let _ = self.tx.send(Msg::Ui(json!({"t": "cfgdev", "takeover": self.cfg.takeover, "step": self.cfg.step})));
                 if !self.hidden {
@@ -684,8 +767,11 @@ impl Ui {
                 self.bind();
                 self.push_cfg();
             }
+            "at" => self.at = st("p").chars().filter(char::is_ascii_alphanumeric).collect(),
+            "updno" => self.upd_no = st("v"),
             "hkrec" => {
-                if m["on"] == true {
+                self.keyrec = m["on"] == true;
+                if self.keyrec {
                     self.unbind()
                 } else {
                     self.bind()
@@ -785,6 +871,7 @@ impl Ui {
                         let _ = ShowWindow(hwnd(w), SW_HIDE);
                     }
                 }
+                self.osd_later();
             }
             _ => {
                 // الباقي أوامر للجهاز
@@ -831,6 +918,7 @@ impl Ui {
         }
         mouse::set(mice, self.px.clone());
         self.js(&format!("HK({})", json!(bad)));
+        self.bad = bad;
     }
     fn osd(&mut self, v: Value, t: &EventLoopWindowTarget<Ev>) {
         let kind = v["k"].as_str().unwrap_or("").to_string();
@@ -843,6 +931,7 @@ impl Ui {
         if !self.cfg.osd || (self.w.is_visible() && self.w.is_focused()) {
             return;
         }
+        self.osd_at = None;
         if self.osd.is_none() {
             let Ok(w) = WindowBuilder::new()
                 .with_title("InizioXlr OSD")

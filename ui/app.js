@@ -323,7 +323,8 @@ const isRtl = () => C.lang !== 'en';
 // ---------- الحالة ----------
 let C = { theme: 'dark', anim: true, lang: 'ar', accent: DEF_ACC, skin: '', skin_acc: '', step: 5, hotkeys: {}, autostart: true, takeover: true, tray: true, osd: true };
 let S = null, D = { conn: false, msg: 'search' }, P = { profiles: [], mics: [], last: '', last_mic: '' }, VER = '1.0.0', BAD = [];
-let page = 'mixer', binds = [], lvs = [], skey = '', LVL = -72, FXL = -72, booted = false, LT = 'f0';
+// إذا انفتحت من جنب الساعة ترجع لآخر صفحة
+let page = (/[#&]at=(\w+)/.exec(location.hash) || [])[1] || 'mixer', binds = [], lvs = [], skey = '', LVL = -72, FXL = -72, booted = false, LT = 'f0';
 let profSel = '';
 
 function bind(f) { binds.push(f); }
@@ -535,6 +536,7 @@ function tabi(instant) {
 function go(p) {
   if (p === page) return;
   page = p; tabi(); hint();
+  post({ t: 'at', p });
   closePop();
   const pv = $('#pv');
   if (C.anim && pv.firstElementChild) {
@@ -2187,6 +2189,7 @@ window.INIT = i => {
   C = Object.assign(C, i.cfg || {}); VER = i.ver || VER;
   P = { profiles: i.profiles || [], mics: i.mics || [], last: i.last || '', last_mic: i.last_mic || '' };
   document.body.classList.toggle('nodeck', store('deck') === '0');
+  if (!PAGES[page]) page = 'mixer';
   applyCfg(); shell();
   const go2 = () => {
     booted = true; status();
@@ -2236,6 +2239,7 @@ window.TOAST = (k, warn) => toast(t(k), warn);
 let NEW = null, UPS = null, updNo = ''; // النسخة الجديدة، وين وصل تنزيلها، والنسخة اللي قال لها "بعدين"
 window.UPD = (n, open) => { NEW = n; updPaint(); if (open || n.version !== updNo) updOpen(open); };
 window.UPD_AT = s => { UPS = s; updPaint(); if (s.err) updOpen(true); };
+window.UPD_NO = v => { updNo = v; };
 window.UPD_NONE = () => toast(t('upd_none'));
 window.UPD_DONE = () => setTimeout(() => toast(t('upd_ok')), 1800);
 function updOpen(force) {
@@ -2249,7 +2253,7 @@ function updOpen(force) {
 }
 function updClose() {
   const a = $('#upd'); if (!a || (UPS && !UPS.err)) return;
-  updNo = NEW.version; UPS = null; a.classList.remove('in'); setTimeout(() => a.remove(), 220);
+  updNo = NEW.version; UPS = null; post({ t: 'updno', v: updNo }); a.classList.remove('in'); setTimeout(() => a.remove(), 220);
 }
 function updPaint() {
   const b = $('#top .updb'); if (b) b.hidden = !NEW;
