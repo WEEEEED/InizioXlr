@@ -163,6 +163,7 @@ pub struct State {
     pub bright: bool, // كل لون بأقوى إضاءة في الجهاز
     pub full: crate::full::Full, // المكسر الكبير
     pub mon_ok: bool, // مستوى المراقبة تصلّح
+    pub prof_ok: bool, // تأكدنا إن عنده بروفايل
 }
 impl Default for State {
     fn default() -> Self {
@@ -188,6 +189,7 @@ impl Default for State {
             mic: Mic::default(),
             mic_prof: None,
             mon_ok: false,
+            prof_ok: false,
             monitor: 0,
             source: String::new(),
             fx: crate::voice::Fx::default(),
@@ -362,7 +364,13 @@ pub fn num(m: &HashMap<String, String>, k: &str) -> Option<f64> {
 /// مكان ملفات GoXLR App
 pub fn official_dirs() -> (PathBuf, PathBuf, String, String) {
     let home = std::env::var("USERPROFILE").unwrap_or_default();
-    let docs = PathBuf::from(&home).join("Documents").join("GoXLR");
+    let mut docs = PathBuf::from(&home).join("Documents").join("GoXLR");
+    if !docs.is_dir() {
+        // المستندات منقولة، مثل اللي على OneDrive
+        if let Some(d) = crate::sys::documents() {
+            docs = d.join("GoXLR");
+        }
+    }
     let mut prof = docs.join("Profiles");
     let mut mic = docs.join("MicProfiles");
     let (mut last, mut last_mic) = (String::new(), String::new());
@@ -546,17 +554,46 @@ impl State {
         old
     }
 
-    /// أول تشغيل: ناخذ نفس إعدادات GoXLR App الحالية
-    pub fn from_official() -> Option<State> {
-        let (p, m, last, last_mic) = official_dirs();
+    /// أول تشغيل: ناخذ نفس إعدادات المكسر اللي كان شغال قبلنا
+    pub fn from_prev() -> State {
+        let p = crate::prev::find();
         let mut s = State::default();
-        let mut ok = false;
-        if !last.is_empty() && s.import_profile(&p.join(&last)).is_ok() {
-            ok = true;
+        if let Some(f) = &p.prof {
+            s.take_profile(f);
         }
-        if !last_mic.is_empty() {
-            let _ = s.import_mic(&m.join(&last_mic));
+        if let Some(f) = &p.mic {
+            s.take_mic(f);
         }
-        ok.then_some(s)
+        s
+    }
+    /// ما غيّر شي في البرنامج من أول ما ثبته. الأصوات ما تنحسب لأن فيدرات الجهاز تغيرها، ولا سماعه لنفسه
+    pub fn untouched(&self) -> bool {
+        let same = |s: &State| {
+            let f: Vec<_> = s.faders.iter().map(|f| crate::state::Fader { muted: false, all: false, ..f.clone() }).collect();
+            let mut r = s.route;
+            r[0][0] = false;
+            serde_json::json!([f, r, Cough { on: false, all: false, ..s.cough.clone() }, s.bleep, s.global, s.accent, s.anim, s.monitor, s.bright]).to_string()
+        };
+        same(self) == same(&State::default())
+    }
+    /// بروفايل المكسر اللي قبلنا فوق إعدادات البرنامج. الكتم المحفوظ فيه قديم، فنبدأ والكل شغال
+    pub fn take_profile(&mut self, f: &Path) -> bool {
+        let Some(f) = crate::prev::adopt(f, &official_dirs().0) else { return false };
+        let (mut s, hear) = (self.clone(), self.route[0][0]);
+        if s.import_profile(&f).is_err() {
+            return false;
+        }
+        s.route[0][0] |= hear;
+        for x in s.faders.iter_mut() {
+            x.muted = false;
+            x.all = false;
+        }
+        s.cough.on = false;
+        s.cough.all = false;
+        *self = s;
+        true
+    }
+    pub fn take_mic(&mut self, f: &Path) -> bool {
+        crate::prev::adopt(f, &crate::micprof::dir()).is_some_and(|f| self.import_mic(&f).is_ok())
     }
 }

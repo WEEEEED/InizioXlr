@@ -6,6 +6,7 @@ mod micprof;
 mod mouse;
 mod names;
 mod net;
+mod prev;
 mod sb;
 mod state;
 mod sys;
@@ -294,7 +295,7 @@ fn probe() {
         println!("device idx={} pid={:04x} model={} id={}", d.idx, d.pid, d.model, d.id);
     }
     if sys::official_running() {
-        return println!("GoXLR App is running, close it first");
+        return println!("another GoXLR app is running, close it first");
     }
     let Some(f) = list.first() else { return println!("no device") };
     match goxlr::Dev::connect(f, Box::new(|i| println!("  notify input={i}"))) {

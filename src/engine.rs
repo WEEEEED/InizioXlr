@@ -199,7 +199,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
     if e.st.mend_monitor() {
         e.mark();
     }
-    e.mics_read();
+    e.prof_boot();
     e.push_state();
     e.sb_boot();
     let mut next_connect = Instant::now();
@@ -287,14 +287,7 @@ fn load_state() -> State {
     if let Some(s) = std::fs::read(data_file()).ok().and_then(|b| serde_json::from_slice::<State>(&b).ok()) {
         return s;
     }
-    let mut s = State::from_official().unwrap_or_default();
-    // حالة الكتم في ملف البروفايل قديمة، فنبدأ والكل شغال
-    for f in s.faders.iter_mut() {
-        f.muted = false;
-        f.all = false;
-    }
-    s.cough.on = false;
-    s.cough.all = false;
+    let s = State::from_prev();
     let _ = std::fs::write(data_file(), serde_json::to_vec_pretty(&s).unwrap_or_default());
     s
 }
@@ -2000,8 +1993,9 @@ impl Engine {
                 self.js("TOAST('imported')".into());
             }
             "reset_state" => {
-                self.st = State::from_official().unwrap_or_default();
-                self.mics_read();
+                self.st = State::from_prev();
+                self.st.mon_ok = true;
+                self.prof_boot();
                 self.adopt_faders();
                 if connected {
                     self.apply_all()?;
@@ -2195,6 +2189,33 @@ impl Engine {
         }
         let cur = self.mic_cur().to_string();
         self.mic_file = (!cur.is_empty()).then(|| micprof::read(&micprof::file(&d, &cur), &self.st.mic).ok()).flatten();
+    }
+    /// اللي ما عنده بروفايل: ياخذ بروفايله من المكسر اللي كان يستخدمه، وإلا نسوي له واحد من ضبطه. اللي ضبط شي بنفسه يبقى عليه
+    fn prof_boot(&mut self) {
+        self.mics_read();
+        let first = !std::mem::replace(&mut self.st.prof_ok, true);
+        if first {
+            self.mark();
+        }
+        if !self.mic_cur().is_empty() || !(first || self.mics.is_empty()) {
+            return;
+        }
+        let p = crate::prev::find();
+        if first && self.st.untouched() {
+            if let Some(f) = &p.prof {
+                self.st.take_profile(f);
+            }
+        }
+        let fresh = Mic { bleep: self.st.mic.bleep, ..Mic::default() } == self.st.mic;
+        if !(fresh && p.mic.is_some_and(|f| self.st.take_mic(&f))) {
+            let d = micprof::dir();
+            let name = std::iter::once("My Mic".to_string()).chain((2..).map(|i| format!("My Mic ({i})"))).find(|n| !micprof::file(&d, n).exists()).unwrap_or_default();
+            if micprof::write(&micprof::file(&d, &name), &micprof::render("", &self.st.mic, !self.mini)).is_ok() {
+                self.st.mic_prof = Some(name);
+            }
+        }
+        self.mark();
+        self.mics_read();
     }
     /// اسم البروفايل الشغال، وفاضي لو ما فيه أو انحذف ملفه
     fn mic_cur(&self) -> &str {

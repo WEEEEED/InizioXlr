@@ -26,7 +26,20 @@ pub fn set_run(name: &str, cmd: Option<String>) {
     }
 }
 
-fn procs(name: &str) -> Vec<u32> {
+pub fn documents() -> Option<std::path::PathBuf> {
+    use windows::Win32::UI::Shell::{FOLDERID_Documents, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
+    unsafe {
+        let p = SHGetKnownFolderPath(&FOLDERID_Documents, KF_FLAG_DEFAULT, None).ok()?;
+        let s = p.to_string().ok();
+        windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as *const _));
+        s.filter(|s| !s.is_empty()).map(Into::into)
+    }
+}
+
+/// البرامج الثانية اللي تمسك المكسر: البرنامج الرسمي، و GoXLR Utility. نسختنا القديمة تقفلها main::come_over
+const RIVALS: [&str; 4] = ["GoXLR App.exe", "GoXLR Beta App.exe", "goxlr-launcher.exe", "goxlr-daemon.exe"];
+
+fn rivals() -> Vec<u32> {
     let mut v = vec![];
     unsafe {
         let Ok(s) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return v };
@@ -34,7 +47,7 @@ fn procs(name: &str) -> Vec<u32> {
         if Process32FirstW(s, &mut e).is_ok() {
             loop {
                 let n = String::from_utf16_lossy(&e.szExeFile[..e.szExeFile.iter().position(|&c| c == 0).unwrap_or(0)]);
-                if n.eq_ignore_ascii_case(name) {
+                if RIVALS.iter().any(|r| n.eq_ignore_ascii_case(r)) {
                     v.push(e.th32ProcessID);
                 }
                 if Process32NextW(s, &mut e).is_err() {
@@ -48,10 +61,10 @@ fn procs(name: &str) -> Vec<u32> {
 }
 
 pub fn official_running() -> bool {
-    !procs("GoXLR App.exe").is_empty()
+    !rivals().is_empty()
 }
 
-/// يقفل GoXLR App بهدوء، ولو ما قفل خلال ثواني يقفله غصب
+/// يقفلهم بهدوء، ولو ما قفلوا خلال ثواني يقفلهم غصب
 pub fn close_official() {
     use std::os::windows::process::CommandExt;
     let run = |force: bool| {
@@ -59,7 +72,10 @@ pub fn close_official() {
         if force {
             c.arg("/F");
         }
-        let _ = c.args(["/IM", "GoXLR App.exe"]).creation_flags(0x0800_0000).output();
+        for p in rivals() {
+            c.args(["/PID", &p.to_string()]);
+        }
+        let _ = c.creation_flags(0x0800_0000).output();
     };
     run(false);
     for _ in 0..40 {

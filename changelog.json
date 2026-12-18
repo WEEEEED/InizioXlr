@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.8.2",
+    "ar": ["لو فيه برنامج ثاني ماسك المكسر، مثل GoXLR App أو GoXLR Utility، يتسكر لحاله عشان ما يخرب الصوت", "اللي ما عنده بروفايل ياخذ بروفايله من المكسر اللي كان يستخدمه قبل، وإذا ما لقى ينعمل له واحد من ضبطه الحالي", "تصليح: كان المايك يبدأ بضبط فاضي لو ما انقرأ بروفايل المكسر القديم"],
+    "en": ["If another program holds the mixer, like GoXLR App or GoXLR Utility, it gets closed so the sound does not break", "No profile yet? Yours is taken from the mixer app you used before, and if there is none, one is made from your current settings", "Fixed: the mic started with empty settings when the old mixer profile could not be read"]
+  },
+  {
     "v": "1.8.1",
     "ar": ["صار ينسمع صوتك في السماعة إذا حطيت المايك على السماعات في صفحة التوجيه. كانت المراقبة على صفر عند بعض الناس"],
     "en": ["You hear yourself now when you send the mic to the headphones on the Routing page. Monitoring was at zero for some people"]
