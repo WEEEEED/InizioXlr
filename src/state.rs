@@ -233,10 +233,12 @@ pub struct Slot {
     pub name: String,
     pub file: String, // اسم الملف داخل مجلد sounds
     pub gain: u8,     // 0..200
+    pub a: u32,       // القص: يبدأ من (ملي ثانية)
+    pub b: u32,       // القص: يوقف عند (ملي ثانية)، 0 = لآخر الصوت
 }
 impl Default for Slot {
     fn default() -> Self {
-        Slot { name: String::new(), file: String::new(), gain: 100 }
+        Slot { name: String::new(), file: String::new(), gain: 100, a: 0, b: 0 }
     }
 }
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -245,10 +247,11 @@ pub struct Sb {
     pub slots: Vec<Slot>,
     pub vol: u8, // 0..100
     pub src: u8, // مصدر التسجيل: 1 كل اللي في الجهاز، 2 صوتك بس
+    pub dir: String, // مجلد الأصوات والتسجيلات اللي اختاره الشخص، فاضي = مجلد البرنامج
 }
 impl Default for Sb {
     fn default() -> Self {
-        Sb { slots: vec![Slot::default(); 5], vol: 80, src: 2 }
+        Sb { slots: vec![Slot::default(); 5], vol: 80, src: 2, dir: String::new() }
     }
 }
 pub const SB_MAX: usize = 12;

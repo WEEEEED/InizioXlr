@@ -399,6 +399,7 @@ impl Engine {
         v["sb_play"] = json!(self.sb_play);
         v["sb_len"] = json!(self.sb_len);
         v["sb_err"] = json!(self.sb_err);
+        v["sb_dir"] = json!(Self::sb_dir().to_string_lossy());
         v["rec_on"] = json!(self.rec.is_some());
         v["rec_busy"] = json!(self.rec_busy);
         v["rec_ms"] = json!(self.rec_t.map(|t| t.elapsed().as_millis() as u64).unwrap_or(0));
@@ -1342,7 +1343,7 @@ impl Engine {
 
     // ---------- الساوند بورد ----------
     fn sb_dir() -> std::path::PathBuf {
-        sys::data().join("sounds")
+        crate::sb::dir()
     }
     fn board(&mut self) -> &Board {
         if self.board.is_none() {
@@ -1353,6 +1354,7 @@ impl Engine {
                 b.send(Cmd::Gain(i, s.gain as f32 / 100.0));
                 if !s.file.is_empty() {
                     b.send(Cmd::Load(i, Self::sb_dir().join(&s.file)));
+                    b.send(Cmd::Trim(i, s.a, s.b));
                 }
             }
             self.board = Some(b);
@@ -1369,6 +1371,7 @@ impl Engine {
         }
     }
     fn sb_boot(&mut self) {
+        crate::sb::set_dir(&self.st.sb.dir);
         if self.st.sb.slots.is_empty() {
             self.st.sb.slots.push(Slot::default());
         }
@@ -1418,6 +1421,8 @@ impl Engine {
         }
         let old = std::mem::replace(&mut self.st.sb.slots[i].file, file.clone());
         self.st.sb.slots[i].name = name;
+        // صوت جديد = بدون قص
+        (self.st.sb.slots[i].a, self.st.sb.slots[i].b) = (0, 0);
         self.sb_forget(old);
         if self.sb_len.len() < self.st.sb.slots.len() {
             self.sb_len.resize(self.st.sb.slots.len(), 0.0);
@@ -1431,6 +1436,7 @@ impl Engine {
             self.sb_route_init();
             let p = Self::sb_dir().join(&file);
             self.board().send(Cmd::Load(i, p));
+            self.board().send(Cmd::Trim(i, 0, 0));
         }
         self.keys_update();
         self.pads();
@@ -1443,6 +1449,77 @@ impl Engine {
         self.sb_route_init();
         self.board().send(Cmd::Play(i));
         true
+    }
+    /// ينقل ملفات الخانات لمجلد ثاني يختاره الشخص (فاضي = مجلد البرنامج)، والتسجيلات الجديدة تنحفظ فيه
+    fn sb_move(&mut self, to: &str) {
+        let old = Self::sb_dir();
+        let new = if to.is_empty() { crate::sb::default_dir() } else { std::path::PathBuf::from(to) };
+        if self.rec.is_some() || self.rec_busy {
+            return self.js("TOAST('sb_dirbusy',1)".into());
+        }
+        let same = |a: &std::path::Path, b: &std::path::Path| a.canonicalize().ok().zip(b.canonicalize().ok()).is_some_and(|(a, b)| a == b);
+        if std::fs::create_dir_all(&new).is_err() || !new.is_dir() {
+            return self.js("TOAST('sb_dirbad',1)".into());
+        }
+        if same(&old, &new) {
+            return;
+        }
+        {
+            // ننسخ كل شي أول، ولو فشل ملف نرجع كأن ما صار شي
+            let mut names: Vec<String> = self.st.sb.slots.iter().map(|s| s.file.clone()).chain(self.pend.iter().map(|p| p.0.clone())).filter(|f| !f.is_empty()).collect();
+            names.sort();
+            names.dedup();
+            let mut done: Vec<(String, String)> = vec![];
+            let mut ok = true;
+            for f in &names {
+                let src = old.join(f);
+                if !src.is_file() {
+                    // ملف ضايع من قبل: الخانة تبقى مثل ما هي
+                    done.push((f.clone(), f.clone()));
+                    continue;
+                }
+                // ملف بنفس الاسم موجود هناك وهو مو حقنا: ما نكتب فوقه
+                let p = std::path::Path::new(f);
+                let (stem, ext) = (p.file_stem().and_then(|s| s.to_str()).unwrap_or("sound"), p.extension().and_then(|s| s.to_str()).unwrap_or("wav"));
+                let name = crate::sb::free_name(&new, stem, ext);
+                if std::fs::copy(&src, new.join(&name)).is_err() {
+                    let _ = std::fs::remove_file(new.join(&name));
+                    ok = false;
+                    break;
+                }
+                done.push((f.clone(), name));
+            }
+            if !ok {
+                for (f, n) in &done {
+                    if old.join(f).is_file() {
+                        let _ = std::fs::remove_file(new.join(n));
+                    }
+                }
+                return self.js("TOAST('sb_dirbad',1)".into());
+            }
+            for (f, n) in &done {
+                if new.join(n).is_file() {
+                    let _ = std::fs::remove_file(old.join(f));
+                }
+                for s in self.st.sb.slots.iter_mut().filter(|s| &s.file == f) {
+                    s.file = n.clone();
+                }
+                if let Some(p) = self.pend.as_mut().filter(|p| &p.0 == f) {
+                    p.0 = n.clone();
+                }
+            }
+        }
+        self.st.sb.dir = if same(&new, &crate::sb::default_dir()) { String::new() } else { new.to_string_lossy().into_owned() };
+        crate::sb::set_dir(&self.st.sb.dir);
+        if let Some(b) = &self.board {
+            for (i, s) in self.st.sb.slots.iter().enumerate().filter(|(_, s)| !s.file.is_empty()) {
+                b.send(Cmd::Load(i, Self::sb_dir().join(&s.file)));
+                b.send(Cmd::Trim(i, s.a, s.b));
+            }
+        }
+        self.save();
+        self.push_state();
+        self.js("TOAST('sb_dirok')".into());
     }
     fn rec_toggle(&mut self) {
         if let Some(r) = self.rec.take() {
@@ -1496,6 +1573,7 @@ impl Engine {
                 };
             }
             SbEv::Err(e) => self.sb_err = e,
+            SbEv::Wave(i, w) => return self.js(format!("WAVE({i},{})", json!(w))),
             SbEv::Rec(r) => {
                 self.rec = None;
                 self.rec_t = None;
@@ -2018,6 +2096,23 @@ impl Engine {
                     b.send(Cmd::Gain(i, g as f32 / 100.0));
                 }
             }
+            "sbtrim" => {
+                let (i, a, b) = (u("i"), u("a").min(u32::MAX as usize) as u32, u("b").min(u32::MAX as usize) as u32);
+                if b == 0 || b >= a.saturating_add(50) {
+                    if let Some(x) = self.st.sb.slots.get_mut(i).filter(|x| !x.file.is_empty()) {
+                        (x.a, x.b) = (a, b);
+                        if let Some(bd) = &self.board {
+                            bd.send(Cmd::Trim(i, a, b));
+                        }
+                    }
+                }
+            }
+            "sbwave" => {
+                if self.st.sb.slots.get(u("i")).is_some_and(|x| !x.file.is_empty()) {
+                    self.board().send(Cmd::Wave(u("i")));
+                }
+            }
+            "sbdir" => self.sb_move(&s("p")),
             "sbvol" => {
                 self.st.sb.vol = u("v").min(100) as u8;
                 if let Some(b) = &self.board {
@@ -2076,6 +2171,7 @@ impl Engine {
             }
             "reset_state" => {
                 let old = std::mem::replace(&mut self.st, State::from_prev()).vol;
+                crate::sb::set_dir(&self.st.sb.dir);
                 self.st.mon_ok = true;
                 self.prof_boot();
                 self.adopt_faders();

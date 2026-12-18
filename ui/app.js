@@ -84,6 +84,7 @@ const I = {
   alien: '<path d="M12 2.5c-5 0-8.5 3.2-8.5 7.5 0 5.3 5.3 10.6 8.5 11.5 3.2-.9 8.5-6.2 8.5-11.5 0-4.3-3.5-7.5-8.5-7.5z"/><path d="M6.8 11c2.2 0 3.5 1.2 3.5 3.3-2.2 0-3.5-1.2-3.5-3.3zM17.2 11c-2.2 0-3.5 1.2-3.5 3.3 2.2 0 3.5-1.2 3.5-3.3z"/>',
   play: '<path d="M7.5 4.8v14.4L19 12z"/>',
   stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>',
+  cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/>',
   sb: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><path d="M15 14.2v6.1l5.2-3z"/>',
   tune: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'
 };
@@ -135,6 +136,9 @@ const L = {
     sb_empty: 'فاضي', sb_pick: 'اختار ملف صوت', sb_drop: 'اختار ملف أو اسحبه هنا', sb_add: 'خانة جديدة', sb_del: 'احذف آخر خانة', sb_clear: 'شيل الصوت',
     sb_stopall: 'وقّف الكل', sb_play: 'شغّل', sb_stop: 'وقّف', sb_vol: 'صوت الأزرار', sb_load: 'يجهز...', sb_bad: 'ما قدرت أقرأ هذا الملف', sb_s: 'ث',
     sb_keyset: 'اضغط عشان تغيّر الزر', sb_recn: 'تسجيل', later: 'بعدين',
+    sb_trim: 'قص الصوت', trim_n: 'اسحب الطرفين عشان تختار من وين يبدأ الصوت ووين يوقف', trim_all: 'الصوت كله', trim_file: 'وين الملف',
+    sb_dir: 'مجلد الأصوات', sb_dir_n: 'أصواتك والتسجيلات الجديدة تنحفظ هنا', sb_open: 'افتح', sb_change: 'غيّر', sb_default: 'الأصلي',
+    sb_dirok: 'انتقلت الأصوات للمجلد الجديد', sb_dirbad: 'ما قدرت أستخدم هذا المجلد', sb_dirbusy: 'خل التسجيل يخلص أول',
     rec_go: 'سجّل', rec_stop: 'وقّف', rec_save: 'يحفظ...', rec_key: 'زر التسجيل', rec_src: 'وش يسجّل',
     srcs: ['Broadcast', 'Chat'], srcn: ['كل اللي في الجهاز، أنت وغيرك', 'صوتك أنت بس'],
     rec_n: 'اضغط زر التسجيل مرة يبدأ ومرة يوقف، بعدها اضغط زر الخانة اللي تبي تحطه فيها',
@@ -218,6 +222,9 @@ const L = {
     sb_empty: 'Empty', sb_pick: 'Choose a sound file', sb_drop: 'Choose a file or drop it here', sb_add: 'New slot', sb_del: 'Remove last slot', sb_clear: 'Remove sound',
     sb_stopall: 'Stop all', sb_play: 'Play', sb_stop: 'Stop', sb_vol: 'Button volume', sb_load: 'Loading...', sb_bad: "Couldn't read this file", sb_s: 's',
     sb_keyset: 'Click to change the key', sb_recn: 'Recording', later: 'Later',
+    sb_trim: 'Trim sound', trim_n: 'Drag the two edges to choose where the sound starts and where it ends', trim_all: 'Whole sound', trim_file: 'Show file',
+    sb_dir: 'Sounds folder', sb_dir_n: 'Your sounds and new recordings are kept here', sb_open: 'Open', sb_change: 'Change', sb_default: 'Default',
+    sb_dirok: 'Sounds moved to the new folder', sb_dirbad: "Couldn't use this folder", sb_dirbusy: 'Wait for the recording to finish first',
     rec_go: 'Record', rec_stop: 'Stop', rec_save: 'Saving...', rec_key: 'Record key', rec_src: 'What it records',
     srcs: ['Broadcast', 'Chat'], srcn: ['Everything on the device, you and others', 'Only your voice'],
     rec_n: 'Press the record key once to start and again to stop, then press the key of the slot you want',
@@ -1679,6 +1686,75 @@ let recT0 = 0;
 const fmtT = ms => { const x = Math.floor(ms / 1000); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
 const secs = v => (v >= 10 ? Math.round(v) : v.toFixed(1)) + ' ' + t('sb_s');
 function slotName(z, i) { return z.name || (z.file ? (z.file.startsWith('rec-') ? t('sb_recn') + ' ' + (i + 1) : z.file.replace(/\.[^.]+$/, '')) : ''); }
+// طول الصوت بعد القص
+function cutLen(z, len) { const a = z.a || 0, b = z.b || 0; return Math.max(0, (b ? Math.min(b / 1000, len) : len) - Math.min(a / 1000, len)); }
+// نافذة القص: رسمة الموجة وطرفين ينسحبون
+let WV = {}, trimDraw = null;
+window.WAVE = (i, w) => { WV[i] = w; if (trimDraw) trimDraw(); };
+function trimDlg(i) {
+  const z = S.sb.slots[i], len = (S.sb_len || [])[i] || 0;
+  if (!z || !z.file || len <= 0) return;
+  const MIN = Math.min(.1, len / 2), o = [z.a || 0, z.b || 0];
+  let a = Math.min((z.a || 0) / 1000, len - MIN), b = z.b ? Math.min(z.b / 1000, len) : len;
+  if (b - a < MIN) { a = 0; b = len; }
+  const tm = v => { const m = Math.floor(v / 60); return m + ':' + (v - m * 60).toFixed(2).padStart(5, '0'); };
+  const body = el(`<div class="trw"><div class="twv"><canvas></canvas><i class="sh l"></i><i class="sh r"></i><i class="hd a"></i><i class="hd b"></i><i class="hp"></i></div><div class="trl"><span class="ta"></span><b dir="auto"></b><span class="te"></span></div><div class="trb"><button class="btn sm ply"></button><button class="btn sm all">${esc(t('trim_all'))}</button><span class="sp"></span><button class="btn sm fil">${ic('folder')}${esc(t('trim_file'))}</button></div></div>`);
+  const wv = $('.twv', body), cv = $('canvas', body), ply = $('.ply', body);
+  const msg = () => ({ t: 'sbtrim', i, a: Math.round(a * 1000), b: b >= len - .005 ? 0 : Math.round(b * 1000) });
+  const draw = () => {
+    const w = WV[i] || [], r = wv.getBoundingClientRect(), d = devicePixelRatio || 1;
+    if (!r.width) return;
+    cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+    const g = cv.getContext('2d'), cs = getComputedStyle(document.body), n = Math.floor(cv.width / (3 * d)), H = cv.height;
+    for (let k = 0; k < n; k++) {
+      const x0 = Math.floor(k * w.length / n), x1 = Math.max(x0 + 1, Math.floor((k + 1) * w.length / n));
+      let p = 0; for (let j = x0; j < x1; j++) p = Math.max(p, w[j] || 0);
+      const h = Math.max(2 * d, p / 255 * (H - 8 * d)), tt = (k + .5) / n * len;
+      g.fillStyle = cs.getPropertyValue(tt >= a && tt <= b ? '--acc' : '--tx3'); g.globalAlpha = tt >= a && tt <= b ? 1 : .45;
+      g.fillRect(k * 3 * d, (H - h) / 2, 2 * d, h);
+    }
+  };
+  const paint = () => {
+    const pa = a / len * 100, pb = b / len * 100;
+    $('.hd.a', body).style.left = pa + '%'; $('.hd.b', body).style.left = pb + '%';
+    $('.sh.l', body).style.width = pa + '%'; $('.sh.r', body).style.width = (100 - pb) + '%';
+    $('.ta', body).textContent = tm(a); $('.te', body).textContent = tm(b); $('.trl b', body).textContent = secs(b - a);
+    draw();
+  };
+  wv.onpointerdown = e => {
+    const fr = ev => { const r = wv.getBoundingClientRect(); return Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * len; };
+    const x = fr(e), end = Math.abs(x - b) < Math.abs(x - a) || (x > b);
+    const mv = ev => { const v = fr(ev); if (end) b = Math.max(v, a + MIN); else a = Math.min(v, b - MIN); paint(); later('sbtrim' + i, msg()); };
+    cap(wv, e); mv(e);
+    wv.onpointermove = mv;
+    wv.onpointerup = wv.onpointercancel = () => { wv.onpointermove = wv.onpointerup = wv.onpointercancel = null; };
+  };
+  ply.onclick = () => post({ t: 'sbplay', i });
+  $('.all', body).onclick = () => { a = 0; b = len; paint(); post(msg()); };
+  $('.fil', body).onclick = () => post({ t: 'sbopen', f: z.file });
+  const back = () => post({ t: 'sbtrim', i, a: o[0], b: o[1] });
+  mpDlg(t('sb_trim') + ' \u00b7 ' + slotName(z, i), t('trim_n'), [[t('mp_x'), back], [t('mp_ok'), null, true]], body);
+  const dl = $('#mpd'), kd = dl.onkeydown;
+  dl.classList.add('trm');
+  dl.onkeydown = e => { if (e.key === 'Escape') back(); if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); ply.click(); } kd(e); };
+  trimDraw = paint; paint();
+  if (MOCK) WAVE(i, Array.from({ length: 600 }, (_, k) => 40 + Math.abs(Math.sin(k / 9) * Math.sin(k / 47)) * 200));
+  else post({ t: 'sbwave', i });
+  // خط يمشي مع الصوت وهو شغال
+  let on = false, t0 = 0;
+  const tick = () => {
+    if (!dl.isConnected) { if (trimDraw === paint) trimDraw = null; return; }
+    const now = (S.sb_play || []).includes(i), hp = $('.hp', body);
+    if (now && !on) t0 = performance.now() - a * 1000;
+    on = now;
+    const k = on ? 'stop' : 'play';
+    if (ply.dataset.k !== k) { ply.dataset.k = k; ply.innerHTML = ic(k) + esc(t(on ? 'sb_stop' : 'sb_play')); }
+    hp.style.display = on ? '' : 'none';
+    if (on) hp.style.left = Math.min(100, (performance.now() - t0) / 10 / len) + '%';
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
 function keyChip(action) {
   const b = el('<button class="key"></button>');
   const v = C.hotkeys[action];
@@ -1697,7 +1773,7 @@ function pSb() {
   pb.classList.toggle('big', big);
   if (big) $('.sbft', pb).before(el(`<p class="pn pdn">${esc(t('pads_n'))}</p>`));
   S.sb.slots.forEach((z, i) => {
-    const r = el(`<div class="sbr" data-i="${i}"><button class="pl"></button><div class="nm"><input maxlength="40" spellcheck="false"><small></small></div><div class="gn"><output></output></div><div class="tb"><button class="tbx pick" title="${esc(t('sb_pick'))}">${ic('folder')}</button><button class="tbx clr" title="${esc(t('sb_clear'))}">${ic('close')}</button></div></div>`);
+    const r = el(`<div class="sbr" data-i="${i}"><button class="pl"></button><div class="nm"><input maxlength="40" spellcheck="false"><small></small></div><div class="gn"><output></output></div><div class="tb"><button class="tbx trim" title="${esc(t('sb_trim'))}">${ic('cut')}</button><button class="tbx pick" title="${esc(t('sb_pick'))}">${ic('folder')}</button><button class="tbx clr" title="${esc(t('sb_clear'))}">${ic('close')}</button></div></div>`);
     r.prepend(keyChip('sb:' + i));
     if (big) { r.classList.add('pd'); r.prepend(el(`<b class="pdl" title="${esc(T().pads[i % 4])}">${'ABC'[i >> 2]}${i % 4 + 1}</b>`)); bind(() => r.classList.toggle('bnk', S.full.bank === i >> 2)); }
     const pl = $('.pl', r), inp = $('input', r), sm = $('small', r), gout = $('.gn output', r);
@@ -1707,14 +1783,16 @@ function pSb() {
     pl.onclick = () => post(z.file ? { t: 'sbplay', i } : { t: 'sbpick', i });
     $('.pick', r).onclick = () => post({ t: 'sbpick', i });
     $('.clr', r).onclick = () => post({ t: 'sbclear', i });
+    $('.trim', r).onclick = () => trimDlg(i);
     $('.gn', r).prepend(slider({ min: 0, max: 200, step: 5, get: () => (S.sb.slots[i] || {}).gain ?? 100, set: v => { S.sb.slots[i].gain = v; later('sbg' + i, { t: 'sbgain', i, v }); }, out: v => gout.textContent = v + '%' }));
     bind(() => {
-      const on = (S.sb_play || []).includes(i), len = (S.sb_len || [])[i] || 0, has = !!z.file;
-      r.classList.toggle('on', on); r.classList.toggle('empty', !has); r.classList.toggle('bad', len < 0);
+      const on = (S.sb_play || []).includes(i), len = (S.sb_len || [])[i] || 0, has = !!z.file, zz = S.sb.slots[i] || z, cut = has && len > 0 && !!(zz.a || zz.b);
+      r.classList.toggle('on', on); r.classList.toggle('empty', !has); r.classList.toggle('bad', len < 0); r.classList.toggle('cut', cut);
+      $('.trim', r).disabled = !(has && len > 0);
       const k = !has ? 'plus' : on ? 'stop' : 'play';
       if (pl.dataset.k !== k) { pl.dataset.k = k; pl.innerHTML = ic(k); }
       pl.title = !has ? t('sb_pick') : on ? t('sb_stop') : t('sb_play');
-      sm.textContent = !has ? t('sb_drop') : len < 0 ? t('sb_bad') : len === 0 ? t('sb_load') : secs(len);
+      sm.textContent = !has ? t('sb_drop') : len < 0 ? t('sb_bad') : len === 0 ? t('sb_load') : secs(cut ? cutLen(zz, len) : len);
     });
     list.appendChild(r);
   });
@@ -1726,7 +1804,11 @@ function pSb() {
   $('.stp', pb).onclick = () => post({ t: 'sbstop' });
   bind(() => { $('.add', pb).disabled = S.sb.slots.length >= 12; $('.del', pb).disabled = S.sb.slots.length <= 1; $('.stp', pb).disabled = !(S.sb_play || []).length; });
   // التسجيل
-  const rb = el(`<div class="panel box rcb"><div class="ph"><span>${esc(t('bx_rec'))}</span></div><div class="rcm"><button class="rbig"><i></i><b class="rl"></b><em class="rt">0:00</em></button><div class="rk"><span>${esc(t('rec_key'))}</span></div></div><div class="rsrc"><small>${esc(t('rec_src'))}</small></div><div class="rlast"></div></div>`);
+  const rb = el(`<div class="panel box rcb"><div class="ph"><span>${esc(t('bx_rec'))}</span></div><div class="rcm"><button class="rbig"><i></i><b class="rl"></b><em class="rt">0:00</em></button><div class="rk"><span>${esc(t('rec_key'))}</span></div></div><div class="rsrc"><small>${esc(t('rec_src'))}</small></div><div class="rlast"></div><div class="rdir" title="${esc(t('sb_dir_n'))}"><div class="dh2"><small>${esc(t('sb_dir'))}</small><em class="dp"></em></div><div class="lb2"><button class="btn sm opn">${ic('folder')}${esc(t('sb_open'))}</button><button class="btn sm chg">${esc(t('sb_change'))}</button><button class="btn sm dfl">${esc(t('sb_default'))}</button></div></div></div>`);
+  $('.opn', rb).onclick = () => post({ t: 'sbopen' });
+  $('.chg', rb).onclick = () => post({ t: 'sbdirpick' });
+  $('.dfl', rb).onclick = () => post({ t: 'sbdir', p: '' });
+  bind(() => { const d = $('.rdir .dp', rb); d.textContent = d.title = S.sb_dir || ''; $('.dfl', rb).hidden = !S.sb.dir; });
   $('.rk', rb).appendChild(keyChip('sbrec'));
   const rbig = $('.rbig', rb);
   rbig.onclick = () => post({ t: 'rec' });
@@ -2177,7 +2259,7 @@ function mockState() {
     sb: { slots: [{ name: 'ضحكة', file: 'laugh.mp3', gain: 100 }, { name: '', file: 'rec-19a2.wav', gain: 120 }, { name: 'Airhorn', file: 'airhorn.mp3', gain: 80 }, { name: '', file: '', gain: 100 }, { name: '', file: '', gain: 100 }], vol: 80, src: 2, routed: true },
     full: { ready: true, ex: Array.from({ length: 18 }, () => ({ on: '', off: '', offs: 0 })), dial: [['', '', ''], ['', '', ''], ['', '', ''], ['', '', '']], scr: ['', '', '', ''], pick: ['', '', '', ''], cur: 3, fx_on: true, bank: 0,
       fx: [['Big Verb', [0, 0, 15, 0]], ['Comms Radio', [0, 0, 0, 0], 'mega'], ['HardTune Music', [0, 0, 7, 0], 'hard'], ['Kid Robot', [12, 17, 13, 12], 'robot'], ['PitchDn Echo', [-12, -10, 0, 21]], ['Tank', [0, 0, 18, 6], 'mega']].map(([name, knob, k], i) => ({ name, knob, pwide: i === 2 || i === 3 || i === 5, gstyle: 0, slap: false, mega: k === 'mega', robot: k === 'robot', hard: k === 'hard', src: 0 })) },
-    sb_play: [0], sb_len: [2.4, 3.1, 1.2, 0, 0], sb_err: '', rec_on: false, rec_busy: false, rec_ms: 0, pend: null, ask: false
+    sb_play: [0], sb_len: [2.4, 3.1, 1.2, 0, 0], sb_err: '', sb_dir: 'C:\\Users\\You\\AppData\\Roaming\\InizioXlr\\sounds', rec_on: false, rec_busy: false, rec_ms: 0, pend: null, ask: false
   };
 }
 function mock(m) {
@@ -2208,6 +2290,7 @@ function mock(m) {
   else if (m.t === 'recask') { S.ask = false; ST(S); }
   else if (m.t === 'recdrop') { S.ask = false; S.pend = null; ST(S); }
   else if (m.t === 'sbplay') { const i = S.sb_play.indexOf(m.i); if (i >= 0) S.sb_play.splice(i, 1); else S.sb_play.push(m.i); ST(S); }
+  else if (m.t === 'sbtrim') { S.sb.slots[m.i].a = m.a; S.sb.slots[m.i].b = m.b; ST(S); }
   else if (m.t === 'sbadd') { S.sb.slots.push({ name: '', file: '', gain: 100 }); ST(S); }
   else if (m.t === 'sbdel') { S.sb.slots.pop(); ST(S); }
 }
