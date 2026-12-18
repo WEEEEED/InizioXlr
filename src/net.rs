@@ -129,6 +129,17 @@ mod tests {
         assert!(!newer("1.6.0", "1.6.0") && !newer("1.6.0", "1.6.1") && !newer("", "1.0.0"));
     }
 
+    /// Needs the net: `cargo test --release -- --ignored`
+    #[test]
+    #[ignore]
+    fn comes_from_github() {
+        let n = newest().expect("xlr.json");
+        let (mut last, mut all) = (0, 0);
+        let b = exe(&n, &mut |a, b| (last, all) = (a, b)).expect("the exe");
+        assert_eq!(b.len() as u64, n["size"].as_u64().unwrap());
+        assert!(last == all && last == b.len() as u64);
+    }
+
     #[test]
     fn fingerprint() {
         assert_eq!(sha256(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
