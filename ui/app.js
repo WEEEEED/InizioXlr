@@ -1420,13 +1420,15 @@ function pMic() {
   // الكومبريسر
   const c3 = panel('comp', t('comp'));
   c3.classList.add('mp');
+  $('.ph', c3).appendChild(swt(() => S.mic.comp.on, v => { S.mic.comp.on = v; post({ t: 'mic', k: 'comp.on', v }); sync(); }));
+  const cd = () => !S.mic.comp.on;
   const g3 = el('<div class="vsr"></div>');
   g3.append(
-    vs({ label: t('thr'), min: -40, max: 0, get: () => S.mic.comp.thr, set: v => { S.mic.comp.thr = v; micSet('comp.thr', v); }, fmt: v => v + ' dB', lv: [-40, 0] }),
-    vs({ label: t('ratio'), min: 0, max: 14, get: () => S.mic.comp.ratio, set: v => { S.mic.comp.ratio = v; micSet('comp.ratio', v); }, fmt: v => RATIO[v] + ':1' }),
-    vs({ label: t('attack'), min: 0, max: 19, get: () => S.mic.comp.attack, set: v => { S.mic.comp.attack = v; micSet('comp.attack', v); }, fmt: v => CATT[v] + ' ms' }),
-    vs({ label: t('release'), min: 0, max: 19, get: () => S.mic.comp.release, set: v => { S.mic.comp.release = v; micSet('comp.release', v); }, fmt: v => msf(CREL[v]) }),
-    vs({ label: t('makeup'), min: -6, max: 24, get: () => S.mic.comp.makeup, set: v => { S.mic.comp.makeup = v; micSet('comp.makeup', v); }, fmt: v => (v > 0 ? '+' : '') + v + ' dB' }));
+    vs({ label: t('thr'), min: -40, max: 0, get: () => S.mic.comp.thr, set: v => { S.mic.comp.thr = v; micSet('comp.thr', v); }, fmt: v => v + ' dB', lv: [-40, 0], dis: cd }),
+    vs({ label: t('ratio'), min: 0, max: 14, get: () => S.mic.comp.ratio, set: v => { S.mic.comp.ratio = v; micSet('comp.ratio', v); }, fmt: v => RATIO[v] + ':1', dis: cd }),
+    vs({ label: t('attack'), min: 0, max: 19, get: () => S.mic.comp.attack, set: v => { S.mic.comp.attack = v; micSet('comp.attack', v); }, fmt: v => CATT[v] + ' ms', dis: cd }),
+    vs({ label: t('release'), min: 0, max: 19, get: () => S.mic.comp.release, set: v => { S.mic.comp.release = v; micSet('comp.release', v); }, fmt: v => msf(CREL[v]), dis: cd }),
+    vs({ label: t('makeup'), min: -6, max: 24, get: () => S.mic.comp.makeup, set: v => { S.mic.comp.makeup = v; micSet('comp.makeup', v); }, fmt: v => (v > 0 ? '+' : '') + v + ' dB', dis: cd }));
   c3.append(g3, el(`<p class="pn">${esc(t('comp_n'))}</p>`));
   // إضافات
   const c4 = panel('spark', t('extra'));
@@ -1437,16 +1439,14 @@ function pMic() {
     vs({ label: t('bleep'), min: -36, max: 0, get: () => S.mic.bleep, set: v => { S.mic.bleep = v; micSet('bleep', v); }, fmt: v => v + ' dB' }),
     vs({ label: t('micmon'), min: 0, max: 255, wstep: 5, get: () => S.vol[9], set: v => setVol(9, v), fmt: v => pct(v) + '%' }));
   c4.append(g4, el(`<p class="pn">${esc(t('extra_n'))}</p>`));
-  row.append(micProfiles(), c1, arrow(), c2, arrow(), c3);
+  row.append(micProfiles(), c1, arrow(), c2, arrow(), c3, c4);
   root.appendChild(row);
   mpDo('list');
   // الإيكولايزر
   const c5 = el(`<div class="panel eqp"><div class="ph">${ic('eq')}<span>${esc(t('eq'))}</span><small>${esc(t('eq_n'))}</small><div class="sp"></div><button class="btn sm">${ic('refresh')}${esc(t('reset'))}</button></div><div class="eqw"><canvas></canvas></div><div class="eqb"></div></div>`);
   $('.ph .btn', c5).onclick = () => { S.mic.eq = [0, 0, 0, 0, 0, 0]; post({ t: 'mic', k: 'eqreset', v: 0 }); sync(); };
   eqCanvas($('canvas', c5), $('.eqb', c5));
-  const r2 = el('<div class="mrow2"></div>');
-  r2.append(c5, c4);
-  root.appendChild(r2);
+  root.appendChild(c5);
   return root;
 }
 function eqCanvas(cv, lab) {
@@ -2133,7 +2133,7 @@ function mockState() {
   return {
     faders: [F(0, '34d3c4', '0a6b66'), F(5, '34d3c4', '0a6b66'), F(7, '34d3c4', '0a6b66'), F(3, '34d3c4', '0a6b66')], vol: [254, 128, 128, 90, 200, 183, 255, 154, 200, 0, 230], route,
     cough: { toggle: false, mfn: 0, on: false, all: false, con: '34d3c4', coff: '0a6b66', offs: 0 }, bleep: { on: '34d3c4', off: '0a6b66', offs: 0 }, global: ['34d3c4', '000000'], accent: ['34d3c4', 'ffffff'],
-    anim: { mode: 5, m1: 50, m2: 50, wf: 0, speed: 50 }, bright: true, mic: { kind: 1, gain: [40, 52, 30], gate: { on: true, thr: -39, atten: 100, attack: 0, release: 19, amount: 0 }, comp: { thr: 0, ratio: 9, attack: 1, release: 9, makeup: 0 }, eq: [2, 0, -2, 1, 3, 2], freq: [90, 160, 480, 1500, 4500, 7800], deess: 0, bleep: -20, gate_mode: 2, comp_select: 1 },
+    anim: { mode: 5, m1: 50, m2: 50, wf: 0, speed: 50 }, bright: true, mic: { kind: 1, gain: [40, 52, 30], gate: { on: true, thr: -39, atten: 100, attack: 0, release: 19, amount: 0 }, comp: { on: true, thr: 0, ratio: 9, attack: 1, release: 9, makeup: 0 }, eq: [2, 0, -2, 1, 3, 2], freq: [90, 160, 480, 1500, 4500, 7800], deess: 0, bleep: -20, gate_mode: 2, comp_select: 1 },
     mp: { list: ['DEFAULT (2)', 'GoXLR mini - Condenser', 'GoXLR mini - Dynamic', 'GoXLR mini - Headset', 'Stream'], cur: 'DEFAULT (2)', dirty: false },
     monitor: 0, source: '', mic_test: false, bleep_on: false, pressed: 0, mix2: false,
     fx: { preset: 'monster', pitch: -9, formant: -6, robot: 0, mega: 0, grit: 25, echo: 0, echo_ms: 280, reverb: 22, gain: 1, hq: true }, fx_on: true, fx_live: true, fx_err: '',

@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 pub enum Msg {
     Ui(Value),
     Input,
-    Lost,
+    /// انقطع الاتصال رقم كذا
+    Lost(u32),
     Visible(bool),
     /// خبر من خيط مغيّر الصوت: None = اشتغل، Some(سبب) = وقف
     Fx(u32, Option<String>),
@@ -36,6 +37,41 @@ struct Feat {
     anim: bool,
     submix: bool,
     mix2: bool,
+    out_fix: bool, // نسخ فيها غلطة: السماعات واللاين أوت ما يرجع صوتهم بعد فك الكتم
+}
+
+/// جهاز توه انوصل يضبط نفسه وفيدراته أول، وقبلها يعطي مواقع غلط
+const SETTLE: Duration = Duration::from_secs(2);
+#[derive(Default)]
+struct Plug {
+    away: bool,
+    at: Option<Instant>, // متى يصير جاهز
+}
+impl Plug {
+    fn ready(&mut self, here: bool, now: Instant) -> bool {
+        if !here {
+            *self = Plug { away: true, at: None };
+            return false;
+        }
+        if std::mem::take(&mut self.away) {
+            self.at = Some(now + SETTLE);
+        }
+        if self.at.is_some_and(|t| now < t) {
+            return false;
+        }
+        self.at = None;
+        true
+    }
+}
+
+/// ترتيب إرسال الأصوات: السماعات واللاين أوت أول لو بينزلون وآخر شي لو بيعلون، عشان ما يطلع صوت عالي بينهم
+fn vol_order(old: Option<&[u8; 11]>, new: &[u8; 11]) -> Vec<usize> {
+    let up = |c: &usize| old.is_some_and(|o| new[*c] > o[*c]);
+    let outs = [HEADPHONES, LINEOUT];
+    let mut v: Vec<usize> = outs.into_iter().filter(|c| !up(c)).collect();
+    v.extend([MIC, LINEIN, CONSOLE, SYSTEM, GAME, CHAT, SAMPLE, MUSIC, MICMON]);
+    v.extend(outs.into_iter().filter(up));
+    v
 }
 
 pub struct Engine {
@@ -58,6 +94,8 @@ pub struct Engine {
     status: Value,
     last_err: String,
     closing: Option<Instant>,
+    conn: u32, // رقم الاتصال، عشان خبر انقطاع متأخر ما يفصل الاتصال اللي بعده
+    plug: Plug,
     level: f32,
     // مغيّر الصوت
     fx_on: bool,
@@ -154,7 +192,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         st,
         px,
         tx,
-        feat: Feat { anim: true, submix: false, mix2: false },
+        feat: Feat { anim: true, submix: false, mix2: false, out_fix: false },
         pressed: 0,
         press_t: [None; 32],
         hold_done: [false; 32],
@@ -169,6 +207,8 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         status: json!({"conn": false, "msg": "search"}),
         last_err: String::new(),
         closing: None,
+        conn: 0,
+        plug: Plug::default(),
         level: -72.2,
         fx_on: false,
         fx_live: false,
@@ -212,6 +252,10 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         let to = if e.dev.is_some() { Duration::from_millis(12) } else { Duration::from_millis(250) };
         match rx.recv_timeout(to) {
             Ok(Msg::Quit) => {
+                // قفل البرنامج وهو ماسك زر الكتم: ما بيبقى أحد يفك المايك بعدنا
+                if e.let_go() && e.dev.is_some() {
+                    let _ = e.cough_apply();
+                }
                 e.rec = None;
                 e.board = None;
                 e.fx_stop();
@@ -225,7 +269,11 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
                     last_poll = Instant::now();
                 }
             }
-            Ok(Msg::Lost) => e.lost("lost"),
+            Ok(Msg::Lost(id)) => {
+                if id == e.conn {
+                    e.lost("lost");
+                }
+            }
             Ok(Msg::Visible(b)) => e.visible = b,
             Ok(Msg::Fx(id, r)) => e.fx_msg(id, r),
             Ok(Msg::Sb(ev)) => e.sb_msg(ev),
@@ -238,7 +286,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         }
         if e.dev.is_none() && now >= next_connect {
             e.try_connect();
-            next_connect = now + Duration::from_millis(1500);
+            next_connect = e.plug.at.filter(|t| *t > now).unwrap_or(now + Duration::from_millis(1500));
         }
         if e.fx_on && e.voice.is_none() && e.dev.is_some() && e.fx_retry.is_some_and(|t| now >= t) {
             e.fx_retry = None;
@@ -265,12 +313,12 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
             }
             if last_official.elapsed() >= Duration::from_secs(3) {
                 last_official = Instant::now();
-                if sys::official_running() {
+                if rival_up() {
                     // البرنامج الرسمي اشتغل وحنا متصلين: نقفله أو نفصل عشان ما يتضاربون
                     if e.takeover {
                         e.close_official();
                     } else {
-                        e.dev = None;
+                        e.drop_dev();
                         e.set_status(json!({"conn": false, "msg": "official", "official": true}));
                     }
                 }
@@ -280,15 +328,23 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
     }
 }
 
+fn rival_up() -> bool {
+    // المكسر الوهمي ما يشاركنا فيه أحد، فما نقفل برنامج الشخص وقت التجربة
+    #[cfg(debug_assertions)]
+    if std::env::var_os("WXLR_FAKE").is_some() {
+        return false;
+    }
+    sys::official_running()
+}
 fn data_file() -> std::path::PathBuf {
     sys::data().join("state.json")
 }
 fn load_state() -> State {
-    if let Some(s) = std::fs::read(data_file()).ok().and_then(|b| serde_json::from_slice::<State>(&b).ok()) {
+    if let Some(s) = read_kept::<State>(&data_file()) {
         return s;
     }
     let s = State::from_prev();
-    let _ = std::fs::write(data_file(), serde_json::to_vec_pretty(&s).unwrap_or_default());
+    write_kept(&data_file(), &serde_json::to_vec_pretty(&s).unwrap_or_default());
     s
 }
 
@@ -320,11 +376,7 @@ impl Engine {
     }
     fn save(&mut self) {
         self.save_at = None;
-        let p = data_file();
-        let tmp = p.with_extension("tmp");
-        if std::fs::write(&tmp, serde_json::to_vec_pretty(&self.st).unwrap_or_default()).is_ok() {
-            let _ = std::fs::rename(&tmp, &p);
-        }
+        write_kept(&data_file(), &serde_json::to_vec_pretty(&self.st).unwrap_or_default());
     }
     fn push_state(&self) {
         let mut v = serde_json::to_value(&self.st).unwrap_or(Value::Null);
@@ -362,9 +414,31 @@ impl Engine {
             return;
         }
         self.closing = Some(Instant::now());
-        self.dev = None;
+        self.drop_dev();
         self.set_status(json!({"conn": false, "msg": "closing", "official": true}));
         std::thread::spawn(sys::close_official);
+    }
+    fn drop_dev(&mut self) {
+        self.dev = None;
+        self.let_go();
+    }
+    /// بنترك الجهاز: الأزرار اللي ماسكها الشخص ما راح يوصلنا تركها، فنعتبره تركها. true لو كان كاتم المايك بزر الكتم
+    fn let_go(&mut self) -> bool {
+        let c = &mut self.st.cough;
+        let held = self.pressed & (1 << B_COUGH) != 0 && !c.toggle && (c.on || c.all);
+        if held {
+            c.on = false;
+            c.all = false;
+            self.mark();
+        }
+        self.pressed = 0;
+        self.press_t = [None; 32];
+        self.hold_done = [false; 32];
+        self.bleep_on = false;
+        if self.rec_pad.is_some() {
+            let _ = self.ex_up(X_PAD);
+        }
+        held
     }
     fn try_connect(&mut self) {
         #[cfg(debug_assertions)]
@@ -393,13 +467,21 @@ impl Engine {
             }
         };
         let list = api.devices();
-        let Some(f) = list.iter().find(|d| d.pid == tusb::PID_MINI || d.pid == tusb::PID_FULL).or(list.first()) else {
+        let found = list.iter().find(|d| d.pid == tusb::PID_MINI || d.pid == tusb::PID_FULL).or(list.first());
+        let ready = self.plug.ready(found.is_some(), Instant::now());
+        let Some(f) = found else {
             self.set_status(json!({"conn": false, "msg": "nodevice"}));
             return;
         };
+        if !ready {
+            self.set_status(json!({"conn": false, "msg": "search"}));
+            return;
+        }
+        self.conn = self.conn.wrapping_add(1);
+        let id = self.conn;
         let tx = std::sync::Mutex::new(self.tx.clone());
         match Dev::connect(f, Box::new(move |input| {
-            let _ = tx.lock().unwrap().send(if input { Msg::Input } else { Msg::Lost });
+            let _ = tx.lock().unwrap().send(if input { Msg::Input } else { Msg::Lost(id) });
         })) {
             Ok(d) => self.connected(d, api.driver_version()),
             Err(e) => {
@@ -412,9 +494,9 @@ impl Engine {
         let mini = d.mini;
         let fw = d.fw;
         self.feat = if mini {
-            Feat { anim: d.fw_at_least([1, 1, 8, 0]), submix: d.fw_at_least([1, 2, 0, 46]), mix2: d.fw_at_least([1, 3, 0, 0]) }
+            Feat { anim: d.fw_at_least([1, 1, 8, 0]), submix: d.fw_at_least([1, 2, 0, 46]), mix2: d.fw_at_least([1, 3, 0, 0]), out_fix: d.fw_at_least([1, 2, 0, 46]) && !d.fw_at_least([1, 2, 0, 47]) }
         } else {
-            Feat { anim: d.fw_at_least([1, 3, 40, 0]), submix: d.fw_at_least([1, 4, 2, 107]), mix2: d.fw_at_least([1, 5, 0, 0]) }
+            Feat { anim: d.fw_at_least([1, 3, 40, 0]), submix: d.fw_at_least([1, 4, 2, 107]), mix2: d.fw_at_least([1, 5, 0, 0]), out_fix: d.fw_at_least([1, 4, 2, 107]) && !d.fw_at_least([1, 4, 2, 110]) }
         };
         let info = json!({"conn": true, "msg": "ok", "mini": mini, "serial": d.serial, "made": d.made, "model": d.model,
             "fw": format!("{}.{}.{}.{}", fw[0], fw[1], fw[2], fw[3]), "drv": drv, "anim": self.feat.anim, "mix2": self.feat.mix2});
@@ -440,7 +522,11 @@ impl Engine {
                 }
             }
         }
-        if let Err(e) = self.apply_all() {
+        // ماسك زر الكتم من قبل ما نتصل: المايك يبقى مكتوم لين يتركه
+        if self.pressed & (1 << B_COUGH) != 0 && !self.st.cough.toggle {
+            self.st.cough.on = true;
+        }
+        if let Err(e) = self.apply_all(None) {
             self.lost(&e);
             return;
         }
@@ -457,6 +543,7 @@ impl Engine {
             self.fx_retry = Some(Instant::now() + Duration::from_secs(2));
         }
         if self.dev.take().is_some() {
+            self.let_go();
             self.last_err = why.to_string();
             self.set_status(json!({"conn": false, "msg": "lost", "err": why}));
         }
@@ -473,7 +560,8 @@ impl Engine {
     }
 
     // ---------- تطبيق كل الإعدادات ----------
-    fn apply_all(&mut self) -> R {
+    /// `old`: الأصوات اللي على الجهاز الحين، لو نعرفها
+    fn apply_all(&mut self, old: Option<[u8; 11]>) -> R {
         for f in 0..4 {
             let ch = self.st.faders[f].ch;
             self.dev()?.set_fader(f, ch)?;
@@ -486,9 +574,7 @@ impl Engine {
             self.dev()?.set_muted(ch, m)?;
         }
         self.mic_state()?;
-        // السماعات واللاين أوت أول لو بتنزل، عشان ما يطلع صوت عالي لحظة التحميل
-        let order = [HEADPHONES, LINEOUT, MIC, LINEIN, CONSOLE, SYSTEM, GAME, CHAT, SAMPLE, MUSIC, MICMON];
-        for ch in order {
+        for ch in vol_order(old.as_ref(), &self.st.vol) {
             let v = self.st.vol[ch];
             self.send_vol(ch, v)?;
         }
@@ -1137,9 +1223,6 @@ impl Engine {
         if i == 0 && self.mic_test {
             r[0] = true;
         }
-        if self.st.monitor > 0 && (self.st.monitor as usize) < 6 {
-            r[0] = r[self.st.monitor as usize] || (i == 0 && self.mic_test);
-        }
         for f in 0..4 {
             if self.st.faders[f].ch == ch {
                 let fd = &self.st.faders[f];
@@ -1152,8 +1235,10 @@ impl Engine {
             let (m, a, mf) = (c.on, c.all, c.mfn);
             Self::transient(&mut r, m, a, mf, true);
         }
-        if !self.feat.mix2 {
-            r[5] = false;
+        // «اسمع الستريم» بعد الكتم، عشان تسمع اللي يوصلهم بالضبط
+        let mon = self.st.monitor as usize;
+        if (1..6).contains(&mon) {
+            r[0] = r[mon] || (i == 0 && self.mic_test && r[0]);
         }
         r
     }
@@ -1501,6 +1586,10 @@ impl Engine {
                 self.mic_state()?;
             } else {
                 self.dev()?.set_muted(ch, false)?;
+                if self.feat.out_fix && (ch == HEADPHONES || ch == LINEOUT) {
+                    let v = self.st.vol[ch];
+                    self.send_vol(ch, v)?;
+                }
             }
             self.colours()?;
             if ch == CHAT {
@@ -1561,7 +1650,9 @@ impl Engine {
         let g = m.gain[m.kind.min(2) as usize].min(72);
         gain[2..4].copy_from_slice(&g.to_le_bytes());
         let atten = GATE_ATTEN[if m.gate.atten > 99 { 25 } else { (m.gate.atten as f32 * 0.24) as usize }];
-        let ratio = RATIOS[(m.comp.ratio as usize).min(14)];
+        // الجهاز ما عنده أمر يطفي الكومبريسر، فنرسل له ضبط ما يغير الصوت: 1:1 وبدون تعويض
+        let comp = if m.comp.on { m.comp.clone() } else { Comp { thr: 0, ratio: 0, makeup: 0, ..m.comp.clone() } };
+        let ratio = RATIOS[(comp.ratio as usize).min(14)];
         let mut p: Vec<(u32, [u8; 4])> = vec![
             (0x000, [(m.kind == 1) as u8, 0, 0, 0]),
             (0x001 + m.kind.min(2) as u32, gain),
@@ -1569,11 +1660,11 @@ impl Engine {
             (0x30400, f32b(m.gate.attack as f32)),
             (0x30600, f32b(m.gate.release as f32)),
             (0x30900, f32b(atten as f32)),
-            (0x60200, f32b(m.comp.thr as f32)),
+            (0x60200, f32b(comp.thr as f32)),
             (0x60300, f32b(ratio)),
-            (0x60400, f32b(m.comp.attack as f32)),
-            (0x60600, f32b(m.comp.release as f32)),
-            (0x60700, f32b(m.comp.makeup as f32)),
+            (0x60400, f32b(comp.attack as f32)),
+            (0x60600, f32b(comp.release as f32)),
+            (0x60700, f32b(comp.makeup as f32)),
             (0x70100, f32b(m.bleep as f32 * 65536.0)),
         ];
         let keys = [(0x40000, 0x40001), (0x40003, 0x40004), (0x40006, 0x40007), (0x50000, 0x50001), (0x50003, 0x50004), (0x50006, 0x50007)];
@@ -1591,11 +1682,11 @@ impl Engine {
             (0x0015, atten as i32),
             (0x0016, m.gate.attack as i32),
             (0x0017, m.gate.release as i32),
-            (0x013d, m.comp.thr as i32),
-            (0x013c, m.comp.ratio as i32),
-            (0x013e, m.comp.attack as i32),
-            (0x013f, m.comp.release as i32),
-            (0x0140, m.comp.makeup as i32),
+            (0x013d, comp.thr as i32),
+            (0x013c, comp.ratio as i32),
+            (0x013e, comp.attack as i32),
+            (0x013f, comp.release as i32),
+            (0x0140, comp.makeup as i32),
             (0x0073, m.bleep as i32),
             (0x0158, muted as i32),
         ];
@@ -1761,7 +1852,7 @@ impl Engine {
             }
             "takeover" => self.close_official(),
             "retry" => {
-                self.dev = None;
+                self.drop_dev();
                 self.set_status(json!({"conn": false, "msg": "search"}));
             }
             "vol" => {
@@ -1984,26 +2075,26 @@ impl Engine {
                 if !mic.is_empty() {
                     st.import_mic(&micprof::file(&micprof::dir(), micprof::stem(&mic)))?;
                 }
-                self.st = st;
+                let old = std::mem::replace(&mut self.st, st).vol;
                 self.mics_read();
                 self.adopt_faders();
                 if connected {
-                    self.apply_all()?;
+                    self.apply_all(Some(old))?;
                 }
                 self.js("TOAST('imported')".into());
             }
             "reset_state" => {
-                self.st = State::from_prev();
+                let old = std::mem::replace(&mut self.st, State::from_prev()).vol;
                 self.st.mon_ok = true;
                 self.prof_boot();
                 self.adopt_faders();
                 if connected {
-                    self.apply_all()?;
+                    self.apply_all(Some(old))?;
                 }
             }
             "reapply" => {
                 if connected {
-                    self.apply_all()?;
+                    self.apply_all(None)?;
                 }
             }
             "push" => {
@@ -2311,6 +2402,7 @@ impl Engine {
             "gate.atten" => m.gate.atten = i.clamp(0.0, 100.0) as u8,
             "gate.attack" => m.gate.attack = i.clamp(0.0, 45.0) as u8,
             "gate.release" => m.gate.release = i.clamp(0.0, 45.0) as u8,
+            "comp.on" => m.comp.on = b,
             "comp.thr" => m.comp.thr = i.clamp(-40.0, 0.0) as i8,
             "comp.ratio" => m.comp.ratio = i.clamp(0.0, 14.0) as u8,
             "comp.attack" => m.comp.attack = i.clamp(0.0, 19.0) as u8,
@@ -2441,5 +2533,44 @@ impl Engine {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn just_plugged_in() {
+        let t = Instant::now();
+        let s = |n: u64| t + Duration::from_millis(n);
+        // موجود من قبل ما نشتغل: على طول
+        let mut p = Plug::default();
+        assert!(p.ready(true, t));
+        // انفصل وانوصل: ننتظره
+        assert!(!p.ready(false, t));
+        assert!(!p.ready(true, s(100)) && p.at == Some(s(2100)));
+        assert!(!p.ready(true, s(2000)) && p.ready(true, s(2100)) && p.ready(true, s(2200)));
+        // انفصل وهو ينتظر: من أول
+        assert!(!p.ready(false, s(3000)) && !p.ready(true, s(3100)));
+        assert!(!p.ready(false, s(3200)) && !p.ready(true, s(5300)) && p.ready(true, s(7300)));
+    }
+    #[test]
+    fn no_loud_moment() {
+        let new = State::default().vol;
+        let at = |v: &[usize], c: usize| v.iter().position(|x| *x == c).unwrap();
+        let with = |h: u8, l: u8| {
+            let mut o = new;
+            (o[HEADPHONES], o[LINEOUT]) = (h, l);
+            vol_order(Some(&o), &new)
+        };
+        for v in [vol_order(None, &new), with(255, 255), with(0, 0), with(255, 0)] {
+            let mut all = v.clone();
+            all.sort();
+            assert_eq!(all, (0..11).collect::<Vec<_>>());
+        }
+        let v = with(255, 0);
+        assert!(at(&v, HEADPHONES) < at(&v, MIC) && at(&v, LINEOUT) > at(&v, MICMON));
+        assert!(at(&vol_order(None, &new), HEADPHONES) < at(&v, MIC));
     }
 }

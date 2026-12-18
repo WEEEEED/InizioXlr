@@ -313,7 +313,11 @@ mod fake {
                     on_input(true);
                 }
             });
-            let fw = if std::env::var_os("WXLR_FAKE_OLD").is_some() { [1, 3, 30, 0] } else { [1, 5, 0, 1] };
+            let mut fw = if std::env::var_os("WXLR_FAKE_OLD").is_some() { [1, 3, 30, 0] } else { [1, 5, 0, 1] };
+            // إصدار معين: WXLR_FAKE_FW=1.2.0.46
+            for (n, v) in fw.iter_mut().zip(std::env::var("WXLR_FAKE_FW").unwrap_or_default().split('.')) {
+                *n = v.parse().unwrap_or(*n);
+            }
             let f = Fake { log, input: dir.join("in.txt"), mask: 0, dial: [0; 4], at: [0; 4], goal: [0; 4], ch: [0; 4], mic: -120.0, gain: 0.0 };
             Some(Dev { fake: Some(f), api: None, h: 0, n: 0, rx, stop, serial: "FAKE".into(), made: String::new(), fw, mini: std::env::var_os("WXLR_FAKE_MINI").is_some(), model: "GoXLR".into() })
         }

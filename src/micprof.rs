@@ -101,6 +101,9 @@ pub fn apply(xml: &str, m: &mut Mic) -> bool {
                 if let Some(v) = a.get("MIC_GATE_ENABLE") {
                     m.gate.on = v != "0";
                 }
+                if let Some(v) = a.get("MIC_COMP_ENABLE") {
+                    m.comp.on = v != "0";
+                }
                 if let Some(v) = num(&a, "MIC_COMP_THRESHOLD") {
                     m.comp.thr = v.clamp(-40.0, 0.0) as i8;
                 }
@@ -176,8 +179,13 @@ pub fn render(base: &str, m: &Mic, full: bool) -> String {
     let good = base.contains("<dspTreeMicProfile") && base.contains("<setupTreeMicProfile");
     let mut x = if good { base.to_string() } else { NEW.to_string() };
     let d = "dspTreeMicProfile";
+    let has_comp = x.contains("MIC_COMP_ENABLE=");
     let mut put = |k: &str, v: String| set(&mut x, d, k, &v);
     put("MIC_DEESS_AMOUNT", m.deess.to_string());
+    // هذي مو من GoXLR App، فما تنكتب إلا لو طفى الكومبريسر
+    if has_comp || !m.comp.on {
+        put("MIC_COMP_ENABLE", (m.comp.on as u8).to_string());
+    }
     put("MIC_COMP_THRESHOLD", m.comp.thr.to_string());
     put("MIC_COMP_RATIO", m.comp.ratio.to_string());
     put("MIC_COMP_ATTACK", m.comp.attack.to_string());
@@ -235,7 +243,7 @@ mod tests {
     const OLD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n\r\n<MicProfileTree>\r\n  <dspTreeMicProfile MIC_EQ_63HZ_GAIN=\"4\" MIC_EQ_63HZ_F=\"63.0\" MIC_DEESS_AMOUNT=\"0\"\r\n                     MIC_GATE_THRESOLD=\"-39\" MIC_GATE_ATTACK=\"0\" MIC_GATE_RELEASE=\"19\"\r\n                     MIC_GATE_ENABLE=\"1\" MIC_GATE_ATTEN=\"100\" MIC_MINI_EQ_90HZ_GAIN=\"0.0\"/>\r\n  <setupTreeMicProfile MIC_TYPE=\"1\" DYNAMIC_MIC_GAIN=\"4718592\" CONDENSER_MIC_GAIN=\"3407872\" TRS_MIC_GAIN=\"1966080\"/>\r\n  <micProfileUIMicProfile eqAdvanced=\"1\"/>\r\n</MicProfileTree>\r\n";
 
     fn mic() -> Mic {
-        Mic { kind: 1, gain: [72, 51, 30], gate: Gate { on: false, thr: -44, atten: 88, attack: 3, release: 21, amount: 12 }, comp: Comp { thr: -18, ratio: 7, attack: 2, release: 8, makeup: 5 }, eq: [1, -2, 3, -4, 5, -6], freq: [91.0, 161.5, 480.0, 1500.0, 4500.0, 7800.25], deess: 33, bleep: -11, ..Mic::default() }
+        Mic { kind: 1, gain: [72, 51, 30], gate: Gate { on: false, thr: -44, atten: 88, attack: 3, release: 21, amount: 12 }, comp: Comp { on: true, thr: -18, ratio: 7, attack: 2, release: 8, makeup: 5 }, eq: [1, -2, 3, -4, 5, -6], freq: [91.0, 161.5, 480.0, 1500.0, 4500.0, 7800.25], deess: 33, bleep: -11, ..Mic::default() }
     }
     #[test]
     fn round_trip() {
@@ -248,6 +256,21 @@ mod tests {
                 assert_eq!(render(&x, &mic(), full), x);
             }
         }
+    }
+    #[test]
+    fn compressor_switch() {
+        let off = Mic { comp: Comp { on: false, ..mic().comp }, ..mic() };
+        let back = |x: &str| {
+            let mut m = Mic::default();
+            assert!(apply(x, &mut m));
+            m
+        };
+        // ملف GoXLR App ما فيه المفتاح: شغال، وما نزيده عليه
+        assert!(back(OLD).comp.on && !render(OLD, &mic(), false).contains("MIC_COMP_ENABLE"));
+        let x = render(OLD, &off, false);
+        assert_eq!(back(&x), off);
+        assert_eq!(render(&x, &off, false), x);
+        assert_eq!(back(&render(&x, &mic(), false)), mic());
     }
     #[test]
     fn keeps_the_rest_of_the_file() {
