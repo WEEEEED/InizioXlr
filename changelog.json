@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.9.0",
+    "ar": ["البرنامج صار أخف بكثير وهو جنب الساعة: إذا قفلت النافذة تنزل ذاكرته لأقل شي، وصوتك وأزرارك والساوند بورد تبقى شغالة مثل ما هي", "إذا فتحته من جنب الساعة يرجع على نفس الصفحة اللي كنت فيها"],
+    "en": ["Much lighter next to the clock: when you close the window its memory drops to almost nothing, and your voice, buttons and Soundboard keep working", "Opening it from next to the clock brings back the page you were on"]
+  },
+  {
     "v": "1.8.9",
     "ar": ["تصليح: زر آخر الثواني كان يرجّع الصوت القديم مع كل حفظ جديد. صار كل حفظ فيه بس اللي صار بعد اللي قبله، حتى لو ثانيتين، وما يحتاج تكمل 30 أو 60", "إذا حطيت صوت جديد مكان القديم في خانة، القديم يوقف على طول وينحذف من جهازك"],
     "en": ["Fixed: saving the last seconds kept bringing the old sound back with every new save. Each save now holds only what came after the one before, even two seconds, with no need to fill the 30 or 60", "When a new sound takes the place of an old one in a slot, the old one stops right away and is deleted from your PC"]
