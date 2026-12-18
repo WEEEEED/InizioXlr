@@ -3,5 +3,15 @@
     "v": "1.7.0",
     "ar": ["البرنامج صار يحدّث نفسه: أول ما ينزل تحديث يطلع لك هنا وتحدّثه بضغطة", "لو البرنامج يشتغل مع ويندوز يتحدّث بهدوء قبل ما تفتحه", "ملف التثبيت يجيب لك آخر نسخة على طول"],
     "en": ["The app updates itself now: a new version shows up here and takes one click", "If it starts with Windows it updates quietly before you open it", "The installer always brings the newest version"]
+  },
+  {
+    "v": "1.6.0",
+    "ar": ["الاسم صار InizioXlr، وإعداداتك انتقلت معه لحالها"],
+    "en": ["The app is now called InizioXlr, and your settings moved over by themselves"]
+  },
+  {
+    "v": "1.5.0",
+    "ar": ["المكسر الكبير: الألوان والإضاءة وكل الأزرار والشاشات صارت مدعومة", "المايك ينضبط لحاله: اختار نوع المايك واضغط الضبط التلقائي وتكلم", "تصليح الرسالة الحمرا اللي تطلع مع تغيير الصوت", "١٥ ثيم جديد من زر الثيمات فوق"],
+    "en": ["Full-size GoXLR: colours, lights, every button and the screens are supported", "The microphone sets itself up: pick your mic, press the automatic setup and talk", "Fixed the red message that came up with the voice changer", "15 new themes, from the themes button at the top"]
   }
 ]
