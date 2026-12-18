@@ -3,6 +3,7 @@ mod engine;
 mod full;
 mod goxlr;
 mod mouse;
+mod names;
 mod sb;
 mod state;
 mod sys;
@@ -208,9 +209,9 @@ fn signal(n: &str) -> bool {
 }
 fn tag() -> String {
     if std::env::var_os("WXLR_DATA").is_some() {
-        "WEEEEDXlrTest".into()
+        format!("{}Test", names::NAME)
     } else {
-        "WEEEEDXlr".into()
+        names::NAME.into()
     }
 }
 fn running() -> bool {
@@ -218,6 +219,25 @@ fn running() -> bool {
         let n = HSTRING::from(format!("{}One", tag()));
         let _ = CreateMutexW(None, true, PCWSTR(n.as_ptr()));
         GetLastError() == ERROR_ALREADY_EXISTS
+    }
+}
+/// النسخة اللي بالاسم القديم: نطلب منها تقفل، وننقل إعدادات الشخص، ونشيل اللي باقي منها
+fn come_over() {
+    if std::env::var_os("WXLR_DATA").is_some() {
+        return;
+    }
+    let old = names::old();
+    if names::up(&old) && !names::quit(&old) {
+        sys::kill(&format!("{old}.exe"));
+    }
+    let p = names::Places::real();
+    names::bring_settings(&p);
+    if !names::in_old_folder(&p) {
+        names::clear_old(&p, true);
+    }
+    // اللانشرات القديمة تعرف البرنامج بهذا الاسم: تسأل إذا هو شغّال وتطلب منه يقفل
+    unsafe {
+        let _ = CreateMutexW(None, true, &HSTRING::from(format!("{old}One")));
     }
 }
 fn quiet() -> bool {
@@ -245,6 +265,7 @@ fn main() {
         signal(&format!("{}Show", tag()));
         return;
     }
+    come_over();
     app(a.iter().any(|x| x == "--hidden"));
 }
 
@@ -314,10 +335,17 @@ fn app(hidden: bool) {
     }
     {
         let px = px.clone();
-        let (a, b) = (named(&format!("{}Show", tag())).0 as usize, named(&format!("{}Quit", tag())).0 as usize);
-        std::thread::spawn(move || loop {
-            let r = unsafe { WaitForMultipleObjects(&[HANDLE(a as _), HANDLE(b as _)], false, INFINITE) };
-            let _ = px.send_event(if r == WAIT_OBJECT_0 { Ev::Show } else { Ev::Quit });
+        let mut on = vec![tag()];
+        if std::env::var_os("WXLR_DATA").is_none() {
+            on.push(names::old());
+        }
+        let ev: Vec<usize> = on.iter().flat_map(|n| [format!("{n}Show"), format!("{n}Quit")]).map(|n| named(&n).0 as usize).collect();
+        std::thread::spawn(move || {
+            let h: Vec<HANDLE> = ev.iter().map(|&h| HANDLE(h as _)).collect();
+            loop {
+                let r = unsafe { WaitForMultipleObjects(&h, false, INFINITE) };
+                let _ = px.send_event(if (r.0 - WAIT_OBJECT_0.0) % 2 == 0 { Ev::Show } else { Ev::Quit });
+            }
         });
     }
     let (tx, rx) = std::sync::mpsc::channel::<Msg>();
@@ -326,7 +354,7 @@ fn app(hidden: bool) {
         std::thread::spawn(move || engine::run(rx, tx, px, t, s))
     };
     let w = WindowBuilder::new()
-        .with_title("WEEEEDXlr")
+        .with_title(names::NAME)
         .with_inner_size(LogicalSize::new(1240.0, 800.0))
         .with_min_inner_size(LogicalSize::new(1000.0, 660.0))
         .with_decorations(false)
@@ -342,7 +370,7 @@ fn app(hidden: bool) {
     let v = match web(&mut ctx, &w, "index.html", false, px.clone()) {
         Ok(v) => v,
         Err(_) => unsafe {
-            MessageBoxW(None, w!("WEEEEDXlr يحتاج WebView2 من مايكروسوفت."), w!("WEEEEDXlr"), MB_ICONWARNING);
+            MessageBoxW(None, w!("InizioXlr يحتاج WebView2 من مايكروسوفت."), w!("InizioXlr"), MB_ICONWARNING);
             let _ = tx.send(Msg::Quit);
             return;
         },
@@ -503,7 +531,10 @@ impl Ui {
         if std::env::var_os("WXLR_DATA").is_some() {
             return;
         }
-        sys::set_run("WEEEEDXlr", self.cfg.autostart.then(|| format!("\"{}\" --hidden", exe.display())));
+        // اللي في مجلد الاسم القديم يشيله لانشر قديم، وهو يشيل سطر التشغيل بالاسم القديم بعد
+        let (name, other) = if names::in_old_folder(&names::Places::real()) { (names::old(), names::NAME.into()) } else { (names::NAME.into(), names::old()) };
+        sys::set_run(&name, self.cfg.autostart.then(|| format!("\"{}\" --hidden", exe.display())));
+        sys::set_run(&other, None);
     }
     fn push_cfg(&self) {
         self.js(&format!("CFG({})", json!(self.cfg)));
@@ -693,7 +724,7 @@ impl Ui {
         }
         if self.osd.is_none() {
             let Ok(w) = WindowBuilder::new()
-                .with_title("WEEEEDXlr OSD")
+                .with_title("InizioXlr OSD")
                 .with_inner_size(LogicalSize::new(340.0, 92.0))
                 .with_decorations(false)
                 .with_transparent(true)
@@ -770,7 +801,7 @@ impl Ui {
         let l = |a: &'static str, e: &'static str| if ar { a } else { e };
         let m = Menu::new();
         let c = CheckMenuItem::with_id("cough", l("كتم المايك", "Mute mic"), true, false, None);
-        let _ = m.append(&MenuItem::with_id("open", l("افتح WEEEEDXlr", "Open WEEEEDXlr"), true, None));
+        let _ = m.append(&MenuItem::with_id("open", l("افتح InizioXlr", "Open InizioXlr"), true, None));
         let _ = m.append(&PredefinedMenuItem::separator());
         let _ = m.append(&c);
         let _ = m.append(&PredefinedMenuItem::separator());
@@ -784,7 +815,7 @@ impl Ui {
                 let _ = b.lock().unwrap().send_event(Ev::Show);
             }
         }));
-        if let Ok(t) = TrayIconBuilder::new().with_menu(Box::new(m)).with_menu_on_left_click(false).with_tooltip("WEEEEDXlr").with_icon(tray_icon::Icon::from_resource(1, None).unwrap()).build() {
+        if let Ok(t) = TrayIconBuilder::new().with_menu(Box::new(m)).with_menu_on_left_click(false).with_tooltip(names::NAME).with_icon(tray_icon::Icon::from_resource(1, None).unwrap()).build() {
             self.tray = Some((t, c));
         }
     }

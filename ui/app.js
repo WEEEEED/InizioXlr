@@ -1,5 +1,5 @@
 'use strict';
-// WEEEEDXlr - واجهة التحكم
+// InizioXlr - واجهة التحكم
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const el = h => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstElementChild; };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -157,11 +157,11 @@ const L = {
     ms_btn: 'ضبط تلقائي', ms_t: 'ضبط المايك', ms_0: 'نسمع غرفتك ثم صوتك، ونضبط لك الكسب والبوابة والكومبريسر والصفير والإيكولايزر. تاخذ عشر ثواني.', ms_ready: 'الجاهز بدون سماع', ms_go: 'ابدأ', ms_q: 'لا تتكلم', ms_qn: 'نسمع صوت الغرفة', ms_s: 'تكلم الحين', ms_sn: 'سولف بصوتك العادي لين يخلص الشريط', ms_d: 'مايكك جاهز', ms_dn: 'لو صوتك الحين ما عجبك رجّع القديم', ms_e: 'ما سمعت صوتك', ms_en: 'تأكد إن المايك موصول ونوعه صحيح، وجرّب مرة ثانية', ms_undo: 'رجّع القديم', ms_ok: 'تمام', ms_again: 'جرّب مرة ثانية', ms_x: 'إلغاء', no_files: 'ما فيه ملفات',
     reset_off: 'رجّع إعدادات GoXLR App', sure: 'اضغط مرة ثانية للتأكيد', done: 'تم',
     device: 'الجهاز', model: 'الموديل', serial: 'الرقم التسلسلي', fw: 'إصدار الجهاز', drv: 'التعريف', made: 'تاريخ الصنع',
-    reconnect: 'أعد الاتصال', reapply: 'أعد إرسال الإعدادات', datadir: 'مجلد الإعدادات', sound: 'إعدادات الصوت', quit: 'سكّر WEEEEDXlr', ver: 'الإصدار',
+    reconnect: 'أعد الاتصال', reapply: 'أعد إرسال الإعدادات', datadir: 'مجلد الإعدادات', sound: 'إعدادات الصوت', quit: 'سكّر InizioXlr', ver: 'الإصدار',
     st: { search: 'يدور على الجهاز', official: 'GoXLR App شغال', closing: 'يسكر GoXLR App', driver: 'تعريف GoXLR مو موجود', nodevice: 'الجهاز مو موصول', error: 'تعذر الاتصال', lost: 'انقطع الاتصال', ok: 'متصل' },
     close_off: 'سكّره', retry: 'حاول مرة ثانية',
     bn: {
-      official: ['البرنامج الرسمي ماسك الجهاز', 'سكّره عشان WEEEEDXlr يتحكم بالجهاز'],
+      official: ['البرنامج الرسمي ماسك الجهاز', 'سكّره عشان InizioXlr يتحكم بالجهاز'],
       closing: ['يسكر GoXLR App', 'لحظة ويتصل بالجهاز'],
       driver: ['تعريف GoXLR مو مثبت', 'التعريف يجي مع GoXLR App من موقع TC-Helicon'],
       nodevice: ['وصّل GoXLR بالكمبيوتر', 'أول ما توصله يتصل تلقائي'],
@@ -239,11 +239,11 @@ const L = {
     ms_btn: 'Auto setup', ms_t: 'Mic setup', ms_0: 'We listen to your room, then to your voice, and set the gain, gate, compressor, de-esser and equalizer for you. It takes ten seconds.', ms_ready: 'Skip the listening', ms_go: 'Start', ms_q: 'Stay quiet', ms_qn: 'Listening to the room', ms_s: 'Now talk', ms_sn: 'Speak in your normal voice until the bar fills', ms_d: 'Your mic is ready', ms_dn: 'Not happy with the sound? Undo brings the old settings back', ms_e: 'Couldn\'t hear you', ms_en: 'Check that the mic is plugged in and its type is right, then try again', ms_undo: 'Undo', ms_ok: 'Done', ms_again: 'Try again', ms_x: 'Cancel', no_files: 'No files',
     reset_off: 'Reload GoXLR App settings', sure: 'Click again to confirm', done: 'Done',
     device: 'Device', model: 'Model', serial: 'Serial', fw: 'Firmware', drv: 'Driver', made: 'Made',
-    reconnect: 'Reconnect', reapply: 'Resend settings', datadir: 'Settings folder', sound: 'Sound settings', quit: 'Quit WEEEEDXlr', ver: 'Version',
+    reconnect: 'Reconnect', reapply: 'Resend settings', datadir: 'Settings folder', sound: 'Sound settings', quit: 'Quit InizioXlr', ver: 'Version',
     st: { search: 'Looking for the device', official: 'GoXLR App is running', closing: 'Closing GoXLR App', driver: 'GoXLR driver missing', nodevice: 'Device not plugged in', error: 'Could not connect', lost: 'Connection lost', ok: 'Connected' },
     close_off: 'Close it', retry: 'Try again',
     bn: {
-      official: ['The official app holds the device', 'Close it so WEEEEDXlr can take control'],
+      official: ['The official app holds the device', 'Close it so InizioXlr can take control'],
       closing: ['Closing GoXLR App', 'Connecting in a moment'],
       driver: ['GoXLR driver is not installed', 'The driver comes with GoXLR App from TC-Helicon'],
       nodevice: ['Plug in your GoXLR', 'It connects on its own'],
@@ -271,7 +271,7 @@ const DEF_ACC = '#59b1b6';
 const ACCENTS = [DEF_ACC, '#34d3c4', '#14c8ff', '#5b6cff', '#a855f7', '#ff4fd8', '#ff2e4d', '#ff6a1a', '#ffc21a', '#2fd27c'];
 const THEMES = [
   ['GoXLR', 'GoXLR', '34d3c4', '0a6b66', '34d3c4', '0a6b66', '34d3c4'],
-  ['WEEEED', 'WEEEED', 'ff2e4d', 'ff6ad5', 'ff2e4d', 'ff6ad5', 'ff2e4d'],
+  ['Inizio', 'Inizio', 'ff2e4d', 'ff6ad5', 'ff2e4d', 'ff6ad5', 'ff2e4d'],
   ['سايبر', 'Cyber', '00e5ff', '7a00ff', '00e5ff', '7a00ff', '00e5ff'],
   ['غروب', 'Sunset', 'ffb800', 'ff0055', 'ff5a00', 'ffb800', 'ff3c00'],
   ['زمرد', 'Emerald', '00ff9c', '0077ff', '00ff9c', '0077ff', '00ff9c'],
@@ -478,7 +478,7 @@ const NAV = [['mic', 'mic'], ['mixer', 'mixer'], ['fx', 'fx'], ['sb', 'sb'], ['l
 const tabOf = p => p;
 function shell() {
   const top = $('#top');
-  top.innerHTML = `<div class="logo"><div class="wm"><b>WEEEED</b><em>X</em><b>LR</b></div></div>
+  top.innerHTML = `<div class="logo"><div class="wm"><b>Inizio</b><em>X</em><b>LR</b></div></div>
     <div class="drag"></div>
     <div class="tsw lng" title="${esc(t('lang'))}">${ic('globe')}<button data-l="ar">${L.ar.lang_ar}</button><button data-l="en">${L.en.lang_en}</button></div>
     <button class="skb" data-popsrc title="${esc(t('skins_n'))}">${ic('palette')}<span>${esc(t('skins'))}</span></button>
@@ -495,7 +495,7 @@ function shell() {
   tabs.innerHTML = '<i id="tabi"></i>' + NAV.map(([p, i]) => `<button class="tab" data-p="${p}">${ic(i)}<span>${esc(T().nav[p])}</span></button>`).join('') + `<div class="sp"></div><button class="dkt" id="dkt"></button>`;
   $$('.tab', tabs).forEach(b => b.onclick = () => go(b.dataset.p));
   $('#dkt').onclick = () => { const h = !document.body.classList.contains('nodeck'); store('deck', h ? '0' : '1'); document.body.classList.toggle('nodeck', h); deckBtn(); };
-  $('#sb').innerHTML = `<div class="sst"><span class="dot"></span><span class="tx"></span></div><div class="hint"></div><div class="vr">WEEEEDXlr ${esc(VER)}</div>`;
+  $('#sb').innerHTML = `<div class="sst"><span class="dot"></span><span class="tx"></span></div><div class="hint"></div><div class="vr">InizioXlr ${esc(VER)}</div>`;
   topState(); deckBtn(); status(); hint(); tabi(true);
 }
 function topState() {
@@ -2088,7 +2088,7 @@ function pSettings() {
   dev.appendChild(el('<dl class="info"></dl>'));
   dev.appendChild(el('<div class="row btns wrap"></div>'));
   bind(() => {
-    const rows = [[t('model'), D.conn ? (D.mini ? 'GoXLR Mini' : 'GoXLR') : '-'], [t('serial'), D.serial || '-'], [t('fw'), D.fw || '-'], [t('drv'), D.drv || '-'], [t('made'), D.made || '-'], [t('ver'), 'WEEEEDXlr ' + VER], ['FX', 'Signalsmith Stretch \u00b7 MIT \u00b7 \u00a9 2025 Signalsmith Audio']];
+    const rows = [[t('model'), D.conn ? (D.mini ? 'GoXLR Mini' : 'GoXLR') : '-'], [t('serial'), D.serial || '-'], [t('fw'), D.fw || '-'], [t('drv'), D.drv || '-'], [t('made'), D.made || '-'], [t('ver'), 'InizioXlr ' + VER], ['FX', 'Signalsmith Stretch \u00b7 MIT \u00b7 \u00a9 2025 Signalsmith Audio']];
     const h = rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('');
     const dl = $('.info', dev); if (dl.innerHTML !== h) dl.innerHTML = h;
   });

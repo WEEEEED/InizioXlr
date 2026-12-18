@@ -6,7 +6,7 @@ use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Pr
 pub fn data() -> PathBuf {
     let p = match std::env::var_os("WXLR_DATA") {
         Some(d) => PathBuf::from(d),
-        None => PathBuf::from(std::env::var("APPDATA").unwrap_or_else(|_| ".".into())).join("WEEEEDXlr"),
+        None => PathBuf::from(std::env::var("APPDATA").unwrap_or_else(|_| ".".into())).join(crate::names::NAME),
     };
     let _ = std::fs::create_dir_all(&p);
     p
@@ -69,6 +69,13 @@ pub fn close_official() {
         }
     }
     run(true);
+}
+
+/// يقفل برنامج بالغصب (نسختنا القديمة لو ما ردّت)
+pub fn kill(exe: &str) {
+    use std::os::windows::process::CommandExt;
+    let _ = std::process::Command::new("taskkill").args(["/F", "/IM", exe]).creation_flags(0x0800_0000).output();
+    std::thread::sleep(std::time::Duration::from_millis(500));
 }
 
 pub fn open(url: &str) {

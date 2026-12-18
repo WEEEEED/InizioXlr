@@ -1068,6 +1068,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "inizioxlr"
+version = "1.6.0"
+dependencies = [
+ "cc",
+ "embed-resource",
+ "global-hotkey",
+ "miniz_oxide 0.8.9",
+ "serde",
+ "serde_json",
+ "tao",
+ "tray-icon",
+ "windows",
+ "winreg 0.55.0",
+ "wry",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2460,23 +2477,6 @@ dependencies = [
  "thiserror 2.0.21",
  "windows",
  "windows-core",
-]
-
-[[package]]
-name = "weeeedxlr"
-version = "1.5.0"
-dependencies = [
- "cc",
- "embed-resource",
- "global-hotkey",
- "miniz_oxide 0.8.9",
- "serde",
- "serde_json",
- "tao",
- "tray-icon",
- "windows",
- "winreg 0.55.0",
- "wry",
 ]
 
 [[package]]

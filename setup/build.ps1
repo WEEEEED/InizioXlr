@@ -1,4 +1,4 @@
-# builds the app, then WEEEEDXlr-Setup.exe with the app inside it
+# builds the app, then InizioXlr-Setup.exe with the app inside it
 Set-Location $PSScriptRoot
 & "$PSScriptRoot\..\build.ps1"
 if ($LASTEXITCODE) { exit 1 }
@@ -8,5 +8,5 @@ $f = "--remap-path-prefix=$env:USERPROFILE=home", "--remap-path-prefix=$reg\regi
 $env:CARGO_ENCODED_RUSTFLAGS = $f -join [char]31
 cargo build --release
 if ($LASTEXITCODE) { Write-Host 'Build failed' -ForegroundColor Red; exit 1 }
-Copy-Item "$PSScriptRoot\target\release\weeeedxlr-setup.exe" "$PSScriptRoot\target\WEEEEDXlr-Setup.exe" -Force
-Write-Host 'Done: setup\target\WEEEEDXlr-Setup.exe' -ForegroundColor Green
+Copy-Item "$PSScriptRoot\target\release\inizioxlr-setup.exe" "$PSScriptRoot\target\InizioXlr-Setup.exe" -Force
+Write-Host 'Done: setup\target\InizioXlr-Setup.exe' -ForegroundColor Green

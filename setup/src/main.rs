@@ -1,39 +1,40 @@
-//! WEEEEDXlr-Setup.exe: puts the app in %LOCALAPPDATA%\WEEEEDXlr (the same place the Inizio launcher uses),
+//! InizioXlr-Setup.exe: puts the app in %LOCALAPPDATA%\InizioXlr (the same place the Inizio launcher uses),
 //! makes its shortcuts, registers it in "Installed apps" and starts it. Run with --uninstall (that's what
 //! Windows does from "Installed apps") it removes everything again and gives the official app its place back.
 //! WXLR_SETUP_ROOT keeps everything inside a test folder and never touches the real app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[path = "../../src/names.rs"]
+mod names;
+
+use names::{Places, NAME, RUN};
 use serde_json::{json, Value};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use std::{env, fs, thread};
 use tao::dpi::{LogicalSize, PhysicalPosition};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows};
 use tao::window::{Icon, WindowBuilder};
-use windows::core::{w, HSTRING};
+use windows::core::w;
 use windows::Win32::Foundation::*;
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE};
-use windows::Win32::System::Threading::{OpenEventW, OpenMutexW, SetEvent, EVENT_MODIFY_STATE, SYNCHRONIZATION_SYNCHRONIZE};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardLayoutList, HKL};
 use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONWARNING};
 use winreg::enums::{HKEY_CLASSES_ROOT, HKEY_CURRENT_USER};
 use winreg::RegKey;
 use wry::{WebContext, WebViewBuilder};
 
-const APP: &[u8] = include_bytes!("../../target/release/weeeedxlr.exe");
+const APP: &[u8] = include_bytes!("../../target/release/inizioxlr.exe");
 const PAGE: &str = include_str!("setup.html");
 const ICON: &[u8] = include_bytes!("../../assets/app.png");
 const VER: &str = env!("XLR_VER");
 const NO_WINDOW: u32 = 0x0800_0000;
-const UNINST: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\WEEEEDXlr";
-const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const DRIVER: &str = r"CLSID\{024D0372-641F-4B7B-8140-F4DFE458C982}";
 const OFFICIAL: &str = r"C:\Program Files (x86)\TC-Helicon\GOXLR\GoXLR App.exe";
 
@@ -50,72 +51,38 @@ enum Ev {
 #[derive(Clone)]
 struct At {
     test: bool,
+    p: Places,
     dir: PathBuf,
     data: PathBuf,
-    desk: PathBuf,
-    start: PathBuf,
 }
 
 impl At {
     fn new() -> Self {
-        let var = |k: &str| PathBuf::from(env::var(k).unwrap_or_default());
-        if let Some(root) = env::var_os("WXLR_SETUP_ROOT").map(PathBuf::from) {
-            return At { test: true, dir: root.join("app"), data: root.join("data"), desk: root.join("desktop"), start: root.join("start") };
-        }
-        At {
-            test: false,
-            dir: var("LOCALAPPDATA").join("WEEEEDXlr"),
-            data: var("APPDATA").join("WEEEEDXlr"),
-            desk: desktop().unwrap_or_else(|| var("USERPROFILE").join("Desktop")),
-            start: var("APPDATA").join(r"Microsoft\Windows\Start Menu\Programs"),
-        }
+        let root = env::var_os("WXLR_SETUP_ROOT").map(PathBuf::from);
+        let p = match &root {
+            Some(r) => Places { local: r.join("local"), roaming: r.join("roaming"), desk: r.join("desktop"), start: r.join("start") },
+            None => Places::real(),
+        };
+        At { test: root.is_some(), dir: p.local.join(NAME), data: p.roaming.join(NAME), p }
     }
     fn exe(&self) -> PathBuf {
-        self.dir.join("WEEEEDXlr.exe")
+        self.dir.join(format!("{NAME}.exe"))
     }
     fn unexe(&self) -> PathBuf {
         self.dir.join("Uninstall.exe")
     }
     fn links(&self) -> [PathBuf; 2] {
-        [self.desk.join("WEEEEDXlr.lnk"), self.start.join("WEEEEDXlr.lnk")]
+        [&self.p.desk, &self.p.start].map(|d| d.join(format!("{NAME}.lnk")))
     }
 }
 
-fn desktop() -> Option<PathBuf> {
-    let k = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders").ok()?;
-    let v: String = k.get_value("Desktop").ok()?;
-    let mut out = String::new();
-    let mut rest = v.as_str();
-    // the value is written with %USERPROFILE% in it
-    while let Some(a) = rest.find('%') {
-        let b = rest[a + 1..].find('%')? + a + 1;
-        out += &rest[..a];
-        out += &env::var(&rest[a + 1..b]).ok()?;
-        rest = &rest[b + 1..];
-    }
-    out += rest;
-    Some(PathBuf::from(out)).filter(|p| p.is_dir())
-}
-
-/// Asks the running app to close itself and waits until it has (it holds a named mutex while it runs).
+/// Closes the running app, under its name now and the one before.
 fn quit_app() -> bool {
-    unsafe {
-        if let Ok(h) = OpenEventW(EVENT_MODIFY_STATE, false, &HSTRING::from("WEEEEDXlrQuit")) {
-            let _ = SetEvent(h);
-            let _ = CloseHandle(h);
-        }
-        let t = Instant::now();
-        while t.elapsed() < Duration::from_secs(10) {
-            match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, &HSTRING::from("WEEEEDXlrOne")) {
-                Ok(h) => {
-                    let _ = CloseHandle(h);
-                }
-                Err(_) => return true,
-            }
-            thread::sleep(Duration::from_millis(150));
-        }
-    }
-    false
+    names::quit(NAME) && names::quit(&names::old())
+}
+
+fn uninst() -> String {
+    format!(r"{}\{NAME}", names::UNINST)
 }
 
 fn shortcut(lnk: &Path, exe: &Path) {
@@ -166,20 +133,29 @@ fn install(at: &At, desk: bool, lang: &str, step: &dyn Fn(u32)) -> Result<(), &'
         shortcut(&d, &at.exe());
     }
     step(88);
+    // someone who had it under its old name keeps their settings, and it keeps starting with Windows
+    let ran = !at.test && RegKey::predef(HKEY_CURRENT_USER).open_subkey(RUN).is_ok_and(|k| k.get_value::<String, _>(names::old()).is_ok());
+    names::bring_settings(&at.p);
+    names::clear_old(&at.p, !at.test);
+    if ran {
+        if let Ok((k, _)) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(RUN) {
+            let _ = k.set_value(NAME, &format!("\"{}\" --hidden", at.exe().display()));
+        }
+    }
     if lang == "en" && !at.data.join("ui.json").exists() {
         let _ = fs::create_dir_all(&at.data);
         let _ = fs::write(at.data.join("ui.json"), r#"{"lang":"en"}"#);
     }
     if !at.test {
         let size = (APP.len() / 1024) as u32;
-        if let Ok((k, _)) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(UNINST) {
-            let _ = k.set_value("DisplayName", &"WEEEEDXlr");
+        if let Ok((k, _)) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(uninst()) {
+            let _ = k.set_value("DisplayName", &NAME);
             let _ = k.set_value("DisplayVersion", &VER);
             let _ = k.set_value("Publisher", &"WEEEEED");
             let _ = k.set_value("DisplayIcon", &at.exe().display().to_string());
             let _ = k.set_value("InstallLocation", &at.dir.display().to_string());
             let _ = k.set_value("UninstallString", &format!("\"{}\" --uninstall", at.unexe().display()));
-            let _ = k.set_value("URLInfoAbout", &"https://github.com/WEEEEED/WEEEEDXlr");
+            let _ = k.set_value("URLInfoAbout", &format!("https://github.com/WEEEEED/{NAME}"));
             let _ = k.set_value("EstimatedSize", &size);
             let _ = k.set_value("NoModify", &1u32);
             let _ = k.set_value("NoRepair", &1u32);
@@ -196,12 +172,12 @@ fn remove(at: &At, step: &dyn Fn(u32)) -> Result<(), &'static str> {
             return Err("busy");
         }
         if let Ok(k) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN, winreg::enums::KEY_READ | winreg::enums::KEY_WRITE) {
-            let v: String = k.get_value("WEEEEDXlr").unwrap_or_default();
+            let v: String = k.get_value(NAME).unwrap_or_default();
             if v.to_lowercase().contains(&at.dir.display().to_string().to_lowercase()) {
-                let _ = k.delete_value("WEEEEDXlr");
+                let _ = k.delete_value(NAME);
             }
         }
-        let _ = RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(UNINST);
+        let _ = RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(uninst());
     }
     step(40);
     for l in at.links() {
@@ -278,7 +254,7 @@ fn main() {
     let quiet = env::var_os("WXLR_QUIET").is_some();
     let el = EventLoopBuilder::<Ev>::with_user_event().build();
     let w = WindowBuilder::new()
-        .with_title("WEEEEDXlr Setup")
+        .with_title("InizioXlr Setup")
         .with_inner_size(LogicalSize::new(640.0, 470.0))
         .with_resizable(false)
         .with_decorations(false)
@@ -307,7 +283,7 @@ fn main() {
     let page = PAGE.replace("/*BOOT*/null", &boot.to_string()).replace("%ICON%", &format!("data:image/png;base64,{}", b64(ICON)));
     let px = el.create_proxy();
     let (px2, at2) = (px.clone(), at.clone());
-    let mut ctx = WebContext::new(Some(env::temp_dir().join("WEEEEDXlr-Setup")));
+    let mut ctx = WebContext::new(Some(env::temp_dir().join("InizioXlr-Setup")));
     let v = WebViewBuilder::new_with_web_context(&mut ctx)
         .with_html(page)
         .with_background_color((21, 24, 26, 255))
@@ -328,7 +304,7 @@ fn main() {
     let v = match v {
         Ok(v) => v,
         Err(_) => unsafe {
-            MessageBoxW(None, w!("WEEEEDXlr needs Microsoft's WebView2 Runtime.\nWEEEEDXlr يحتاج WebView2 من مايكروسوفت."), w!("WEEEEDXlr"), MB_ICONWARNING);
+            MessageBoxW(None, w!("InizioXlr needs Microsoft's WebView2 Runtime.\nInizioXlr يحتاج WebView2 من مايكروسوفت."), w!("InizioXlr"), MB_ICONWARNING);
             return;
         },
     };

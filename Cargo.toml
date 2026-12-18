@@ -1,8 +1,8 @@
 [package]
-name = "weeeedxlr"
-version = "1.5.0"
+name = "inizioxlr"
+version = "1.6.0"
 edition = "2021"
-description = "WEEEEDXlr"
+description = "InizioXlr"
 
 [dependencies]
 tao = "0.38"
