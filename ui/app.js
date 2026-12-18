@@ -131,19 +131,16 @@ const L = {
     up: 'ارفع', dn: 'نزّل', mute_a: 'كتم',
     fx: 'مغيّر الصوت', fx_wait: 'يشغّل...', fx_live_n: 'صوتك يطلع متغير للستريم والشات والسماعات', fx_off_n: 'صوتك الأصلي يطلع عادي، اختار صوت عشان يشتغل', fx_wait_n: 'يجهز قناة Sample في الجهاز',
     fx_err: { nosample: 'ما لقيت قنوات صوت المكسر في ويندوز. شبك الجهاز من جديد، ولو ما ضبط ثبّت تعريف GoXLR', enable: 'ويندوز ما شغّل قناة Sample. افتح إعدادات الصوت وشغّلها من قائمة التسجيل والتشغيل', stall: 'وقف الصوت فجأة، جرب مرة ثانية', fail: 'ما اشتغل، جرب مرة ثانية' },
-    bx_pads: 'الأزرار', bx_rec: 'التسجيل', bx_hear: 'مين يسمعها', sb_key: 'الزر', sb_sound: 'الصوت', sb_gain: 'علوّه',
+    bx_pads: 'الأزرار', bx_rec: 'التسجيل', sb_key: 'الزر', sb_sound: 'الصوت', sb_gain: 'علوّه',
     sb_empty: 'فاضي', sb_pick: 'اختار ملف صوت', sb_drop: 'اختار ملف أو اسحبه هنا', sb_add: 'خانة جديدة', sb_del: 'احذف آخر خانة', sb_clear: 'شيل الصوت',
     sb_stopall: 'وقّف الكل', sb_play: 'شغّل', sb_stop: 'وقّف', sb_vol: 'صوت الأزرار', sb_load: 'يجهز...', sb_bad: 'ما قدرت أقرأ هذا الملف', sb_s: 'ث',
     sb_keyset: 'اضغط عشان تغيّر الزر', sb_recn: 'تسجيل', later: 'بعدين',
     rec_go: 'سجّل', rec_stop: 'وقّف', rec_save: 'يحفظ...', rec_key: 'زر التسجيل', rec_src: 'وش يسجّل',
-    srcs: ['صوتي', 'الستريم', 'الشات'], srcn: ['صوتك من السامبلر، مثل الجهاز الكبير', 'كل اللي يطلع في الستريم', 'اللي يسمعه الشات'],
+    srcs: ['Broadcast', 'Chat'], srcn: ['كل اللي في الجهاز، أنت وغيرك', 'صوتك أنت بس'],
     rec_n: 'اضغط زر التسجيل مرة يبدأ ومرة يوقف، بعدها اضغط زر الخانة اللي تبي تحطه فيها',
     rec_last: 'آخر تسجيل', rec_put: 'حطه على خانة', rec_drop: 'احذفه', rec_fail: 'ما انحفظ التسجيل',
     rec_err: { silent: 'ما انسمع أي صوت في التسجيل', nodev: 'ما لقيت مخرج الصوت في الجهاز', crash: 'صار خطأ، جرب مرة ثانية' },
     ask: 'وين تحط التسجيل؟', ask_n: 'اضغط زر الخانة من الكيبورد أو اختارها هنا. Esc يخليه لبعدين',
-    hear_h: 'يطلع في', hear_me: 'سماعاتي', hear_chat: 'الشات', hear_stream: 'الستريم',
-    hear_n: 'اختار مين يسمع أصوات الأزرار',
-    hear_fx: 'وقت مغيّر الصوت تمشي الأصوات مع صوتك للشات والستريم',
     sb_err: { nosample: 'قناة Sample طافية في الجهاز', empty: 'هذي الخانة فاضية' },
     voices: 'الأصوات', fx_out: 'الصوت الطالع',
     pv: { natural: 'طبيعي', deep: 'ضخم', monster: 'وحش', soft: 'ناعم', child: 'طفل', chip: 'سنجاب', robot: 'روبوت', radio: 'راديو', mega: 'ميقافون', cave: 'كهف', ghost: 'شبح', alien: 'فضائي', custom: 'مخصص' },
@@ -217,19 +214,16 @@ const L = {
     up: 'Raise', dn: 'Lower', mute_a: 'Mute',
     fx: 'Voice changer', fx_wait: 'Starting...', fx_live_n: 'Your changed voice goes to stream, chat and headphones', fx_off_n: 'Your normal voice goes out. Pick a voice to start', fx_wait_n: 'Getting the Sample channel ready',
     fx_err: { nosample: 'Windows does not show the GoXLR sound channels. Plug the device in again, and if that does not help install the GoXLR driver', enable: 'Windows did not turn on the Sample channel. Turn it on in the sound settings, under playback and recording', stall: 'The sound stopped, try again', fail: 'Did not start, try again' },
-    bx_pads: 'Buttons', bx_rec: 'Record', bx_hear: 'Who hears it', sb_key: 'Key', sb_sound: 'Sound', sb_gain: 'Level',
+    bx_pads: 'Buttons', bx_rec: 'Record', sb_key: 'Key', sb_sound: 'Sound', sb_gain: 'Level',
     sb_empty: 'Empty', sb_pick: 'Choose a sound file', sb_drop: 'Choose a file or drop it here', sb_add: 'New slot', sb_del: 'Remove last slot', sb_clear: 'Remove sound',
     sb_stopall: 'Stop all', sb_play: 'Play', sb_stop: 'Stop', sb_vol: 'Button volume', sb_load: 'Loading...', sb_bad: "Couldn't read this file", sb_s: 's',
     sb_keyset: 'Click to change the key', sb_recn: 'Recording', later: 'Later',
     rec_go: 'Record', rec_stop: 'Stop', rec_save: 'Saving...', rec_key: 'Record key', rec_src: 'What it records',
-    srcs: ['My voice', 'Stream', 'Chat'], srcn: ['Your voice from the sampler, like the full-size GoXLR', 'Everything on the stream', 'What chat hears'],
+    srcs: ['Broadcast', 'Chat'], srcn: ['Everything on the device, you and others', 'Only your voice'],
     rec_n: 'Press the record key once to start and again to stop, then press the key of the slot you want',
     rec_last: 'Last recording', rec_put: 'Put it on a slot', rec_drop: 'Delete', rec_fail: 'The recording was not saved',
     rec_err: { silent: 'No sound was recorded', nodev: 'The device output was not found', crash: 'Something went wrong, try again' },
     ask: 'Where should the recording go?', ask_n: 'Press a slot key on the keyboard or pick it here. Esc keeps it for later',
-    hear_h: 'Plays on', hear_me: 'My headphones', hear_chat: 'Chat', hear_stream: 'Stream',
-    hear_n: 'Choose who hears the button sounds',
-    hear_fx: 'With the voice changer on, sounds go to chat and stream with your voice',
     sb_err: { nosample: 'The Sample channel is off on the device', empty: 'This slot is empty' },
     voices: 'Voices', fx_out: 'Output',
     pv: { natural: 'Natural', deep: 'Deep', monster: 'Monster', soft: 'Soft', child: 'Kid', chip: 'Chipmunk', robot: 'Robot', radio: 'Radio', mega: 'Megaphone', cave: 'Cave', ghost: 'Ghost', alien: 'Alien', custom: 'Custom' },
@@ -1643,7 +1637,7 @@ function pSb() {
   const root = el('<div class="pg sbp"></div>');
   const row = el('<div class="sbrow"></div>');
   // الأزرار
-  const pb = el(`<div class="panel box sbb"><div class="ph"><span>${esc(t('bx_pads'))}</span></div><div class="sbx"><div class="sbh sbcols"><span>${esc(t('sb_key'))}</span><span></span><span>${esc(t('sb_sound'))}</span><span>${esc(t('sb_gain'))}</span><span></span></div><div class="sbl sbs"></div></div><div class="sbft"><button class="btn sm add">${ic('plus')}${esc(t('sb_add'))}</button><button class="btn sm del">${ic('minus')}${esc(t('sb_del'))}</button><span class="sp"></span><button class="btn sm stp">${ic('stop')}${esc(t('sb_stopall'))}</button></div></div>`);
+  const pb = el(`<div class="panel box sbb"><div class="ph"><span>${esc(t('bx_pads'))}</span></div><div class="sbx"><div class="sbh sbcols"><span>${esc(t('sb_key'))}</span><span></span><span>${esc(t('sb_sound'))}</span><span>${esc(t('sb_gain'))}</span><span></span></div><div class="sbl sbs"></div></div><div class="sbft"><button class="btn sm add">${ic('plus')}${esc(t('sb_add'))}</button><button class="btn sm del">${ic('minus')}${esc(t('sb_del'))}</button><span class="sp"></span><div class="vrow"><span>${esc(t('sb_vol'))}</span><output></output></div><button class="btn sm stp">${ic('stop')}${esc(t('sb_stopall'))}</button></div><p class="pn sbe"></p></div>`);
   const list = $('.sbs', pb), big = devFull() && !!S.full;
   pb.classList.toggle('big', big);
   if (big) $('.sbft', pb).before(el(`<p class="pn pdn">${esc(t('pads_n'))}</p>`));
@@ -1669,6 +1663,9 @@ function pSb() {
     });
     list.appendChild(r);
   });
+  const vo = $('.vrow output', pb);
+  $('.vrow', pb).insertBefore(slider({ min: 0, max: 100, get: () => S.sb.vol, set: v => { S.sb.vol = v; later('sbvol', { t: 'sbvol', v }); }, out: v => vo.textContent = v + '%' }), vo);
+  bind(() => { const er = S.sb_err || ''; $('.sbe', pb).textContent = er && !er.startsWith('rec_') ? ((T().sb_err || {})[er] || er) : ''; });
   $('.add', pb).onclick = () => post({ t: 'sbadd' });
   $('.del', pb).onclick = () => post({ t: 'sbdel' });
   $('.stp', pb).onclick = () => post({ t: 'sbstop' });
@@ -1684,10 +1681,10 @@ function pSb() {
     if (!S.rec_on) $('.rt', rbig).textContent = S.pend ? secs(S.pend.secs) : '0:00';
     else if (recT0) $('.rt', rbig).textContent = fmtT(Date.now() - recT0);
   });
-  const sg = seg(T().srcs.map((l, k) => [k, l]), () => S.sb.src, v => { S.sb.src = v; post({ t: 'recsrc', v }); syncSoon(); }, true);
+  const sg = seg(T().srcs.map((l, k) => [k + 1, l]), () => S.sb.src, v => { S.sb.src = v; post({ t: 'recsrc', v }); syncSoon(); }, true);
   $$('button', sg).forEach((b, k) => b.title = T().srcn[k]);
   $('.rsrc', rb).append(sg, el(`<em class="sn"></em>`));
-  bind(() => { $('.rsrc .sn', rb).textContent = T().srcn[S.sb.src] || ''; });
+  bind(() => { $('.rsrc .sn', rb).textContent = T().srcn[S.sb.src - 1] || ''; });
   const last = $('.rlast', rb);
   bind(() => {
     const p = S.pend, er = S.sb_err || '';
@@ -1700,22 +1697,7 @@ function pSb() {
     const drp = $('.drp', last);
     if (drp) drp.onclick = () => post({ t: 'recdrop' });
   });
-  // مين يسمعها
-  const hb = el(`<div class="panel box hrb"><div class="ph"><span>${esc(t('bx_hear'))}</span></div><div class="sbx"><div class="sbh">${esc(t('hear_h'))}</div><div class="sbl hr"></div></div><div class="vrow"><span>${esc(t('sb_vol'))}</span><output></output></div><p class="pn fxn"></p><p class="pn sbe"></p></div>`);
-  [['me', 0, 'hp', t('hear_me')], ['chat', 2, 'chatmic', t('hear_chat')], ['stream', 1, 'stream', t('hear_stream')]].forEach(([o, k, icn, l]) => {
-    const b = el(`<button class="li"><span>${esc(l)}</span><em>${ic(icn)}</em></button>`);
-    b.onclick = () => { const v = !S.route[7][k]; S.route[7][k] = v; post({ t: 'sbhear', o, v }); syncSoon(); };
-    bind(() => b.classList.toggle('on', !!S.route[7][k]));
-    $('.hr', hb).appendChild(b);
-  });
-  const vo = $('.vrow output', hb);
-  $('.vrow', hb).insertBefore(slider({ min: 0, max: 100, get: () => S.sb.vol, set: v => { S.sb.vol = v; later('sbvol', { t: 'sbvol', v }); }, out: v => vo.textContent = v + '%' }), vo);
-  bind(() => {
-    $('.fxn', hb).textContent = S.fx_on ? t('hear_fx') : t('hear_n');
-    const er = S.sb_err || '';
-    $('.sbe', hb).textContent = er && !er.startsWith('rec_') ? ((T().sb_err || {})[er] || er) : '';
-  });
-  row.append(pb, rb, hb);
+  row.append(pb, rb);
   root.appendChild(row);
   return root;
 }
@@ -2137,7 +2119,7 @@ function mockState() {
     mp: { list: ['DEFAULT (2)', 'GoXLR mini - Condenser', 'GoXLR mini - Dynamic', 'GoXLR mini - Headset', 'Stream'], cur: 'DEFAULT (2)', dirty: false },
     monitor: 0, source: '', mic_test: false, bleep_on: false, pressed: 0, mix2: false,
     fx: { preset: 'monster', pitch: -9, formant: -6, robot: 0, mega: 0, grit: 25, echo: 0, echo_ms: 280, reverb: 22, gain: 1, hq: true }, fx_on: true, fx_live: true, fx_err: '',
-    sb: { slots: [{ name: 'ضحكة', file: 'laugh.mp3', gain: 100 }, { name: '', file: 'rec-19a2.wav', gain: 120 }, { name: 'Airhorn', file: 'airhorn.mp3', gain: 80 }, { name: '', file: '', gain: 100 }, { name: '', file: '', gain: 100 }], vol: 80, src: 0, routed: true },
+    sb: { slots: [{ name: 'ضحكة', file: 'laugh.mp3', gain: 100 }, { name: '', file: 'rec-19a2.wav', gain: 120 }, { name: 'Airhorn', file: 'airhorn.mp3', gain: 80 }, { name: '', file: '', gain: 100 }, { name: '', file: '', gain: 100 }], vol: 80, src: 2, routed: true },
     full: { ready: true, ex: Array.from({ length: 18 }, () => ({ on: '', off: '', offs: 0 })), dial: [['', '', ''], ['', '', ''], ['', '', ''], ['', '', '']], scr: ['', '', '', ''], pick: ['', '', '', ''], cur: 3, fx_on: true, bank: 0,
       fx: [['Big Verb', [0, 0, 15, 0]], ['Comms Radio', [0, 0, 0, 0], 'mega'], ['HardTune Music', [0, 0, 7, 0], 'hard'], ['Kid Robot', [12, 17, 13, 12], 'robot'], ['PitchDn Echo', [-12, -10, 0, 21]], ['Tank', [0, 0, 18, 6], 'mega']].map(([name, knob, k], i) => ({ name, knob, pwide: i === 2 || i === 3 || i === 5, gstyle: 0, slap: false, mega: k === 'mega', robot: k === 'robot', hard: k === 'hard', src: 0 })) },
     sb_play: [0], sb_len: [2.4, 3.1, 1.2, 0, 0], sb_err: '', rec_on: false, rec_busy: false, rec_ms: 0, pend: null, ask: false
@@ -2173,7 +2155,6 @@ function mock(m) {
   else if (m.t === 'sbplay') { const i = S.sb_play.indexOf(m.i); if (i >= 0) S.sb_play.splice(i, 1); else S.sb_play.push(m.i); ST(S); }
   else if (m.t === 'sbadd') { S.sb.slots.push({ name: '', file: '', gain: 100 }); ST(S); }
   else if (m.t === 'sbdel') { S.sb.slots.pop(); ST(S); }
-  else if (m.t === 'sbhear') { ST(S); }
 }
 
 if (MOCK) window.onerror = (m, u, l, c, e) => { document.title = 'ERR ' + m + ' @' + l; const d = document.createElement('pre'); d.style.cssText = 'position:fixed;bottom:0;left:0;z-index:999;color:#f55;background:#000;font:12px monospace;padding:6px'; d.textContent = m + ' line ' + l + ':' + c; document.body.appendChild(d); };

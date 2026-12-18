@@ -705,14 +705,11 @@ body.na .fxh.on .fxpw,body.na .qb.qfx.wait{animation:none}
 body.na .advb,body.na .advh i{transition:none}
 
 /* ---------- الساوند بورد ---------- */
-.sbrow{display:flex;justify-content:center;align-items:stretch;gap:24px;height:clamp(330px,calc(100vh - var(--dk) - 166px),470px);margin:auto 0;min-width:0}
+.sbrow{display:flex;justify-content:center;align-items:stretch;gap:24px;height:clamp(358px,calc(100vh - var(--dk) - 166px),470px);margin:auto 0;min-width:0}
 .sbp .box{gap:14px;min-height:0}
-.sbb{flex:1 1 600px;min-width:470px;max-width:760px}
-.rcb{flex:0 1 290px;min-width:250px}
-.hrb{flex:0 1 250px;min-width:220px}
+.sbb{flex:1 1 600px;min-width:470px;max-width:900px}
+.rcb{flex:0 1 310px;min-width:270px}
 .sbb .sbx{flex:1}
-.hrb .sbx{flex:none}
-.hrb .li{height:32px}
 .rcb{justify-content:flex-start}
 .sbcols{display:grid;grid-template-columns:96px 34px minmax(0,1fr) 150px 62px;gap:10px;padding:0 20px;place-items:center start;font-size:11.5px;letter-spacing:.16em}
 .box .sbh.sbcols{font-size:11.5px}
@@ -748,6 +745,12 @@ body.na .advb,body.na .advh i{transition:none}
 @keyframes sbrun{from{background-position:-50% 0}to{background-position:150% 0}}
 .sbft{display:flex;gap:8px;align-items:center;flex:none}
 .sbft .sp{flex:1}
+@media (max-width:1100px){.rcb{flex-basis:270px}}
+.sbft .btn{white-space:nowrap;flex:none}
+.sbft .vrow{display:flex;min-width:0;align-items:center;gap:10px;font-size:12.5px;color:var(--tx2);white-space:nowrap;margin-inline-end:8px}
+.sbft .vrow .hs{flex:0 1 120px;width:120px;min-width:50px}
+.sbft .vrow output{min-width:38px;text-align:end;font-variant-numeric:tabular-nums;direction:ltr;color:var(--tx)}
+.sbb .sbe{color:var(--bad);max-width:none;margin:0;text-align:start}.sbb .sbe:empty{display:none}
 .sbft .btn:disabled{opacity:.4;pointer-events:none}
 .rcm{display:flex;flex-direction:column;align-items:center;gap:12px;flex:none}
 .rbig{width:108px;height:108px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--sub);border:2px solid var(--line2);color:var(--tx);transition:border-color var(--t1),background var(--t1),transform var(--t1) var(--e)}
@@ -772,11 +775,7 @@ body.na .advb,body.na .advh i{transition:none}
 .rlast .lr.err{color:var(--bad)}.rlast .lr .ic{width:15px;height:15px}
 .rlast .dot,#ask .dot{width:9px;height:9px;border-radius:50%;background:var(--bad);flex:none}
 .rlast .lb2{display:flex;gap:8px}.rlast .lb2 .btn{flex:1;justify-content:center}
-.rcb .pn,.hrb .pn{max-width:none;margin:0;text-align:start}
-.hrb .vrow{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--tx2);flex:none}
-.hrb .vrow output{min-width:38px;text-align:end;font-variant-numeric:tabular-nums;direction:ltr;color:var(--tx)}
-.hrb .sbe{color:var(--bad)}.hrb .sbe:empty{display:none}
-@media (max-width:1180px){.sbrow{flex-wrap:wrap;height:auto}.sbb{flex-basis:100%;max-width:none;height:400px}.rcb,.hrb{flex:1 1 280px}}
+.rcb .pn{max-width:none;margin:0;text-align:start}
 :is(#ask,#upd,#mpd){position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(0,0,0,.5);opacity:0;transition:opacity .2s}
 :is(#ask,#upd,#mpd).in{opacity:1}
 :is(#ask,#upd,#mpd) .dlg{width:min(600px,calc(100vw - 40px));background:var(--panel);border:1.5px solid var(--acc);border-radius:var(--r);padding:20px 22px;display:flex;flex-direction:column;gap:12px;transform:translateY(10px) scale(.98);transition:transform .3s cubic-bezier(.34,1.56,.64,1)}

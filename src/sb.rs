@@ -409,12 +409,12 @@ pub struct Rec {
     stop: Arc<AtomicBool>,
 }
 impl Rec {
-    /// src: 0 مخرج السامبلر (مثل الجهاز الكبير)، 1 الستريم كامل، 2 اللي يسمعه الشات
-    pub fn start(src: u8, fx_live: bool, dir: PathBuf, up: Sender<Msg>) -> Rec {
+    /// src: 1 كل اللي في الجهاز (Broadcast)، 2 صوتك بس (Chat)
+    pub fn start(src: u8, dir: PathBuf, up: Sender<Msg>) -> Rec {
         let stop = Arc::new(AtomicBool::new(false));
         let s2 = stop.clone();
         let _ = std::thread::Builder::new().name("rec".into()).spawn(move || {
-            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { record(src, fx_live, &dir, &s2) })).unwrap_or_else(|_| Err("crash".into()));
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { record(src, &dir, &s2) })).unwrap_or_else(|_| Err("crash".into()));
             let _ = up.send(Msg::Sb(SbEv::Rec(r)));
         });
         Rec { stop }
@@ -426,21 +426,10 @@ impl Drop for Rec {
     }
 }
 
-unsafe fn record(src: u8, fx_live: bool, dir: &Path, stop: &AtomicBool) -> Result<(String, f32), String> {
+unsafe fn record(src: u8, dir: &Path, stop: &AtomicBool) -> Result<(String, f32), String> {
     let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).at("mmdev")?;
-    let dev = match src {
-        1 => voice::active(&en, eCapture, "Broadcast Stream Mix"),
-        2 => voice::active(&en, eCapture, "Chat Mic"),
-        // وقت مغيّر الصوت مخرج السامبلر فيه صوتك الأصلي، فنسجل اللي يطلع للشات عشان يطلع صوتك المتغير
-        _ if fx_live => voice::active(&en, eCapture, "Chat Mic"),
-        _ => match voice::ensure_in(&en, stop) {
-            // قناة VOD ممكن يكون فيها الستريم كامل، فناخذ صوتك من قناة الشات
-            Ok(c) if voice::VOD.load(Ordering::SeqCst) => voice::active(&en, eCapture, "Chat Mic").or(Some(c)),
-            c => c.ok(),
-        },
-    }
-    .ok_or("nodev")?;
+    let dev = voice::active(&en, eCapture, if src == 1 { "Broadcast Stream Mix" } else { "Chat Mic" }).ok_or("nodev")?;
     let cl: IAudioClient = dev.Activate(CLSCTX_ALL, None).at("ract")?;
     let wf = cl.GetMixFormat().at("rfmt")?;
     let (sr, ch, bits) = ((*wf).nSamplesPerSec, (*wf).nChannels as usize, (*wf).wBitsPerSample);
@@ -588,7 +577,7 @@ pub fn selftest(a: &[String]) {
         Err(e) => println!("wav roundtrip err {e}"),
     }
     let _ = std::fs::remove_file(&wp);
-    let r = Rec::start(a.get(1).and_then(|s| s.parse().ok()).unwrap_or(1), false, dir.clone(), tx);
+    let r = Rec::start(a.get(1).and_then(|s| s.parse().ok()).unwrap_or(1), dir.clone(), tx);
     std::thread::sleep(Duration::from_millis(1500));
     drop(r);
     if let Ok(Msg::Sb(SbEv::Rec(r))) = rx.recv_timeout(Duration::from_secs(5)) {

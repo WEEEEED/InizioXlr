@@ -473,10 +473,6 @@ pub unsafe fn ensure(en: &IMMDeviceEnumerator, stop: &AtomicBool) -> Res<(IMMDev
 pub unsafe fn ensure_out(en: &IMMDeviceEnumerator, stop: &AtomicBool) -> Res<IMMDevice> {
     ensure_of(en, stop, &[eRender])?.pop().ok_or("nosample".into())
 }
-/// قناة التسجيل بس
-pub unsafe fn ensure_in(en: &IMMDeviceEnumerator, stop: &AtomicBool) -> Res<IMMDevice> {
-    ensure_of(en, stop, &[eCapture])?.pop().ok_or("nosample".into())
-}
 unsafe fn ensure_of(en: &IMMDeviceEnumerator, stop: &AtomicBool, flows: &[EDataFlow]) -> Res<Vec<IMMDevice>> {
     let mut turned = false;
     for &flow in flows {

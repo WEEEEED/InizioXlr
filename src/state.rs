@@ -244,12 +244,12 @@ impl Default for Slot {
 pub struct Sb {
     pub slots: Vec<Slot>,
     pub vol: u8, // 0..100
-    pub src: u8, // مصدر التسجيل: 0 السامبلر، 1 الستريم، 2 الشات
+    pub src: u8, // مصدر التسجيل: 1 كل اللي في الجهاز، 2 صوتك بس
     pub routed: bool,
 }
 impl Default for Sb {
     fn default() -> Self {
-        Sb { slots: vec![Slot::default(); 5], vol: 80, src: 0, routed: false }
+        Sb { slots: vec![Slot::default(); 5], vol: 80, src: 2, routed: false }
     }
 }
 pub const SB_MAX: usize = 12;

@@ -236,6 +236,11 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         mic_file: None,
     };
     e.st.full.fix();
+    // «صوتي» صار هو «Chat»
+    if e.st.sb.src == 0 {
+        e.st.sb.src = 2;
+        e.mark();
+    }
     if e.st.mend_monitor() {
         e.mark();
     }
@@ -1048,7 +1053,7 @@ impl Engine {
                 self.keys_update();
             }
             self.sb_err.clear();
-            self.rec = Some(Rec::start(self.st.sb.src, self.fx_live, Self::sb_dir(), self.tx.clone()));
+            self.rec = Some(Rec::start(self.st.sb.src, Self::sb_dir(), self.tx.clone()));
             self.rec_t = Some(Instant::now());
             self.rec_pad = Some((s, Instant::now()));
             let _ = self.px.send_event(Ev::Osd(json!({"k": "rec", "on": true, "pad": true})));
@@ -1445,7 +1450,7 @@ impl Engine {
                 self.keys_update();
             }
             self.sb_err.clear();
-            self.rec = Some(Rec::start(self.st.sb.src, self.fx_live, Self::sb_dir(), self.tx.clone()));
+            self.rec = Some(Rec::start(self.st.sb.src, Self::sb_dir(), self.tx.clone()));
             self.rec_t = Some(Instant::now());
         }
         self.push_state();
@@ -2034,26 +2039,8 @@ impl Engine {
                     self.keys_update();
                 }
             }
-            "sbhear" => {
-                let o = match s("o").as_str() {
-                    "me" => 0,
-                    "stream" => 1,
-                    "chat" => 2,
-                    _ => return Ok(()),
-                };
-                let v = m["v"].as_bool().unwrap_or(false);
-                self.st.route[7][o] = v;
-                if o == 1 {
-                    self.st.route[7][5] = v;
-                }
-                self.st.sb.routed = true;
-                self.sb_mon_sync();
-                if connected {
-                    self.route(7)?;
-                }
-            }
             "rec" => self.rec_toggle(),
-            "recsrc" => self.st.sb.src = (u("v") as u8).min(2),
+            "recsrc" => self.st.sb.src = (u("v") as u8).clamp(1, 2),
             "recput" => {
                 self.rec_put(u("i"));
             }
