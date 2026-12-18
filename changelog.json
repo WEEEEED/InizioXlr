@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.8.5",
+    "ar": ["صفحة التوجيه رجعت مثل GoXLR App: مربعات نحيفة ومرتبة بعرض الصفحة. كانت متمططة بالطول من آخر تحديث"],
+    "en": ["The Routing page looks like GoXLR App again: slim, tidy rows across the page. The last update had stretched them"]
+  },
+  {
     "v": "1.8.4",
     "ar": ["جديد في صفحة الميكسر: تحت كل قناة تشوف أيقونات البرامج اللي صوتها عليها، واسحب أي برنامج لقناة ثانية وينتقل صوته لها على طول", "تصليح: كنت تشغل زر في الساوند بورد وما ينسمع شي إذا كان السامبل مو موصل لأي مكان في صفحة التوجيه. صار يتوصل لحاله للسماعات والشات والستريم", "التوجيه والساوند بورد والميكسر صارت تعبي الصفحة كاملة بدون فراغ تحتها"],
     "en": ["New on the Mixer page: every channel shows the icons of the apps that play on it. Drag an app to another channel and its sound moves there right away", "Fixed: a Soundboard button played but nobody heard it when Sample went nowhere on the Routing page. It now connects to the headphones, chat and stream by itself", "Routing, Soundboard and Mixer fill the whole page, with no empty space under them"]

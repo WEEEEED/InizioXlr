@@ -322,7 +322,8 @@ body.light .vsl .tr{background:#b9c1bd}
 .qh .pm.act{background:var(--acc);color:var(--on)}
 
 /* ===== التوجيه ===== */
-.rt2{display:flex;flex-direction:column;align-items:center;gap:14px}
+/* مثل صفحة GoXLR App: لوحة بعرض الصفحة، صفوفها نحيفة، وفي نص الصفحة */
+.rt2{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 .rt{padding:12px;overflow:auto;max-width:100%}
 .rt table{border-collapse:separate;border-spacing:4px;margin:0 auto}
 .rt th{font-weight:600;color:var(--tx2);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;padding:0 10px;height:32px;text-align:center;white-space:nowrap;background:var(--hd);border-radius:2px;min-width:92px}
@@ -342,16 +343,17 @@ body.light .vsl .tr{background:#b9c1bd}
 .rc.na::after{display:none}
 .rc.pop{animation:pop .3s var(--e)}
 @keyframes pop{40%{transform:scale(1.2)}}
-.rt3{padding:14px 18px 18px;overflow:auto;width:100%;min-height:var(--pgh);display:flex;flex-direction:column;align-items:center}
+.rt3{padding:16px 22px 24px;overflow:auto;width:100%;display:flex;flex-direction:column;align-items:center}
 .rt3 .rth{font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--tx);margin:2px 0 12px}
-.rt3 table{border-collapse:separate;border-spacing:4px;flex:1;width:100%}
+.rt3 table{border-collapse:separate;border-spacing:4px;width:100%;table-layout:fixed}
+.rt3 .rc1{width:34px}.rt3 .rc2{width:130px}
 .rt3 th,.rt3 td{border-radius:3px}
 .rt3 th.nb{background:transparent}
 .rt3 th.rtin{background:var(--hd);height:34px;font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--tx)}
-.rt3 th.ih{background:var(--hd);height:36px;min-width:98px;padding:0 10px;font-size:14px;font-weight:500;color:var(--tx);white-space:nowrap}
-.rt3 td.rtout{background:var(--hd);width:32px;padding:0}
+.rt3 th.ih{background:var(--hd);height:36px;padding:0 4px;font-size:14px;font-weight:500;color:var(--tx);white-space:nowrap}
+.rt3 td.rtout{background:var(--hd);padding:0}
 .rt3 td.rtout span{display:block;writing-mode:vertical-rl;transform:rotate(180deg);margin:auto;font-size:12.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--tx2)}
-.rt3 td.ol{background:var(--hd);padding:0 12px;height:38px;width:126px;min-width:100px;text-align:center;font-size:14px;line-height:1.15;color:var(--tx)}
+.rt3 td.ol{background:var(--hd);padding:0 6px;height:38px;text-align:center;font-size:14px;line-height:1.15;color:var(--tx)}
 .rt3 td.cx{background:var(--item);padding:0;height:38px;position:relative}
 .rt3 td.cx.na{background:var(--sub);opacity:.5}
 .rtk{position:absolute;inset:0;width:100%;height:100%;display:grid;place-items:center;background:transparent;border:0;border-radius:3px;cursor:pointer;transition:background var(--t1)}
@@ -765,7 +767,7 @@ body.na .advb,body.na .advh i{transition:none}
 @keyframes sbrun{from{background-position:-50% 0}to{background-position:150% 0}}
 .sbft{display:flex;gap:8px;align-items:center;flex:none}
 .sbft .sp{flex:1}
-@media (max-width:1100px){.rcb{flex-basis:270px}.rt3 th.ih{min-width:84px;padding:0 4px}.rt3 td.ol{width:auto}}
+@media (max-width:1100px){.rcb{flex-basis:270px}.rt3 .rc2{width:112px}.rt3 th.ih,.rt3 td.ol{font-size:13px}}
 .sbft .btn{white-space:nowrap;flex:none}
 .sbft .vrow{display:flex;min-width:0;align-items:center;gap:10px;font-size:12.5px;color:var(--tx2);white-space:nowrap;margin-inline-end:8px}
 .sbft .vrow .hs{flex:0 1 120px;width:120px;min-width:50px}

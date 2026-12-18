@@ -1349,7 +1349,7 @@ function pRoute() {
   // نفس ترتيب البرنامج الرسمي: المداخل فوق، المخارج على الجنب
   const rows = [0, 1, ...(S.mix2 ? [5] : []), 4, 2, ...(devFull() ? [3] : [])];
   const chk = '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/><path d="M5.8 10.4l2.8 2.8 5.6-6.2"/></svg>';
-  const card = el(`<div class="panel rt3"><div class="rth">${esc(t('rt_title'))}</div><table><thead>
+  const card = el(`<div class="panel rt3"><div class="rth">${esc(t('rt_title'))}</div><table><colgroup><col class="rc1"><col class="rc2"></colgroup><thead>
     <tr><th class="nb" colspan="2"></th><th class="rtin" colspan="${IN_CH.length}">${esc(t('rt_in'))}</th></tr>
     <tr><th class="nb" colspan="2"></th>${IN_CH.map(ch => `<th class="ih">${esc(chName(ch))}</th>`).join('')}</tr></thead><tbody></tbody></table></div>`);
   const tb = $('tbody', card);
