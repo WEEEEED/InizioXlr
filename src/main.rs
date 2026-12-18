@@ -1,0 +1,816 @@
+#![windows_subsystem = "windows"]
+mod engine;
+mod goxlr;
+mod mouse;
+mod sb;
+mod state;
+mod sys;
+mod tusb;
+mod voice;
+
+use engine::Msg;
+use global_hotkey::{hotkey::HotKey, GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tao::dpi::{LogicalSize, PhysicalPosition};
+use tao::event::{Event, WindowEvent};
+use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
+use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows};
+use tao::window::{Icon, ResizeDirection, Window, WindowBuilder};
+use windows::core::{w, HSTRING, PCWSTR};
+use windows::Win32::Foundation::*;
+use windows::Win32::System::Threading::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use wry::{WebContext, WebView, WebViewBuilder};
+
+pub enum Ev {
+    Ipc(String),
+    Js(String),
+    Osd(Value),
+    Show,
+    Quit,
+    Hot(u32),
+    Menu(String),
+    /// الخانات اللي فيها صوت، وهل سؤال "وين تحط التسجيل" مفتوح
+    SbKeys(Vec<bool>, bool),
+    Picked(usize, Option<std::path::PathBuf>),
+    /// زر ماوس مربوط بأمر
+    Act(String),
+    Drop(Vec<std::path::PathBuf>, i32, i32),
+}
+pub type Proxy = EventLoopProxy<Ev>;
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct Cfg {
+    pub theme: String,
+    pub anim: bool,
+    pub lang: String,
+    pub autostart: bool,
+    pub takeover: bool,
+    pub tray: bool,
+    pub osd: bool,
+    pub step: u8,
+    pub accent: String,
+    pub hotkeys: BTreeMap<String, String>,
+    pub seen_intro: bool,
+    pub ui2: bool,
+    pub ui3: bool,
+    pub ui4: bool,
+}
+/// أزرار الساوند بورد الافتراضية
+fn sb_keys() -> [(&'static str, &'static str); 6] {
+    [("sb:0", "F1"), ("sb:1", "F2"), ("sb:2", "F3"), ("sb:3", "F4"), ("sb:4", "F5"), ("sbrec", "F6")]
+}
+impl Default for Cfg {
+    fn default() -> Self {
+        let mut hk = BTreeMap::new();
+        hk.insert("up:headphones".to_string(), "ctrl+alt+ArrowUp".to_string());
+        hk.insert("down:headphones".to_string(), "ctrl+alt+ArrowDown".to_string());
+        hk.insert("cough".to_string(), "ctrl+alt+KeyM".to_string());
+        for (a, k) in sb_keys() {
+            hk.insert(a.to_string(), k.to_string());
+        }
+        Cfg { theme: "dark".into(), anim: true, lang: "ar".into(), autostart: true, takeover: true, tray: true, osd: true, step: 5, accent: "#59b1b6".into(), hotkeys: hk, seen_intro: false, ui2: false, ui3: false, ui4: false }
+    }
+}
+fn cfg_path() -> std::path::PathBuf {
+    sys::data().join("ui.json")
+}
+fn load_cfg() -> (Cfg, bool) {
+    match std::fs::read(cfg_path()).ok().and_then(|b| serde_json::from_slice::<Cfg>(&b).ok()) {
+        Some(mut c) => {
+            // الشكل الجديد: اللون الافتراضي صار فيروزي مثل GoXLR
+            if !c.ui2 {
+                if c.accent.eq_ignore_ascii_case("#ff2e4d") {
+                    c.accent = "#34d3c4".into();
+                }
+                c.ui2 = true;
+                save_cfg(&c);
+            }
+            // 1.3: لون GoXLR App الأصلي
+            if !c.ui3 {
+                if c.accent.eq_ignore_ascii_case("#34d3c4") {
+                    c.accent = "#59b1b6".into();
+                }
+                c.ui3 = true;
+                save_cfg(&c);
+            }
+            // 1.4: الساوند بورد على F1 إلى F5 وزر التسجيل F6
+            if !c.ui4 {
+                for (a, k) in sb_keys() {
+                    if !c.hotkeys.contains_key(a) && !c.hotkeys.values().any(|v| v == k) {
+                        c.hotkeys.insert(a.into(), k.into());
+                    }
+                }
+                c.ui4 = true;
+                save_cfg(&c);
+            }
+            (c, false)
+        }
+        None => (Cfg::default(), true),
+    }
+}
+fn save_cfg(c: &Cfg) {
+    let _ = std::fs::write(cfg_path(), serde_json::to_vec_pretty(c).unwrap_or_default());
+}
+
+fn asset(p: &str) -> Option<(Cow<'static, [u8]>, &'static str)> {
+    let ty = match p.rsplit('.').next().unwrap_or("") {
+        "js" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" => "application/json",
+        "woff2" => "font/woff2",
+        "svg" => "image/svg+xml",
+        _ => "text/html; charset=utf-8",
+    };
+    if let Some(d) = std::env::var_os("WXLR_UI") {
+        if !p.contains("..") {
+            return std::fs::read(std::path::Path::new(&d).join(p)).ok().map(|b| (b.into(), ty));
+        }
+    }
+    macro_rules! f { ($($n:literal),*) => { match p { $($n => Some(Cow::Borrowed(&include_bytes!(concat!("../ui/", $n))[..])),)* _ => None } } }
+    f!("index.html", "app.css", "app.js", "osd.html", "font.woff2").map(|b| (b, ty))
+}
+fn web(ctx: &mut WebContext, w: &Window, page: &str, clear: bool, px: Proxy) -> wry::Result<WebView> {
+    let px2 = px.clone();
+    WebViewBuilder::new_with_web_context(ctx)
+        .with_drag_drop_handler(move |e| {
+            if let wry::DragDropEvent::Drop { paths, position } = e {
+                let _ = px2.send_event(Ev::Drop(paths, position.0, position.1));
+            }
+            true
+        })
+        .with_custom_protocol("wxlr".into(), |_, r| {
+            let p = r.uri().path().trim_start_matches('/');
+            let (code, b, ty) = match asset(p) {
+                Some((b, t)) => (200, b, t),
+                None => (404, Cow::Borrowed(&b""[..]), "text/plain"),
+            };
+            wry::http::Response::builder()
+                .status(code)
+                .header("Content-Type", ty)
+                .header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; connect-src 'none'")
+                .body(b)
+                .unwrap()
+        })
+        .with_url(format!("wxlr://app/{page}"))
+        .with_transparent(clear)
+        .with_focused(false)
+        .with_devtools(cfg!(debug_assertions) || std::env::var_os("WXLR_UI").is_some())
+        .with_navigation_handler(|u| u.starts_with("wxlr://") || u.contains("wxlr.app"))
+        .with_ipc_handler(move |r| {
+            let _ = px.send_event(Ev::Ipc(r.body().clone()));
+        })
+        .build(w)
+}
+fn app_icon() -> Option<Icon> {
+    Icon::from_resource(1, None).ok()
+}
+fn hwnd(w: &Window) -> HWND {
+    HWND(w.hwnd() as _)
+}
+fn round(w: &Window) {
+    unsafe {
+        let v = 2i32;
+        let _ = windows::Win32::Graphics::Dwm::DwmSetWindowAttribute(hwnd(w), windows::Win32::Graphics::Dwm::DWMWA_WINDOW_CORNER_PREFERENCE, &v as *const _ as _, 4);
+    }
+}
+fn named(n: &str) -> HANDLE {
+    unsafe { CreateEventW(None, false, false, &HSTRING::from(n)).unwrap_or_default() }
+}
+fn signal(n: &str) -> bool {
+    unsafe {
+        OpenEventW(EVENT_MODIFY_STATE, false, &HSTRING::from(n))
+            .map(|h| {
+                let _ = SetEvent(h);
+                let _ = CloseHandle(h);
+            })
+            .is_ok()
+    }
+}
+fn tag() -> String {
+    if std::env::var_os("WXLR_DATA").is_some() {
+        "WEEEEDXlrTest".into()
+    } else {
+        "WEEEEDXlr".into()
+    }
+}
+fn running() -> bool {
+    unsafe {
+        let n = HSTRING::from(format!("{}One", tag()));
+        let _ = CreateMutexW(None, true, PCWSTR(n.as_ptr()));
+        GetLastError() == ERROR_ALREADY_EXISTS
+    }
+}
+fn quiet() -> bool {
+    std::env::var_os("WXLR_QUIET").is_some()
+}
+
+fn main() {
+    let a: Vec<String> = std::env::args().skip(1).collect();
+    if a.first().map(String::as_str) == Some("--probe") {
+        return probe();
+    }
+    #[cfg(debug_assertions)]
+    if a.first().map(String::as_str) == Some("--fxraw") {
+        return voice::offline(&a[1..]);
+    }
+    #[cfg(debug_assertions)]
+    if a.first().map(String::as_str) == Some("--sbtest") {
+        return sb::selftest(&a[1..]);
+    }
+    if running() {
+        signal(&format!("{}Show", tag()));
+        return;
+    }
+    app(a.iter().any(|x| x == "--hidden"));
+}
+
+/// فحص سريع للجهاز من سطر الأوامر (للتجربة)
+fn probe() {
+    let api = match tusb::api() {
+        Ok(a) => a,
+        Err(e) => return println!("driver: {e}"),
+    };
+    println!("driver {}", api.driver_version());
+    let list = api.devices();
+    for d in &list {
+        println!("device idx={} pid={:04x} model={} id={}", d.idx, d.pid, d.model, d.id);
+    }
+    if sys::official_running() {
+        return println!("GoXLR App is running, close it first");
+    }
+    let Some(f) = list.first() else { return println!("no device") };
+    match goxlr::Dev::connect(f, Box::new(|i| println!("  notify input={i}"))) {
+        Ok(mut d) => {
+            println!("serial={} made={} fw={:?} mini={}", d.serial, d.made, d.fw, d.mini);
+            for _ in 0..5 {
+                match d.buttons() {
+                    Ok((p, v)) => println!("buttons={p:032b} faders={v:?}"),
+                    Err(e) => println!("buttons err {e}"),
+                }
+                match d.mic_level() {
+                    Ok(l) => println!("mic {l:.1} dB"),
+                    Err(e) => println!("mic err {e}"),
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        }
+        Err(e) => println!("connect error: {e}"),
+    }
+}
+
+struct Ui {
+    w: Window,
+    v: WebView,
+    ctx: WebContext,
+    osd: Option<(Window, WebView)>,
+    osd_ready: bool,
+    osd_wait: Option<String>,
+    hk: Option<GlobalHotKeyManager>,
+    keys: HashMap<u32, String>,
+    hks: Vec<HotKey>,
+    loaded: bool,
+    hidden: bool,
+    cfg: Cfg,
+    tx: Sender<Msg>,
+    px: Proxy,
+    tray: Option<(tray_icon::TrayIcon, tray_icon::menu::CheckMenuItem)>,
+    engine: Option<std::thread::JoinHandle<()>>,
+    mic_muted: bool,
+    shown: bool,
+    sbk: (Vec<bool>, bool),
+    dropped: Vec<std::path::PathBuf>,
+}
+
+fn app(hidden: bool) {
+    let el: EventLoop<Ev> = EventLoopBuilder::with_user_event().build();
+    let px = el.create_proxy();
+    let (cfg, first) = load_cfg();
+    if first {
+        save_cfg(&cfg);
+    }
+    {
+        let px = px.clone();
+        let (a, b) = (named(&format!("{}Show", tag())).0 as usize, named(&format!("{}Quit", tag())).0 as usize);
+        std::thread::spawn(move || loop {
+            let r = unsafe { WaitForMultipleObjects(&[HANDLE(a as _), HANDLE(b as _)], false, INFINITE) };
+            let _ = px.send_event(if r == WAIT_OBJECT_0 { Ev::Show } else { Ev::Quit });
+        });
+    }
+    let (tx, rx) = std::sync::mpsc::channel::<Msg>();
+    let engine = {
+        let (tx, px, t, s) = (tx.clone(), px.clone(), cfg.takeover, cfg.step);
+        std::thread::spawn(move || engine::run(rx, tx, px, t, s))
+    };
+    let w = WindowBuilder::new()
+        .with_title("WEEEEDXlr")
+        .with_inner_size(LogicalSize::new(1240.0, 800.0))
+        .with_min_inner_size(LogicalSize::new(1000.0, 660.0))
+        .with_decorations(false)
+        .with_undecorated_shadow(true)
+        .with_background_color(if cfg.theme == "light" { (223, 227, 229, 255) } else { (19, 21, 22, 255) })
+        .with_window_icon(app_icon())
+        .with_visible(false)
+        .build(&el)
+        .unwrap();
+    round(&w);
+    place(&w);
+    let mut ctx = WebContext::new(Some(sys::data().join("web")));
+    let v = match web(&mut ctx, &w, "index.html", false, px.clone()) {
+        Ok(v) => v,
+        Err(_) => unsafe {
+            MessageBoxW(None, w!("WEEEEDXlr يحتاج WebView2 من مايكروسوفت."), w!("WEEEEDXlr"), MB_ICONWARNING);
+            let _ = tx.send(Msg::Quit);
+            return;
+        },
+    };
+    let p2 = Mutex::new(px.clone());
+    GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
+        if e.state() == HotKeyState::Pressed {
+            let _ = p2.lock().unwrap().send_event(Ev::Hot(e.id()));
+        }
+    }));
+    let mut u = Ui { w, v, ctx, osd: None, osd_ready: false, osd_wait: None, hk: GlobalHotKeyManager::new().ok(), keys: HashMap::new(), hks: vec![], loaded: false, hidden, cfg, tx, px, tray: None, engine: Some(engine), mic_muted: false, shown: false, sbk: (vec![], false), dropped: vec![] };
+    u.autostart();
+    u.bind();
+    u.tray();
+    el.run(move |e, t, cf| {
+        *cf = ControlFlow::Wait;
+        match e {
+            Event::WindowEvent { window_id, event, .. } if window_id == u.w.id() => match event {
+                WindowEvent::CloseRequested => u.close(),
+                WindowEvent::Resized(_) => {
+                    let vis = !u.w.is_minimized() && u.w.is_visible();
+                    let _ = u.tx.send(Msg::Visible(vis));
+                    u.js(&format!("W({})", u.w.is_maximized()));
+                }
+                _ => {}
+            },
+            Event::UserEvent(ev) => match ev {
+                Ev::Ipc(s) => u.ipc(&s, t, cf),
+                Ev::Js(s) => {
+                    if s.starts_with("ST(") {
+                        u.track(&s);
+                    }
+                    u.js(&s)
+                }
+                Ev::Osd(v) => u.osd(v, t),
+                Ev::Show => u.show(),
+                Ev::Quit => u.quit(cf),
+                Ev::Hot(id) => {
+                    if let Some(a) = u.keys.get(&id).cloned() {
+                        let _ = u.tx.send(Msg::Ui(json!({"t": "act", "a": a})));
+                    }
+                }
+                Ev::SbKeys(f, a) => {
+                    u.sbk = (f, a);
+                    u.bind();
+                }
+                Ev::Act(a) => {
+                    let _ = u.tx.send(Msg::Ui(json!({"t": "act", "a": a})));
+                }
+                Ev::Picked(i, p) => {
+                    if let Some(p) = p {
+                        u.sb_import(i, &p);
+                    }
+                }
+                Ev::Drop(p, x, y) => {
+                    u.dropped = p;
+                    u.js(&format!("DROP({x},{y})"));
+                }
+                Ev::Menu(m) => match m.as_str() {
+                    "open" => u.show(),
+                    "quit" => u.quit(cf),
+                    "cough" => {
+                        let _ = u.tx.send(Msg::Ui(json!({"t": "cough"})));
+                    }
+                    _ => {}
+                },
+            },
+            _ => {}
+        }
+    });
+}
+
+fn place(w: &Window) {
+    let sv = std::fs::read(sys::data().join("window.json")).ok().and_then(|b| serde_json::from_slice::<[i32; 4]>(&b).ok());
+    if let Some([x, y, ww, hh]) = sv {
+        let ok = w.available_monitors().any(|m| {
+            let (p, s) = (m.position(), m.size());
+            x + 80 < p.x + s.width as i32 && x + ww > p.x + 80 && y >= p.y - 8 && y + 60 < p.y + s.height as i32
+        });
+        if ok {
+            w.set_outer_position(PhysicalPosition::new(x, y));
+            w.set_inner_size(tao::dpi::PhysicalSize::new(ww.max(400) as u32, hh.max(300) as u32));
+            return;
+        }
+    }
+    if let Some(m) = w.primary_monitor() {
+        let (p, s, o) = (m.position(), m.size(), w.outer_size());
+        w.set_outer_position(PhysicalPosition::new(p.x + (s.width as i32 - o.width as i32) / 2, p.y + (s.height as i32 - o.height as i32) / 2));
+    }
+}
+
+impl Ui {
+    fn js(&self, s: &str) {
+        if self.loaded {
+            let _ = self.v.evaluate_script(s);
+        }
+    }
+    fn track(&mut self, s: &str) {
+        // نتابع حالة كتم المايك عشان قائمة الساعة
+        let body = &s[3..s.len().saturating_sub(1)];
+        if let Ok(v) = serde_json::from_str::<Value>(body) {
+            let c = &v["cough"];
+            let m = c["on"].as_bool().unwrap_or(false) || c["all"].as_bool().unwrap_or(false);
+            if m != self.mic_muted {
+                self.mic_muted = m;
+                if let Some((_, c)) = &self.tray {
+                    c.set_checked(m);
+                }
+            }
+        }
+    }
+    fn save_window(&self) {
+        let (p, s) = (self.w.outer_position().unwrap_or_default(), self.w.inner_size());
+        if !self.w.is_maximized() && !self.w.is_minimized() && self.w.is_visible() {
+            let _ = std::fs::write(sys::data().join("window.json"), json!([p.x, p.y, s.width, s.height]).to_string());
+        }
+    }
+    fn close(&mut self) {
+        self.save_window();
+        if self.cfg.tray {
+            self.w.set_visible(false);
+            let _ = self.tx.send(Msg::Visible(false));
+        } else {
+            let _ = self.px.send_event(Ev::Quit);
+        }
+    }
+    fn quit(&mut self, cf: &mut ControlFlow) {
+        self.save_window();
+        let _ = self.tx.send(Msg::Quit);
+        if let Some(h) = self.engine.take() {
+            let _ = h.join();
+        }
+        self.tray = None;
+        *cf = ControlFlow::Exit;
+    }
+    fn show(&mut self) {
+        self.hidden = false;
+        if !self.loaded {
+            return;
+        }
+        if quiet() && !self.shown {
+            self.shown = true;
+            unsafe {
+                let _ = ShowWindow(hwnd(&self.w), SW_SHOWNOACTIVATE);
+            }
+        } else {
+            self.w.set_visible(true);
+            self.w.set_minimized(false);
+            self.w.set_focus();
+            let _ = self.v.focus();
+        }
+        let _ = self.tx.send(Msg::Visible(true));
+    }
+    fn autostart(&self) {
+        let exe = std::env::current_exe().unwrap_or_default();
+        if std::env::var_os("WXLR_DATA").is_some() {
+            return;
+        }
+        sys::set_run("WEEEEDXlr", self.cfg.autostart.then(|| format!("\"{}\" --hidden", exe.display())));
+    }
+    fn push_cfg(&self) {
+        self.js(&format!("CFG({})", json!(self.cfg)));
+    }
+    fn ipc(&mut self, s: &str, _t: &EventLoopWindowTarget<Ev>, cf: &mut ControlFlow) {
+        let Ok(m) = serde_json::from_str::<Value>(s) else { return };
+        let st = |k: &str| m[k].as_str().unwrap_or("").to_string();
+        match m["t"].as_str().unwrap_or("") {
+            "ready" => {
+                self.loaded = true;
+                let (p, mp, last, last_mic) = state::list_official();
+                let i = json!({"cfg": self.cfg, "ver": env!("CARGO_PKG_VERSION"), "profiles": p, "mics": mp, "last": last, "last_mic": last_mic});
+                self.js(&format!("INIT({i})"));
+                let _ = self.tx.send(Msg::Ui(json!({"t": "push"})));
+                let _ = self.tx.send(Msg::Ui(json!({"t": "cfgdev", "takeover": self.cfg.takeover, "step": self.cfg.step})));
+                if !self.hidden {
+                    self.show();
+                }
+            }
+            "cfg" => {
+                let k = st("k");
+                let v = m["v"].clone();
+                let mut c = serde_json::to_value(&self.cfg).unwrap_or(Value::Null);
+                if c.get(&k).is_some() && k != "hotkeys" {
+                    c[&k] = v;
+                    if let Ok(n) = serde_json::from_value::<Cfg>(c) {
+                        self.cfg = n;
+                        save_cfg(&self.cfg);
+                    }
+                }
+                match k.as_str() {
+                    "autostart" => self.autostart(),
+                    "takeover" | "step" => {
+                        let _ = self.tx.send(Msg::Ui(json!({"t": "cfgdev", "takeover": self.cfg.takeover, "step": self.cfg.step})));
+                    }
+                    "theme" => {
+                        let c = if self.cfg.theme == "light" { (223, 227, 229, 255) } else { (19, 21, 22, 255) };
+                        let _ = self.w.set_background_color(Some(c));
+                    }
+                    _ => {}
+                }
+                self.push_cfg();
+            }
+            "hk" => {
+                let (a, k) = (st("a"), st("k"));
+                self.cfg.hotkeys.retain(|_, v| k.is_empty() || *v != k);
+                if k.is_empty() {
+                    self.cfg.hotkeys.remove(&a);
+                } else {
+                    self.cfg.hotkeys.insert(a, k);
+                }
+                save_cfg(&self.cfg);
+                self.bind();
+                self.push_cfg();
+            }
+            "hkrec" => {
+                if m["on"] == true {
+                    self.unbind()
+                } else {
+                    self.bind()
+                }
+            }
+            "profiles" => {
+                let (p, mp, last, last_mic) = state::list_official();
+                self.js(&format!("PROFILES({})", json!({"profiles": p, "mics": mp, "last": last, "last_mic": last_mic})));
+            }
+            "open" => match st("u").as_str() {
+                "data" => sys::open(&sys::data().display().to_string()),
+                "sound" => sys::open("ms-settings:sound"),
+                _ => {}
+            },
+            "win" => match st("a").as_str() {
+                "min" => self.w.set_minimized(true),
+                "max" => self.w.set_maximized(!self.w.is_maximized()),
+                "close" => self.close(),
+                "drag" => {
+                    let _ = self.w.drag_window();
+                }
+                d => {
+                    let d = match d {
+                        "n" => ResizeDirection::North,
+                        "s" => ResizeDirection::South,
+                        "e" => ResizeDirection::East,
+                        "w" => ResizeDirection::West,
+                        "ne" => ResizeDirection::NorthEast,
+                        "nw" => ResizeDirection::NorthWest,
+                        "se" => ResizeDirection::SouthEast,
+                        "sw" => ResizeDirection::SouthWest,
+                        _ => return,
+                    };
+                    let _ = self.w.drag_resize_window(d);
+                }
+            },
+            "quit" => self.quit(cf),
+            "osdready" => {
+                self.osd_ready = true;
+                if let Some(s) = self.osd_wait.take() {
+                    if let Some((_, v)) = &self.osd {
+                        let _ = v.evaluate_script(&s);
+                    }
+                }
+            }
+            "sbpick" => {
+                let i = m["i"].as_u64().unwrap_or(0) as usize;
+                pick_sound(self.w.hwnd() as isize, self.px.clone(), i, self.cfg.lang != "en");
+            }
+            "sbdrop" => {
+                let i = m["i"].as_u64().unwrap_or(0) as usize;
+                let list = std::mem::take(&mut self.dropped);
+                if let Some(p) = list.iter().find(|p| sound_ext(p)) {
+                    self.sb_import(i, p);
+                } else if !list.is_empty() {
+                    self.js("TOAST('sb_bad')");
+                }
+            }
+            "osdhide" => {
+                if let Some((w, _)) = &self.osd {
+                    unsafe {
+                        let _ = ShowWindow(hwnd(w), SW_HIDE);
+                    }
+                }
+            }
+            _ => {
+                // الباقي أوامر للجهاز
+                let _ = self.tx.send(Msg::Ui(m));
+            }
+        }
+    }
+    fn unbind(&mut self) {
+        if let Some(h) = &self.hk {
+            for k in &self.hks {
+                let _ = h.unregister(*k);
+            }
+        }
+        self.hks.clear();
+        self.keys.clear();
+        mouse::pause();
+    }
+    fn bind(&mut self) {
+        self.unbind();
+        let mut bad = vec![];
+        let mut list: Vec<(String, String)> = self.cfg.hotkeys.iter().map(|(a, k)| (a.clone(), k.clone())).collect();
+        // أزرار الخانات تنسجل بس لو فيها صوت، عشان F1 وغيره يبقى شغال في باقي البرامج
+        list.retain(|(a, _)| match a.strip_prefix("sb:").and_then(|n| n.parse::<usize>().ok()) {
+            Some(i) => self.sbk.1 || self.sbk.0.get(i).copied().unwrap_or(false),
+            None => true,
+        });
+        if self.sbk.1 {
+            list.push(("sbesc".into(), "Escape".into()));
+        }
+        let mut mice = HashMap::new();
+        for (a, k) in list.iter() {
+            if mouse::is_mouse(k) {
+                mice.insert(k.clone(), a.clone());
+                continue;
+            }
+            match k.parse::<HotKey>() {
+                Ok(h) if self.hk.as_ref().is_some_and(|m| m.register(h).is_ok()) => {
+                    self.keys.insert(h.id(), a.clone());
+                    self.hks.push(h);
+                }
+                _ => bad.push(a.clone()),
+            }
+        }
+        mouse::set(mice, self.px.clone());
+        self.js(&format!("HK({})", json!(bad)));
+    }
+    fn osd(&mut self, v: Value, t: &EventLoopWindowTarget<Ev>) {
+        let kind = v["k"].as_str().unwrap_or("").to_string();
+        if kind == "hide" {
+            if let Some((_, wv)) = &self.osd {
+                let _ = wv.evaluate_script("H()");
+            }
+            return;
+        }
+        if !self.cfg.osd || (self.w.is_visible() && self.w.is_focused()) {
+            return;
+        }
+        if self.osd.is_none() {
+            let Ok(w) = WindowBuilder::new()
+                .with_title("WEEEEDXlr OSD")
+                .with_inner_size(LogicalSize::new(340.0, 92.0))
+                .with_decorations(false)
+                .with_transparent(true)
+                .with_undecorated_shadow(false)
+                .with_resizable(false)
+                .with_always_on_top(true)
+                .with_skip_taskbar(true)
+                .with_focused(false)
+                .with_visible(false)
+                .build(t)
+            else {
+                return;
+            };
+            let _ = w.set_ignore_cursor_events(true);
+            unsafe {
+                let h = hwnd(&w);
+                SetWindowLongPtrW(h, GWL_EXSTYLE, GetWindowLongPtrW(h, GWL_EXSTYLE) | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize);
+            }
+            let Ok(wv) = web(&mut self.ctx, &w, "osd.html", true, self.px.clone()) else { return };
+            self.osd = Some((w, wv));
+        }
+        let Some((w, wv)) = &self.osd else { return };
+        let mut v = v;
+        let key = |a: String| self.cfg.hotkeys.get(&a).cloned().unwrap_or_default();
+        let (ww, hh) = if kind == "recq" {
+            let n = v["slots"].as_array().map(|a| a.len()).unwrap_or(0).max(1);
+            if let Some(a) = v["slots"].as_array_mut() {
+                for s in a.iter_mut() {
+                    s["key"] = json!(key(format!("sb:{}", s["i"].as_u64().unwrap_or(0))));
+                }
+            }
+            (560.0, 118.0 + n.div_ceil(5) as f64 * 52.0)
+        } else {
+            (340.0, 92.0)
+        };
+        if kind == "rec" {
+            v["key"] = json!(key("sbrec".into()));
+        }
+        if kind == "recput" || kind == "sb" {
+            v["key"] = json!(key(format!("sb:{}", v["i"].as_u64().unwrap_or(0))));
+        }
+        w.set_inner_size(LogicalSize::new(ww, hh));
+        if let Some(m) = w.primary_monitor() {
+            let (p, sz, o) = (m.position(), m.size(), w.outer_size());
+            let g = (22.0 * m.scale_factor()) as i32;
+            unsafe {
+                let _ = SetWindowPos(hwnd(w), Some(HWND_TOPMOST), p.x + (sz.width as i32 - o.width as i32) / 2, p.y + sz.height as i32 - o.height as i32 - g * 4, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            }
+        }
+        v["theme"] = json!(self.cfg.theme);
+        v["lang"] = json!(self.cfg.lang);
+        v["anim"] = json!(self.cfg.anim);
+        v["accent"] = json!(self.cfg.accent);
+        let s = format!("O({v})");
+        if self.osd_ready {
+            let _ = wv.evaluate_script(&s);
+        } else {
+            self.osd_wait = Some(s);
+        }
+    }
+    /// ينسخ ملف الصوت لمجلد البرنامج ويحطه في الخانة
+    fn sb_import(&mut self, i: usize, src: &std::path::Path) {
+        match import_sound(src) {
+            Some((file, name)) => {
+                let _ = self.tx.send(Msg::Ui(json!({"t": "sbfile", "i": i, "file": file, "name": name})));
+            }
+            None => self.js("TOAST('sb_bad')"),
+        }
+    }
+    fn tray(&mut self) {
+        use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+        use tray_icon::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+        let ar = self.cfg.lang != "en";
+        let l = |a: &'static str, e: &'static str| if ar { a } else { e };
+        let m = Menu::new();
+        let c = CheckMenuItem::with_id("cough", l("كتم المايك", "Mute mic"), true, false, None);
+        let _ = m.append(&MenuItem::with_id("open", l("افتح WEEEEDXlr", "Open WEEEEDXlr"), true, None));
+        let _ = m.append(&PredefinedMenuItem::separator());
+        let _ = m.append(&c);
+        let _ = m.append(&PredefinedMenuItem::separator());
+        let _ = m.append(&MenuItem::with_id("quit", l("إغلاق", "Quit"), true, None));
+        let (a, b) = (Mutex::new(self.px.clone()), Mutex::new(self.px.clone()));
+        MenuEvent::set_event_handler(Some(Arc::new(move |e: MenuEvent| {
+            let _ = a.lock().unwrap().send_event(Ev::Menu(e.id().0.clone()));
+        })));
+        TrayIconEvent::set_event_handler(Some(move |e| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                let _ = b.lock().unwrap().send_event(Ev::Show);
+            }
+        }));
+        if let Ok(t) = TrayIconBuilder::new().with_menu(Box::new(m)).with_menu_on_left_click(false).with_tooltip("WEEEEDXlr").with_icon(tray_icon::Icon::from_resource(1, None).unwrap()).build() {
+            self.tray = Some((t, c));
+        }
+    }
+}
+
+fn sound_ext(p: &std::path::Path) -> bool {
+    p.extension().and_then(|e| e.to_str()).is_some_and(|e| sb::EXTS.contains(&e.to_lowercase().as_str()))
+}
+fn import_sound(src: &std::path::Path) -> Option<(String, String)> {
+    if !sound_ext(src) || std::fs::metadata(src).ok()?.len() > 300 << 20 {
+        return None;
+    }
+    let ext = src.extension()?.to_str()?.to_lowercase();
+    let mut stem: String = src.file_stem()?.to_string_lossy().chars().filter(|c| !"\\/:*?\"<>|".contains(*c)).take(60).collect();
+    if stem.trim().is_empty() {
+        stem = "sound".into();
+    }
+    let dir = sys::data().join("sounds");
+    let _ = std::fs::create_dir_all(&dir);
+    let mut name = format!("{stem}.{ext}");
+    let mut n = 2;
+    while dir.join(&name).exists() {
+        name = format!("{stem} ({n}).{ext}");
+        n += 1;
+    }
+    std::fs::copy(src, dir.join(&name)).ok()?;
+    Some((name, stem.chars().take(40).collect()))
+}
+/// نافذة اختيار ملف الصوت (في خيط لحاله عشان البرنامج ما يوقف)
+fn pick_sound(owner: isize, px: Proxy, i: usize, ar: bool) {
+    std::thread::spawn(move || unsafe {
+        use windows::Win32::System::Com::*;
+        use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+        use windows::Win32::UI::Shell::*;
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        let mut out = None;
+        if let Ok(d) = CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) {
+            let spec = [COMDLG_FILTERSPEC { pszName: if ar { w!("ملفات الصوت") } else { w!("Sound files") }, pszSpec: w!("*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac;*.ogg;*.opus") }];
+            let _ = d.SetFileTypes(&spec);
+            let _ = d.SetTitle(if ar { w!("اختار ملف صوت") } else { w!("Choose a sound") });
+            if let Ok(o) = d.GetOptions() {
+                let _ = d.SetOptions(o | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM);
+            }
+            if d.Show(Some(HWND(owner as _))).is_ok() {
+                if let Ok(it) = d.GetResult() {
+                    if let Ok(p) = it.GetDisplayName(SIGDN_FILESYSPATH) {
+                        out = p.to_string().ok().map(std::path::PathBuf::from);
+                        CoTaskMemFree(Some(p.0 as *const _));
+                    }
+                }
+            }
+        }
+        CoUninitialize();
+        let _ = px.send_event(Ev::Picked(i, out));
+    });
+}

@@ -1,0 +1,638 @@
+// الساوند بورد: يشغّل ملفات الصوت على قناة "Sample" في الجهاز (نفس أزرار السامبلر في الـ GoXLR الكبير)
+// ويسجّل مقاطع جديدة من مخرج السامبلر أو الستريم أو الشات.
+use crate::engine::Msg;
+use crate::voice::{self, At, Res};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use windows::core::HSTRING;
+use windows::Win32::Media::Audio::*;
+use windows::Win32::Media::MediaFoundation::*;
+use windows::Win32::System::Com::*;
+
+pub const RATE: u32 = 48000;
+const MAX_SECS: usize = 300;
+pub const REC_MAX: u64 = 120;
+pub const EXTS: [&str; 8] = ["mp3", "wav", "m4a", "aac", "wma", "flac", "ogg", "opus"];
+
+/// صوت جاهز للتشغيل: ستيريو 48k
+pub struct Clip {
+    pcm: Vec<i16>,
+}
+impl Clip {
+    fn frames(&self) -> usize {
+        self.pcm.len() / 2
+    }
+    pub fn secs(&self) -> f32 {
+        self.frames() as f32 / RATE as f32
+    }
+}
+
+pub enum SbEv {
+    Playing(Vec<usize>),
+    Loaded(usize, Result<f32, String>),
+    Rec(Result<(String, f32), String>),
+    Err(String),
+}
+
+// ---------- فك ملفات الصوت (Media Foundation حق ويندوز) ----------
+pub fn decode(path: &Path) -> Result<Clip, String> {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        MFStartup(MF_VERSION, MFSTARTUP_LITE).at("mf")?;
+        let r = decode_in(path);
+        let _ = MFShutdown();
+        r
+    }
+}
+unsafe fn decode_in(path: &Path) -> Result<Clip, String> {
+    let p = HSTRING::from(path.as_os_str());
+    let rd = MFCreateSourceReaderFromURL(&p, None::<&IMFAttributes>).map_err(|_| "open".to_string())?;
+    let si = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
+    let _ = rd.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false);
+    rd.SetStreamSelection(si, true).map_err(|_| "noaudio".to_string())?;
+    let mt = MFCreateMediaType().at("mt")?;
+    mt.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio).at("mt1")?;
+    mt.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_Float).at("mt2")?;
+    rd.SetCurrentMediaType(si, None, &mt).map_err(|_| "format".to_string())?;
+    let cur = rd.GetCurrentMediaType(si).at("cur")?;
+    let ch = cur.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS).at("ch")? as usize;
+    let sr = cur.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND).at("sr")?;
+    if ch == 0 || sr < 4000 {
+        return Err("format".into());
+    }
+    let cap = MAX_SECS * sr as usize * 2;
+    let mut st: Vec<f32> = Vec::new();
+    loop {
+        let mut flags = 0u32;
+        let mut smp: Option<IMFSample> = None;
+        rd.ReadSample(si, 0, None, Some(&mut flags), None, Some(&mut smp)).map_err(|_| "read".to_string())?;
+        if let Some(s) = smp {
+            let b = s.ConvertToContiguousBuffer().at("buf")?;
+            let mut p: *mut u8 = std::ptr::null_mut();
+            let mut len = 0u32;
+            b.Lock(&mut p, None, Some(&mut len)).at("lock")?;
+            if !p.is_null() {
+                let f = std::slice::from_raw_parts(p as *const f32, len as usize / 4);
+                for fr in f.chunks_exact(ch) {
+                    let (l, r) = if ch == 1 { (fr[0], fr[0]) } else { (fr[0], fr[1]) };
+                    st.push(l);
+                    st.push(r);
+                }
+            }
+            let _ = b.Unlock();
+        }
+        if flags & (MF_SOURCE_READERF_ERROR.0 as u32) != 0 {
+            return Err("read".into());
+        }
+        if flags & (MF_SOURCE_READERF_ENDOFSTREAM.0 as u32) != 0 || st.len() >= cap {
+            break;
+        }
+    }
+    if st.len() < 2 {
+        return Err("empty".into());
+    }
+    let x = resample(&st, sr);
+    Ok(Clip { pcm: x.iter().map(|v| (v.clamp(-1.0, 1.0) * 32767.0) as i16).collect() })
+}
+
+/// تغيير سرعة العينات لـ 48k (تكعيبي)
+fn resample(x: &[f32], sr: u32) -> Vec<f32> {
+    if sr == RATE {
+        return x.to_vec();
+    }
+    let n = x.len() / 2;
+    let step = sr as f64 / RATE as f64;
+    let out = ((n as f64) / step) as usize;
+    let at = |i: isize, c: usize| -> f32 { x[i.clamp(0, n as isize - 1) as usize * 2 + c] };
+    let mut o = Vec::with_capacity(out * 2);
+    for k in 0..out {
+        let t = k as f64 * step;
+        let i = t.floor() as isize;
+        let f = (t - i as f64) as f32;
+        for c in 0..2 {
+            let (y0, y1, y2, y3) = (at(i - 1, c), at(i, c), at(i + 1, c), at(i + 2, c));
+            let a = -0.5 * y0 + 1.5 * y1 - 1.5 * y2 + 0.5 * y3;
+            let b = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+            let cc = -0.5 * y0 + 0.5 * y2;
+            o.push(((a * f + b) * f + cc) * f + y1);
+        }
+    }
+    o
+}
+
+// ---------- التشغيل ----------
+pub enum Cmd {
+    Load(usize, PathBuf),
+    Clear(usize),
+    Play(usize),
+    StopAll,
+    Gain(usize, f32),
+    Vol(f32),
+    Mon(bool),
+    Loaded(usize, u64, Result<Arc<Clip>, String>),
+    Quit,
+}
+
+pub struct Board {
+    tx: Sender<Cmd>,
+    th: Option<std::thread::JoinHandle<()>>,
+}
+impl Board {
+    pub fn start(up: Sender<Msg>) -> Board {
+        let (tx, rx) = channel();
+        let me = tx.clone();
+        let th = std::thread::Builder::new()
+            .name("sb".into())
+            .spawn(move || {
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { board(rx, me, &up) }));
+            })
+            .ok();
+        Board { tx, th }
+    }
+    pub fn send(&self, c: Cmd) {
+        let _ = self.tx.send(c);
+    }
+}
+impl Drop for Board {
+    fn drop(&mut self) {
+        let _ = self.tx.send(Cmd::Quit);
+        if let Some(t) = self.th.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+#[derive(Default)]
+struct Slot {
+    clip: Option<Arc<Clip>>,
+    gain: f32,
+    gen: u64,
+    loading: bool,
+    want: bool,
+}
+
+struct Play {
+    slot: usize,
+    clip: Arc<Clip>,
+    pos: usize,
+}
+
+struct Out {
+    cl: IAudioClient,
+    rc: IAudioRenderClient,
+    buf: u32,
+    plays: Vec<Play>,
+    mon: bool,
+}
+impl Out {
+    unsafe fn open(dev: &IMMDevice, mon: bool) -> Res<Out> {
+        let cl: IAudioClient = dev.Activate(CLSCTX_ALL, None).at("sbact")?;
+        let wf = WAVEFORMATEX { wFormatTag: 3, nChannels: 2, nSamplesPerSec: RATE, nAvgBytesPerSec: RATE * 8, nBlockAlign: 8, wBitsPerSample: 32, cbSize: 0 };
+        cl.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 1_000_000, 0, &wf, None).at("sbinit")?;
+        let buf = cl.GetBufferSize().at("sbbuf")?;
+        let rc: IAudioRenderClient = cl.GetService().at("sbsvc")?;
+        cl.Start().at("sbstart")?;
+        Ok(Out { cl, rc, buf, plays: vec![], mon })
+    }
+    unsafe fn fill(&mut self, gain: &dyn Fn(usize) -> f32) -> Res {
+        let pad = self.cl.GetCurrentPadding().at("sbpad")?;
+        let target = (RATE * 40 / 1000).min(self.buf);
+        if pad >= target {
+            return Ok(());
+        }
+        let n = (target - pad) as usize;
+        let p = self.rc.GetBuffer(n as u32).at("sbget")?;
+        let o = std::slice::from_raw_parts_mut(p as *mut f32, n * 2);
+        o.fill(0.0);
+        for pl in &mut self.plays {
+            let g = gain(pl.slot) / 32768.0;
+            let k = (pl.clip.frames() - pl.pos).min(n);
+            let src = &pl.clip.pcm[pl.pos * 2..(pl.pos + k) * 2];
+            for (d, s) in o.iter_mut().zip(src) {
+                *d += *s as f32 * g;
+            }
+            pl.pos += k;
+        }
+        for v in o.iter_mut() {
+            *v = v.clamp(-1.0, 1.0);
+        }
+        self.rc.ReleaseBuffer(n as u32, 0).at("sbrel")?;
+        self.plays.retain(|p| p.pos < p.clip.frames());
+        Ok(())
+    }
+}
+impl Drop for Out {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = self.cl.Stop();
+        }
+    }
+}
+
+unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
+    let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    let Ok(en) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else { return };
+    let mut slots: Vec<Slot> = Vec::new();
+    let mut outs: Vec<Out> = Vec::new();
+    let (mut vol, mut mon) = (0.8f32, false);
+    let mut gen = 0u64;
+    let mut idle: Option<Instant> = None;
+    let mut last: Vec<usize> = vec![];
+    let never = AtomicBool::new(false);
+    let send = |e: SbEv| {
+        let _ = up.send(Msg::Sb(e));
+    };
+    loop {
+        let c = if outs.is_empty() {
+            match rx.recv() {
+                Ok(c) => Some(c),
+                Err(_) => return,
+            }
+        } else {
+            match rx.recv_timeout(Duration::from_millis(5)) {
+                Ok(c) => Some(c),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        };
+        let mut play: Option<usize> = None;
+        match c {
+            Some(Cmd::Quit) => return,
+            Some(Cmd::Load(i, p)) => {
+                if slots.len() <= i {
+                    slots.resize_with(i + 1, || Slot { gain: 1.0, ..Default::default() });
+                }
+                gen += 1;
+                let s = &mut slots[i];
+                s.gen = gen;
+                s.loading = true;
+                s.clip = None;
+                let (me, g) = (me.clone(), gen);
+                std::thread::spawn(move || {
+                    let r = decode(&p).map(Arc::new);
+                    let _ = me.send(Cmd::Loaded(i, g, r));
+                });
+            }
+            Some(Cmd::Loaded(i, g, r)) => {
+                if let Some(s) = slots.get_mut(i) {
+                    if s.gen == g {
+                        s.loading = false;
+                        match r {
+                            Ok(c) => {
+                                send(SbEv::Loaded(i, Ok(c.secs())));
+                                s.clip = Some(c);
+                                if std::mem::take(&mut s.want) {
+                                    play = Some(i);
+                                }
+                            }
+                            Err(e) => {
+                                s.want = false;
+                                send(SbEv::Loaded(i, Err(e)));
+                            }
+                        }
+                    }
+                }
+            }
+            Some(Cmd::Clear(i)) => {
+                if let Some(s) = slots.get_mut(i) {
+                    gen += 1;
+                    s.gen = gen;
+                    s.clip = None;
+                    s.loading = false;
+                    s.want = false;
+                }
+                for o in &mut outs {
+                    o.plays.retain(|p| p.slot != i);
+                }
+            }
+            Some(Cmd::Gain(i, g)) => {
+                if slots.len() <= i {
+                    slots.resize_with(i + 1, || Slot { gain: 1.0, ..Default::default() });
+                }
+                slots[i].gain = g;
+            }
+            Some(Cmd::Vol(v)) => vol = v,
+            Some(Cmd::Mon(m)) => {
+                mon = m;
+                if !m {
+                    outs.retain(|o| !o.mon);
+                }
+            }
+            Some(Cmd::StopAll) => {
+                for o in &mut outs {
+                    o.plays.clear();
+                }
+            }
+            Some(Cmd::Play(i)) => {
+                let on = outs.first().is_some_and(|o| o.plays.iter().any(|p| p.slot == i));
+                if on {
+                    // ضغطة ثانية وهو شغال = وقف
+                    for o in &mut outs {
+                        o.plays.retain(|p| p.slot != i);
+                    }
+                } else if let Some(s) = slots.get_mut(i) {
+                    if s.clip.is_some() {
+                        play = Some(i);
+                    } else if s.loading {
+                        s.want = true;
+                    } else {
+                        send(SbEv::Err("empty".into()));
+                    }
+                } else {
+                    send(SbEv::Err("empty".into()));
+                }
+            }
+            None => {}
+        }
+        if let Some(i) = play {
+            if let Some(clip) = slots.get(i).and_then(|s| s.clip.clone()) {
+                if outs.is_empty() {
+                    match voice::ensure(&en, &never) {
+                        Ok((_, r)) => match Out::open(&r, false) {
+                            Ok(o) => outs.push(o),
+                            Err(e) => send(SbEv::Err(e)),
+                        },
+                        Err(e) => send(SbEv::Err(if e.is_empty() { "nosample".into() } else { e })),
+                    }
+                }
+                if mon && !outs.iter().any(|o| o.mon) && !outs.is_empty() {
+                    // وقت مغيّر الصوت: قناة السامبل ما توصل سماعاتك، فنسخة لك على قناة النظام
+                    if let Some(d) = voice::active(&en, eRender, "System") {
+                        if let Ok(o) = Out::open(&d, true) {
+                            outs.push(o);
+                        }
+                    }
+                }
+                for o in &mut outs {
+                    o.plays.retain(|p| p.slot != i);
+                    o.plays.push(Play { slot: i, clip: clip.clone(), pos: 0 });
+                }
+            }
+        }
+        if !outs.is_empty() {
+            let gs: Vec<f32> = slots.iter().map(|s| s.gain * vol).collect();
+            let g = |i: usize| gs.get(i).copied().unwrap_or(vol);
+            let mut bad = None;
+            for o in &mut outs {
+                if let Err(e) = o.fill(&g) {
+                    bad = Some(e);
+                }
+            }
+            if let Some(e) = bad {
+                outs.clear();
+                send(SbEv::Err(e));
+            }
+            let busy = outs.iter().any(|o| !o.plays.is_empty());
+            if busy {
+                idle = None;
+            } else if idle.is_none() {
+                idle = Some(Instant::now());
+            } else if idle.is_some_and(|t| t.elapsed() > Duration::from_millis(1500)) {
+                outs.clear();
+                idle = None;
+            }
+        }
+        let mut now: Vec<usize> = outs.first().map(|o| o.plays.iter().map(|p| p.slot).collect()).unwrap_or_default();
+        now.sort_unstable();
+        if now != last {
+            last = now.clone();
+            send(SbEv::Playing(now));
+        }
+    }
+}
+
+// ---------- التسجيل ----------
+pub struct Rec {
+    stop: Arc<AtomicBool>,
+}
+impl Rec {
+    /// src: 0 مخرج السامبلر (مثل الجهاز الكبير)، 1 الستريم كامل، 2 اللي يسمعه الشات
+    pub fn start(src: u8, fx_live: bool, dir: PathBuf, up: Sender<Msg>) -> Rec {
+        let stop = Arc::new(AtomicBool::new(false));
+        let s2 = stop.clone();
+        let _ = std::thread::Builder::new().name("rec".into()).spawn(move || {
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { record(src, fx_live, &dir, &s2) })).unwrap_or_else(|_| Err("crash".into()));
+            let _ = up.send(Msg::Sb(SbEv::Rec(r)));
+        });
+        Rec { stop }
+    }
+}
+impl Drop for Rec {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
+}
+
+unsafe fn record(src: u8, fx_live: bool, dir: &Path, stop: &AtomicBool) -> Result<(String, f32), String> {
+    let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).at("mmdev")?;
+    let dev = match src {
+        1 => voice::active(&en, eCapture, "Broadcast Stream Mix"),
+        2 => voice::active(&en, eCapture, "Chat Mic"),
+        // وقت مغيّر الصوت مخرج السامبلر فيه صوتك الأصلي، فنسجل اللي يطلع للشات عشان يطلع صوتك المتغير
+        _ if fx_live => voice::active(&en, eCapture, "Chat Mic"),
+        _ => voice::ensure(&en, stop).ok().map(|(c, _)| c),
+    }
+    .ok_or("nodev")?;
+    let cl: IAudioClient = dev.Activate(CLSCTX_ALL, None).at("ract")?;
+    let wf = cl.GetMixFormat().at("rfmt")?;
+    let (sr, ch, bits) = ((*wf).nSamplesPerSec, (*wf).nChannels as usize, (*wf).wBitsPerSample);
+    let r = cl.Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 2_000_000, 0, wf, None).at("rinit");
+    CoTaskMemFree(Some(wf as *const std::ffi::c_void));
+    r?;
+    if bits != 32 || ch == 0 {
+        return Err("rbits".into());
+    }
+    let cap: IAudioCaptureClient = cl.GetService().at("rsvc")?;
+    cl.Start().at("rstart")?;
+    let max = REC_MAX as usize * sr as usize * 2;
+    let mut st: Vec<f32> = Vec::with_capacity(sr as usize * 2 * 20);
+    let res = loop {
+        if stop.load(Ordering::SeqCst) || st.len() >= max {
+            break Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        let mut bad = None;
+        loop {
+            let n = match cap.GetNextPacketSize() {
+                Ok(n) => n,
+                Err(e) => {
+                    bad = Some(format!("rnext:{:08x}", e.code().0 as u32));
+                    break;
+                }
+            };
+            if n == 0 {
+                break;
+            }
+            let mut data: *mut u8 = std::ptr::null_mut();
+            let (mut fr, mut fl) = (0u32, 0u32);
+            if let Err(e) = cap.GetBuffer(&mut data, &mut fr, &mut fl, None, None) {
+                bad = Some(format!("rget:{:08x}", e.code().0 as u32));
+                break;
+            }
+            let fr = fr as usize;
+            if fl & (AUDCLNT_BUFFERFLAGS_SILENT.0 as u32) != 0 || data.is_null() {
+                st.extend(std::iter::repeat(0.0).take(fr * 2));
+            } else {
+                let s = std::slice::from_raw_parts(data as *const f32, fr * ch);
+                for f in s.chunks_exact(ch) {
+                    let (l, r) = if ch == 1 { (f[0], f[0]) } else { (f[0], f[1]) };
+                    st.push(l);
+                    st.push(r);
+                }
+            }
+            let _ = cap.ReleaseBuffer(fr as u32);
+        }
+        if let Some(b) = bad {
+            break Err(b);
+        }
+    };
+    let _ = cl.Stop();
+    res?;
+    // نشيل السكوت من البداية والنهاية
+    let thr = 0.0035f32;
+    let frames = st.len() / 2;
+    let loud = |i: usize| st[i * 2].abs().max(st[i * 2 + 1].abs()) > thr;
+    let a = (0..frames).find(|&i| loud(i)).ok_or("silent")?;
+    let b = (0..frames).rev().find(|&i| loud(i)).unwrap_or(a);
+    let m = (sr as usize) * 8 / 100;
+    let (a, b) = (a.saturating_sub(m), (b + m).min(frames - 1));
+    if b - a < sr as usize / 8 {
+        return Err("silent".into());
+    }
+    let body = &st[a * 2..(b + 1) * 2];
+    let _ = std::fs::create_dir_all(dir);
+    let name = format!("rec-{}.wav", stamp());
+    write_wav(&dir.join(&name), body, sr).map_err(|_| "write".to_string())?;
+    Ok((name, (b - a) as f32 / sr as f32))
+}
+
+fn stamp() -> String {
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    format!("{t:x}")
+}
+
+fn write_wav(p: &Path, x: &[f32], sr: u32) -> std::io::Result<()> {
+    let n = (x.len() * 2) as u32;
+    let mut b = Vec::with_capacity(44 + n as usize);
+    b.extend_from_slice(b"RIFF");
+    b.extend_from_slice(&(36 + n).to_le_bytes());
+    b.extend_from_slice(b"WAVEfmt ");
+    b.extend_from_slice(&16u32.to_le_bytes());
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&2u16.to_le_bytes());
+    b.extend_from_slice(&sr.to_le_bytes());
+    b.extend_from_slice(&(sr * 4).to_le_bytes());
+    b.extend_from_slice(&4u16.to_le_bytes());
+    b.extend_from_slice(&16u16.to_le_bytes());
+    b.extend_from_slice(b"data");
+    b.extend_from_slice(&n.to_le_bytes());
+    for v in x {
+        b.extend_from_slice(&((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+    }
+    std::fs::write(p, b)
+}
+
+/// تجربة بدون صوت مسموع (نسخة المطور بس): يفك الملف، يشغله بصوت -80 dB على قناة Sample ويقيسه من ويندوز، ويجرب التسجيل
+#[cfg(debug_assertions)]
+pub fn selftest(a: &[String]) {
+    let file = PathBuf::from(&a[0]);
+    let t = Instant::now();
+    match decode(&file) {
+        Ok(c) => {
+            let pk = c.pcm.iter().map(|v| (*v as i32).abs()).max().unwrap_or(0);
+            println!("decode ok {:.2}s frames {} peak {:.3} in {:?}", c.secs(), c.frames(), pk as f32 / 32768.0, t.elapsed());
+        }
+        Err(e) => return println!("decode err {e}"),
+    }
+    let (tx, rx) = channel::<Msg>();
+    let b = Board::start(tx.clone());
+    b.send(Cmd::Vol(0.0001));
+    b.send(Cmd::Load(0, file.clone()));
+    let mut secs = 0.0;
+    let until = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < until {
+        if let Ok(Msg::Sb(SbEv::Loaded(i, r))) = rx.recv_timeout(Duration::from_millis(100)) {
+            println!("loaded slot {i}: {r:?}");
+            secs = r.unwrap_or(0.0);
+            break;
+        }
+    }
+    // نقيس اللي يوصل قناة Sample من ويندوز نفسه
+    let lb = unsafe { loopback_peak(secs + 0.8, || b.send(Cmd::Play(0))) };
+    println!("loopback: {lb:?}");
+    while let Ok(m) = rx.try_recv() {
+        if let Msg::Sb(e) = m {
+            match e {
+                SbEv::Playing(v) => println!("playing {v:?}"),
+                SbEv::Err(e) => println!("sb err {e}"),
+                _ => {}
+            }
+        }
+    }
+    drop(b);
+    let dir = std::env::temp_dir().join("wxlr-rectest");
+    let _ = std::fs::create_dir_all(&dir);
+    let sine: Vec<f32> = (0..44100 * 2).map(|i| ((i / 2) as f32 * 440.0 * 6.2832 / 44100.0).sin() * 0.5).collect();
+    let wp = dir.join("sine.wav");
+    let _ = write_wav(&wp, &sine, 44100);
+    match decode(&wp) {
+        Ok(c) => println!("wav roundtrip {:.3}s peak {:.3}", c.secs(), c.pcm.iter().map(|v| (*v as i32).abs()).max().unwrap_or(0) as f32 / 32768.0),
+        Err(e) => println!("wav roundtrip err {e}"),
+    }
+    let _ = std::fs::remove_file(&wp);
+    let r = Rec::start(a.get(1).and_then(|s| s.parse().ok()).unwrap_or(1), false, dir.clone(), tx);
+    std::thread::sleep(Duration::from_millis(1500));
+    drop(r);
+    if let Ok(Msg::Sb(SbEv::Rec(r))) = rx.recv_timeout(Duration::from_secs(5)) {
+        match r {
+            Ok((f, s)) => {
+                let n = std::fs::metadata(dir.join(&f)).map(|m| m.len()).unwrap_or(0);
+                println!("rec ok {f} {s:.2}s {n} bytes");
+                let _ = std::fs::remove_file(dir.join(&f));
+            }
+            Err(e) => println!("rec result: {e}"),
+        }
+    }
+    let _ = std::fs::remove_dir(&dir);
+}
+
+#[cfg(debug_assertions)]
+unsafe fn loopback_peak(secs: f32, go: impl FnOnce()) -> Result<(f32, usize), String> {
+    let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).at("mmdev")?;
+    let (_, r) = voice::ensure(&en, &AtomicBool::new(false))?;
+    let cl: IAudioClient = r.Activate(CLSCTX_ALL, None).at("lact")?;
+    let wf = cl.GetMixFormat().at("lfmt")?;
+    let ch = (*wf).nChannels as usize;
+    cl.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, 2_000_000, 0, wf, None).at("linit")?;
+    let cap: IAudioCaptureClient = cl.GetService().at("lsvc")?;
+    cl.Start().at("lstart")?;
+    go();
+    let end = Instant::now() + Duration::from_secs_f32(secs);
+    let (mut pk, mut nz) = (0f32, 0usize);
+    while Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(10));
+        while cap.GetNextPacketSize().unwrap_or(0) > 0 {
+            let mut d: *mut u8 = std::ptr::null_mut();
+            let (mut fr, mut fl) = (0u32, 0u32);
+            if cap.GetBuffer(&mut d, &mut fr, &mut fl, None, None).is_err() {
+                break;
+            }
+            if fl & (AUDCLNT_BUFFERFLAGS_SILENT.0 as u32) == 0 && !d.is_null() {
+                for v in std::slice::from_raw_parts(d as *const f32, fr as usize * ch) {
+                    if *v != 0.0 {
+                        nz += 1;
+                    }
+                    pk = pk.max(v.abs());
+                }
+            }
+            let _ = cap.ReleaseBuffer(fr);
+        }
+    }
+    let _ = cl.Stop();
+    Ok((pk, nz))
+}
