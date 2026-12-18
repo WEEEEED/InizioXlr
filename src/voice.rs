@@ -382,6 +382,9 @@ pub static VOD: AtomicBool = AtomicBool::new(false);
 fn pin_of(capture: bool, want: &str) -> &'static str {
     match (capture, want) {
         (false, "System") => "pcm_out_01_c_00_",
+        (false, "Game") => "pcm_out_01_c_02_",
+        (false, "Chat") => "pcm_out_01_c_04_",
+        (false, "Music") => "pcm_out_01_c_06_",
         (false, "Sample") => "pcm_out_01_c_08_",
         (true, "Broadcast Stream Mix") => "pcm_in_01_c_00_",
         (true, "Chat Mic") => "pcm_in_01_c_02_",

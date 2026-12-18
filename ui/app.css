@@ -243,9 +243,9 @@ kbd{font:inherit;font-size:10px;background:var(--well);border:1px solid var(--li
 .meter.vm .pk{left:0;right:0;width:auto;height:2px;top:auto;bottom:calc(var(--k,0)*100%);transition:bottom 80ms linear}
 
 /* ===== الميكسر مثل GoXLR Mini: FADERS | MUTE | MIXER ===== */
-.mx{display:flex;flex-direction:column}
+.mx{display:flex;flex-direction:column;gap:14px}
 /* --pgh: ارتفاع الصفحة كامل، عشان القسائم تعبيها بدون فراغ تحتها */
-.mxrow{display:flex;justify-content:center;align-items:stretch;gap:24px;height:max(290px,var(--pgh));min-width:0}
+.mxrow{display:flex;justify-content:center;align-items:stretch;gap:24px;height:max(270px,calc(var(--pgh) - 138px));min-width:0}
 body{--dk:252px}body.nodeck{--dk:0px}.pg{--pgh:calc(100vh - var(--dk) - 135px)}
 .box{padding:16px 24px 24px;display:flex;flex-direction:column;gap:14px}
 .box>.ph{flex:none;font-size:15px;font-weight:500;letter-spacing:.14em;color:var(--tx)}
@@ -271,6 +271,25 @@ body{--dk:252px}body.nodeck{--dk:0px}.pg{--pgh:calc(100vh - var(--dk) - 135px)}
 .mub .bigm.pressing .hold{transform:scaleX(1);transition:transform .5s linear}
 .mub .bigm>*:not(.hold){position:relative}
 .mxb{flex:1 1 auto;min-width:300px;padding-inline:20px}
+/* البرامج تحت القنوات */
+.apx{height:124px;flex:none;display:flex;gap:8px;padding:12px}
+.apt{width:32px;flex:none;display:grid;place-items:center;background:var(--hd);border-radius:3px}
+.apt span{writing-mode:vertical-rl;transform:rotate(180deg);font-size:12.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--tx2)}
+[dir=rtl] .apt span{letter-spacing:0}
+.apw{flex:1;min-width:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.apw .sbh{display:flex;align-items:center;justify-content:center;gap:7px;font-size:12.5px;font-weight:500;letter-spacing:.12em;color:var(--tx)}
+.apw .sbh .ic{width:14px;height:14px;color:var(--tx3)}
+.apl{flex:1;min-height:0;overflow:auto;display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;padding:6px 8px}
+.apc{display:flex;align-items:center;gap:7px;height:26px;max-width:100%;padding-inline:6px 9px;background:var(--item);border-radius:3px;font-size:12px;color:var(--tx);white-space:nowrap;cursor:grab;touch-action:none;user-select:none;transition:background var(--t1)}
+.apc:hover{background:var(--hi)}
+.apc span{overflow:hidden;text-overflow:ellipsis}
+.apc img,.apc b{width:18px;height:18px;flex:none}
+.apc b{display:grid;place-items:center;border-radius:3px;background:var(--acc);color:var(--on);font-size:11px;text-transform:uppercase}
+.apc.src{opacity:.35}
+.apc.gh{position:fixed;left:0;top:0;z-index:90;pointer-events:none;background:var(--hi);box-shadow:0 0 0 1px var(--acc),0 8px 22px rgba(0,0,0,.45)}
+body.apdrag,body.apdrag *{cursor:grabbing!important}
+body.apdrag .apw .sbx{outline:1px dashed var(--acc-line);outline-offset:-1px}
+.apw .sbx.ov,.strip.ov{outline:2px solid var(--acc)!important;outline-offset:-2px}
 .strips{flex:1;min-height:0;display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;padding-bottom:4px}
 .grp{display:flex;flex:1 0 auto;gap:4px}
 .strip{flex:1 0 92px;display:flex;flex-direction:column;align-items:stretch;background:var(--sub);position:relative}

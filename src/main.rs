@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod apps;
 mod engine;
 mod full;
 mod goxlr;
@@ -268,6 +269,10 @@ fn main() {
         return voice::channels();
     }
     #[cfg(debug_assertions)]
+    if a.first().map(String::as_str) == Some("--apps") {
+        return apps::selftest(&a[1..]);
+    }
+    #[cfg(debug_assertions)]
     if a.first().map(String::as_str) == Some("--sbtest") {
         return sb::selftest(&a[1..]);
     }
@@ -331,6 +336,7 @@ struct Ui {
     hidden: bool,
     cfg: Cfg,
     tx: Sender<Msg>,
+    apps: Sender<apps::Cmd>,
     px: Proxy,
     tray: Option<(tray_icon::TrayIcon, tray_icon::menu::CheckMenuItem)>,
     engine: Option<std::thread::JoinHandle<()>>,
@@ -400,7 +406,7 @@ fn app(hidden: bool, updated: bool) {
             let _ = p2.lock().unwrap().send_event(Ev::Hot(e.id()));
         }
     }));
-    let mut u = Ui { w, v, ctx, osd: None, osd_ready: false, osd_wait: None, hk: GlobalHotKeyManager::new().ok(), keys: HashMap::new(), hks: vec![], loaded: false, hidden, cfg, tx, px, tray: None, engine: Some(engine), mic_muted: false, shown: false, sbk: (vec![], false), dropped: vec![], new: None, updated, updating: false, t0: std::time::Instant::now() };
+    let mut u = Ui { w, v, ctx, osd: None, osd_ready: false, osd_wait: None, hk: GlobalHotKeyManager::new().ok(), keys: HashMap::new(), hks: vec![], loaded: false, hidden, cfg, tx, apps: apps::start(px.clone()), px, tray: None, engine: Some(engine), mic_muted: false, shown: false, sbk: (vec![], false), dropped: vec![], new: None, updated, updating: false, t0: std::time::Instant::now() };
     u.autostart();
     u.bind();
     u.tray();
@@ -412,7 +418,7 @@ fn app(hidden: bool, updated: bool) {
                 WindowEvent::CloseRequested => u.close(),
                 WindowEvent::Resized(_) => {
                     let vis = !u.w.is_minimized() && u.w.is_visible();
-                    let _ = u.tx.send(Msg::Visible(vis));
+                    u.seen(vis);
                     u.js(&format!("W({})", u.w.is_maximized()));
                 }
                 _ => {}
@@ -547,7 +553,7 @@ impl Ui {
         if self.cfg.tray {
             self.w.set_visible(false);
             self.js("VIS(false)");
-            let _ = self.tx.send(Msg::Visible(false));
+            self.seen(false);
         } else {
             let _ = self.px.send_event(Ev::Quit);
         }
@@ -579,7 +585,11 @@ impl Ui {
         }
         self.js("VIS(true)");
         self.push_new(false);
-        let _ = self.tx.send(Msg::Visible(true));
+        self.seen(true);
+    }
+    fn seen(&self, v: bool) {
+        let _ = self.tx.send(Msg::Visible(v));
+        let _ = self.apps.send(apps::Cmd::Seen(v));
     }
     fn autostart(&self) {
         let exe = std::env::current_exe().unwrap_or_default();
@@ -697,6 +707,12 @@ impl Ui {
                 }
             },
             "quit" => self.quit(cf),
+            "apps" => {
+                let _ = self.apps.send(apps::Cmd::On(m["on"] == true));
+            }
+            "appmove" => {
+                let _ = self.apps.send(apps::Cmd::Move(m["i"].as_u64().unwrap_or(u64::MAX) as usize, m["ch"].as_u64().unwrap_or(0) as u8));
+            }
             // التحديث: "go" ينزّله، وغيرها يسأل الحين
             "upd" => {
                 if m["go"] == true {

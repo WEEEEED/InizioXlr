@@ -93,8 +93,8 @@ const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24">${I[n] || ''
 const L = {
   ar: {
     nav: { mixer: 'الميكسر', route: 'التوجيه', mic: 'المايك', fx: 'مغيّر الصوت', sb: 'الساوند بورد', light: 'الإضاءة', settings: 'النظام' },
-    sub_set: 'الإعدادات', sub_light: 'الإضاءة', bx_faders: 'الفيدرات', bx_channel: 'الفيدر', bx_input: 'الصوت', bx_mute: 'الكتم', bx_option: 'وش ينكتم', bx_mixer: 'الميكسر', mute_now: 'اكتم الحين',
-    hint: { sb: 'حط صوت في أي خانة وشغّله بزره من أي مكان، حتى وانت داخل لعبة', mixer: 'كبّر وصغّر أي صوت بأزرار + و − أو اسحب الفيدر أو استخدم عجلة الماوس', route: 'اضغط أي مربع عشان توديه للمخرج أو تشيله', mic: 'الصوت يمشي من اليمين: الكسب ثم البوابة ثم الكومبريسر', fx: 'اختار صوت، واضغط اسمع صوتك عشان تسمع التغيير بنفسك', light: 'اضغط على أي جزء في صورة الجهاز فوق عشان تعدل لونه', settings: 'كل التغييرات تنحفظ تلقائي' },
+    sub_set: 'الإعدادات', sub_light: 'الإضاءة', bx_faders: 'الفيدرات', bx_channel: 'الفيدر', bx_input: 'الصوت', bx_mute: 'الكتم', bx_option: 'وش ينكتم', bx_mixer: 'الميكسر', bx_apps: 'البرامج', app_fail: 'ويندوز ما قبل النقل، جرب مرة ثانية', app_own: 'ما انتقل. خل مخرج الصوت Default من إعدادات البرنامج نفسه، أو سكره وشغله من جديد', mute_now: 'اكتم الحين',
+    hint: { sb: 'حط صوت في أي خانة وشغّله بزره من أي مكان، حتى وانت داخل لعبة', mixer: 'غيّر أي صوت بـ + و − أو الفيدر أو عجلة الماوس، واسحب أي برنامج لقناة ثانية', route: 'اضغط أي مربع عشان توديه للمخرج أو تشيله', mic: 'الصوت يمشي من اليمين: الكسب ثم البوابة ثم الكومبريسر', fx: 'اختار صوت، واضغط اسمع صوتك عشان تسمع التغيير بنفسك', light: 'اضغط على أي جزء في صورة الجهاز فوق عشان تعدل لونه', settings: 'كل التغييرات تنحفظ تلقائي' },
     ch: ['المايك', 'لاين إن', 'الكونسول', 'النظام', 'اللعبة', 'الشات', 'السامبل', 'الموسيقى', 'السماعات', 'مراقبة المايك', 'لاين أوت'],
     outs: ['السماعات', 'الستريم', 'شات مايك', 'السامبلر', 'لاين أوت', 'الستريم 2'],
     inputs: 'المداخل', outputs: 'المخارج', faders_row: 'الفيدرات في الجهاز', to_fader: 'على فيدر', on_fader: 'فيدر',
@@ -176,8 +176,8 @@ const L = {
   en: {
     nav: { mixer: 'Mixer', route: 'Routing', mic: 'Mic', fx: 'Voice Changer', sb: 'Soundboard', light: 'Lighting', settings: 'System' },
     chs: ['Mic', 'Line In', 'Console', 'System', 'Game', 'Chat', 'Sample', 'Music', 'Phones', 'Mic Mon', 'Line Out'],
-    sub_set: 'Settings', sub_light: 'Lighting', bx_faders: 'Faders', bx_channel: 'Channel', bx_input: 'Input', bx_mute: 'Mute', bx_option: 'Option', bx_mixer: 'Mixer', mute_now: 'Mute now',
-    hint: { sb: 'Put a sound in any slot and play it with its key from anywhere, even inside a game', mixer: 'Raise or lower any sound with + and −, drag the fader or use the mouse wheel', route: 'Click a square to send a source to that output or take it off', mic: 'Sound flows left to right: gain, gate, then compressor', fx: 'Pick a voice, then press Hear yourself to hear the change', light: 'Click any part of the device picture above to change its colour', settings: 'Everything saves on its own' },
+    sub_set: 'Settings', sub_light: 'Lighting', bx_faders: 'Faders', bx_channel: 'Channel', bx_input: 'Input', bx_mute: 'Mute', bx_option: 'Option', bx_mixer: 'Mixer', bx_apps: 'Apps', app_fail: 'Windows did not accept the move, try again', app_own: 'It did not move. Set its sound output to Default in its own settings, or restart it', mute_now: 'Mute now',
+    hint: { sb: 'Put a sound in any slot and play it with its key from anywhere, even inside a game', mixer: 'Change any sound with + and −, the fader or the wheel, and drag an app to another channel', route: 'Click a square to send a source to that output or take it off', mic: 'Sound flows left to right: gain, gate, then compressor', fx: 'Pick a voice, then press Hear yourself to hear the change', light: 'Click any part of the device picture above to change its colour', settings: 'Everything saves on its own' },
     ch: ['Mic', 'Line In', 'Console', 'System', 'Game', 'Chat', 'Samples', 'Music', 'Headphones', 'Mic Monitor', 'Line Out'],
     outs: ['Headphones', 'Stream', 'Chat Mic', 'Sampler', 'Line Out', 'Stream 2'],
     inputs: 'Inputs', outputs: 'Outputs', faders_row: 'Device faders', to_fader: 'To fader', on_fader: 'Fader',
@@ -540,6 +540,7 @@ function render(animate, keepDeck) {
   const n = PAGES[page]();
   if (!animate) n.classList.add('still');
   pv.replaceChildren(n);
+  appsLook();
   $('#page').scrollTop = 0;
   sync();
 }
@@ -789,12 +790,12 @@ function picker(a, get, set) {
   popEl = p; p._src = a;
   setTimeout(() => document.addEventListener('pointerdown', outside, true));
 }
-function toast(msg) {
+function toast(msg, warn) {
   const tt = $('#toast');
-  tt.innerHTML = ic('check') + '<span></span>';
+  tt.innerHTML = ic(warn ? 'alert' : 'check') + '<span></span>';
   $('span', tt).textContent = msg;
   tt.classList.add('on');
-  clearTimeout(tt._t); tt._t = setTimeout(() => tt.classList.remove('on'), 2200);
+  clearTimeout(tt._t); tt._t = setTimeout(() => tt.classList.remove('on'), warn ? 7000 : 2200);
 }
 const panel = (icon, title, extra = '') => el(`<div class="panel"><div class="ph">${icon ? ic(icon) : ''}<span>${esc(title)}</span>${extra}</div></div>`);
 const chName = ch => T().ch[ch];
@@ -1259,12 +1260,66 @@ function pMixer() {
   sts.append(grp('gi', IN_CH), grp('go', OUT_CH));
   sts.onwheel = e => { if (e.target.closest('.vsl') || sts.scrollWidth <= sts.clientWidth) return; e.preventDefault(); sts.scrollBy({ left: (isRtl() ? -1 : 1) * (e.deltaY || e.deltaX) }); };
   row.append(fb, mb, xb);
-  root.appendChild(row);
+  root.append(row, appsBox());
   return root;
 }
+// البرامج تحت القنوات: اسحب البرنامج لأي قناة (تحت أو على شريطها فوق) وينتقل صوته لها
+let AP = { cols: [], apps: [] }, apOn = false, apDrag = false;
+const AIC = {};
+function appsLook() { const v = page === 'mixer'; if (v !== apOn) { apOn = v; post({ t: 'apps', on: v }); } }
+function appsBox() {
+  const n = el(`<div class="panel apx"><div class="apt"><span>${esc(t('bx_apps'))}</span></div><div class="apw"></div></div>`);
+  appsPaint($('.apw', n));
+  return n;
+}
+function appsPaint(w = $('.apw')) {
+  if (!w || apDrag) return;
+  w.replaceChildren(...AP.cols.map(ch => {
+    const c = el(`<div class="sbx" data-apch="${ch}"><div class="sbh">${ic(CHI[ch])}<span>${esc((T().chs || T().ch)[ch])}</span></div><div class="apl"></div></div>`);
+    AP.apps.filter(a => a.c.includes(ch)).forEach(a => $('.apl', c).appendChild(appChip(a, ch)));
+    return c;
+  }));
+}
+function appChip(a, ch) {
+  const n = el(`<div class="apc" title="${esc(a.n)}">${AIC[a.i] ? `<img src="${AIC[a.i]}" alt="" draggable="false">` : `<b>${esc(a.n.slice(0, 1))}</b>`}<span>${esc(a.n)}</span></div>`);
+  n.onmousedown = e => e.preventDefault(); // بدونها المتصفح يحرك الصفحة وقت السحب
+  n.onpointerdown = e => {
+    if (e.button || apDrag) return;
+    e.preventDefault(); cap(n, e); apDrag = true;
+    const r = n.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+    let g = null, over = null;
+    const aim = o => { if (o === over) return; if (over) over.classList.remove('ov'); over = o; if (o) o.classList.add('ov'); };
+    const key = k => { if (k.key === 'Escape') end(false); };
+    const end = ok => {
+      n.onpointermove = n.onpointerup = n.onpointercancel = n.onlostpointercapture = null;
+      window.removeEventListener('keydown', key, true);
+      const to = ok && over ? +over.dataset.apch : ch;
+      aim(null); if (g) g.remove();
+      document.body.classList.remove('apdrag'); apDrag = false;
+      if (to !== ch) { a.c = [to]; post({ t: 'appmove', i: a.i, ch: to }); }
+      appsPaint();
+    };
+    const move = m => {
+      if (!g) {
+        if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 5) return;
+        g = n.cloneNode(true); g.classList.add('gh'); g.style.width = r.width + 'px';
+        document.body.appendChild(g); document.body.classList.add('apdrag'); n.classList.add('src');
+      }
+      g.style.transform = `translate(${m.clientX - dx}px,${m.clientY - dy}px)`;
+      const o = document.elementFromPoint(m.clientX, m.clientY), c = o && o.closest('[data-apch]');
+      aim(c && AP.cols.includes(+c.dataset.apch) ? c : null);
+    };
+    n.onpointermove = move;
+    n.onpointerup = u => { move(u); end(true); };
+    n.onpointercancel = n.onlostpointercapture = () => end(false);
+    window.addEventListener('keydown', key, true);
+  };
+  return n;
+}
+window.APPS = (d, icons) => { Object.assign(AIC, icons); AP = d; appsPaint(); };
 function strip(ch) {
   const f = fader(ch);
-  const n = el(`<div class="strip ${f >= 0 ? 'onf' : ''}"><div class="shd" title="${esc(chName(ch))}">${f >= 0 ? `<i class="fb" title="${esc(t('fader') + ' ' + (f + 1))}">${f + 1}</i>` : ''}<span>${esc((T().chs || T().ch)[ch])}</span></div>
+  const n = el(`<div class="strip ${f >= 0 ? 'onf' : ''}" data-apch="${ch}"><div class="shd" title="${esc(chName(ch))}">${f >= 0 ? `<i class="fb" title="${esc(t('fader') + ' ' + (f + 1))}">${f + 1}</i>` : ''}<span>${esc((T().chs || T().ch)[ch])}</span></div>
     <div class="vsl" tabindex="0"><div class="tr"><div class="fl"></div>${ch === 0 ? '<div class="lv"></div>' : ''}</div><div class="th"></div></div>
     <div class="svb"><button class="pm dn" title="−">${ic('minus')}</button><div class="sv"></div><button class="pm up" title="+">${ic('plus')}</button></div></div>`);
   const vf = $('.vsl', n), vv = $('.sv', n);
@@ -2066,7 +2121,7 @@ window.LV = (db, fx) => { LVL = db; FXL = fx ?? -72; for (const f of lvs) f(db, 
 window.HK = bad => { BAD = bad || []; if (booted && S && (page === 'settings' || page === 'sb') && !recState) { skey = structKey(); render(false, true); } };
 window.W = m => { document.body.classList.toggle('max', !!m); const b = $('#mxb'); if (b) b.innerHTML = ic(m ? 'restore' : 'max'); };
 window.PROFILES = p => { P = p; if (S && booted) render(false, page !== 'settings'); };
-window.TOAST = k => toast(t(k));
+window.TOAST = (k, warn) => toast(t(k), warn);
 
 // ---------- التحديثات ----------
 let NEW = null, UPS = null, updNo = ''; // النسخة الجديدة، وين وصل تنزيلها، والنسخة اللي قال لها "بعدين"
