@@ -106,7 +106,7 @@ fn cfg_path() -> std::path::PathBuf {
     sys::data().join("ui.json")
 }
 fn load_cfg() -> (Cfg, bool) {
-    match std::fs::read(cfg_path()).ok().and_then(|b| serde_json::from_slice::<Cfg>(&b).ok()) {
+    match state::read_kept::<Cfg>(&cfg_path()) {
         Some(mut c) => {
             // الشكل الجديد: اللون الافتراضي صار فيروزي مثل GoXLR
             if !c.ui2 {
@@ -140,7 +140,7 @@ fn load_cfg() -> (Cfg, bool) {
     }
 }
 fn save_cfg(c: &Cfg) {
-    let _ = std::fs::write(cfg_path(), serde_json::to_vec_pretty(c).unwrap_or_default());
+    state::write_kept(&cfg_path(), &serde_json::to_vec_pretty(c).unwrap_or_default());
 }
 
 fn asset(p: &str) -> Option<(Cow<'static, [u8]>, &'static str)> {

@@ -111,6 +111,7 @@ impl Default for Gate {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Comp {
+    pub on: bool,
     pub thr: i8,
     pub ratio: u8,
     pub attack: u8,
@@ -119,7 +120,7 @@ pub struct Comp {
 }
 impl Default for Comp {
     fn default() -> Self {
-        Comp { thr: 0, ratio: 9, attack: 1, release: 9, makeup: 0 }
+        Comp { on: true, thr: 0, ratio: 9, attack: 1, release: 9, makeup: 0 }
     }
 }
 
@@ -197,6 +198,31 @@ impl Default for State {
             bright: true,
             full: crate::full::Full::default(),
         }
+    }
+}
+
+/// يقرأ ملف إعدادات وياخذ منه نسخة احتياطية (.bak). لو الملف خربان يرجع للنسخة بدل ما تضيع إعدادات الشخص،
+/// والخربان يبقى بجنبه (.bad). ملف مو موجود يعني بداية جديدة، فما نرجّع شي
+pub fn read_kept<T: serde::de::DeserializeOwned>(p: &Path) -> Option<T> {
+    let get = |p: &Path| serde_json::from_slice::<T>(&std::fs::read(p).ok()?).ok();
+    let bak = p.with_extension("bak");
+    if let Some(v) = get(p) {
+        let _ = std::fs::copy(p, &bak);
+        return Some(v);
+    }
+    if !p.exists() {
+        return None;
+    }
+    let _ = std::fs::copy(p, p.with_extension("bad"));
+    let v = get(&bak)?;
+    let _ = std::fs::copy(&bak, p);
+    Some(v)
+}
+/// يكتب الملف كامل بجنبه ثم يبدله، فما يبقى نصه لو انقطع شي
+pub fn write_kept(p: &Path, b: &[u8]) {
+    let tmp = p.with_extension("tmp");
+    if std::fs::write(&tmp, b).is_ok() {
+        let _ = std::fs::rename(&tmp, p);
     }
 }
 
@@ -595,5 +621,32 @@ impl State {
     }
     pub fn take_mic(&mut self, f: &Path) -> bool {
         crate::prev::adopt(f, &crate::micprof::dir()).is_some_and(|f| self.import_mic(&f).is_ok())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn damaged_settings_come_back() {
+        let d = std::env::temp_dir().join(format!("xlr-kept-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("state.json");
+        assert!(read_kept::<State>(&p).is_none());
+        let mut s = State::default();
+        s.vol[GAME] = 77;
+        write_kept(&p, &serde_json::to_vec(&s).unwrap());
+        assert_eq!(read_kept::<State>(&p).unwrap().vol[GAME], 77);
+        // انقطاع الكهرب يخلي الملف أصفار
+        std::fs::write(&p, [0u8; 64]).unwrap();
+        assert_eq!(read_kept::<State>(&p).unwrap().vol[GAME], 77);
+        assert_eq!(std::fs::read(d.join("state.bad")).unwrap(), [0u8; 64]);
+        assert_eq!(read_kept::<State>(&p).unwrap().vol[GAME], 77);
+        // مسح الملف بيده يعني يبي يبدأ من جديد
+        std::fs::remove_file(&p).unwrap();
+        assert!(read_kept::<State>(&p).is_none());
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }
