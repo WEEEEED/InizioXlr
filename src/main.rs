@@ -46,6 +46,8 @@ pub enum Ev {
     /// الخانات اللي فيها صوت، وهل سؤال "وين تحط التسجيل" مفتوح
     SbKeys(Vec<bool>, bool),
     Picked(usize, Option<std::path::PathBuf>),
+    /// مجلد الأصوات اللي اختاره
+    Dir(Option<std::path::PathBuf>),
     /// زر ماوس مربوط بأمر
     Act(String),
     Drop(Vec<std::path::PathBuf>, i32, i32),
@@ -451,6 +453,11 @@ fn app(hidden: bool, updated: bool) {
                         u.sb_import(i, &p);
                     }
                 }
+                Ev::Dir(p) => {
+                    if let Some(p) = p {
+                        let _ = u.tx.send(Msg::Ui(json!({"t": "sbdir", "p": p.to_string_lossy()})));
+                    }
+                }
                 Ev::Drop(p, x, y) => {
                     u.dropped = p;
                     u.js(&format!("DROP({x},{y})"));
@@ -737,7 +744,22 @@ impl Ui {
             }
             "sbpick" => {
                 let i = m["i"].as_u64().unwrap_or(0) as usize;
-                pick_sound(self.w.hwnd() as isize, self.px.clone(), i, self.cfg.lang != "en");
+                pick_sound(self.w.hwnd() as isize, self.px.clone(), Some(i), self.cfg.lang != "en");
+            }
+            "sbdirpick" => pick_sound(self.w.hwnd() as isize, self.px.clone(), None, self.cfg.lang != "en"),
+            // يفتح مجلد الأصوات في ويندوز، ولو فيه ملف يأشر عليه
+            "sbopen" => {
+                let dir = sb::dir();
+                let _ = std::fs::create_dir_all(&dir);
+                let f = m["f"].as_str().unwrap_or("");
+                let p = dir.join(f);
+                let mut c = std::process::Command::new("explorer.exe");
+                if !f.is_empty() && !f.contains(['/', '\\']) && p.is_file() {
+                    c.arg("/select,").arg(&p);
+                } else {
+                    c.arg(&dir);
+                }
+                let _ = c.spawn();
             }
             "sbdrop" => {
                 let i = m["i"].as_u64().unwrap_or(0) as usize;
@@ -922,19 +944,14 @@ fn import_sound(src: &std::path::Path) -> Option<(String, String)> {
     if stem.trim().is_empty() {
         stem = "sound".into();
     }
-    let dir = sys::data().join("sounds");
+    let dir = sb::dir();
     let _ = std::fs::create_dir_all(&dir);
-    let mut name = format!("{stem}.{ext}");
-    let mut n = 2;
-    while dir.join(&name).exists() {
-        name = format!("{stem} ({n}).{ext}");
-        n += 1;
-    }
+    let name = sb::free_name(&dir, &stem, &ext);
     std::fs::copy(src, dir.join(&name)).ok()?;
     Some((name, stem.chars().take(40).collect()))
 }
-/// نافذة اختيار ملف الصوت (في خيط لحاله عشان البرنامج ما يوقف)
-fn pick_sound(owner: isize, px: Proxy, i: usize, ar: bool) {
+/// نافذة اختيار ملف الصوت، أو مجلد الأصوات لو ما فيه خانة (في خيط لحاله عشان البرنامج ما يوقف)
+fn pick_sound(owner: isize, px: Proxy, i: Option<usize>, ar: bool) {
     std::thread::spawn(move || unsafe {
         use windows::Win32::System::Com::*;
         use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
@@ -943,10 +960,14 @@ fn pick_sound(owner: isize, px: Proxy, i: usize, ar: bool) {
         let mut out = None;
         if let Ok(d) = CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) {
             let spec = [COMDLG_FILTERSPEC { pszName: if ar { w!("ملفات الصوت") } else { w!("Sound files") }, pszSpec: w!("*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac;*.ogg;*.opus") }];
-            let _ = d.SetFileTypes(&spec);
-            let _ = d.SetTitle(if ar { w!("اختار ملف صوت") } else { w!("Choose a sound") });
+            if i.is_some() {
+                let _ = d.SetFileTypes(&spec);
+                let _ = d.SetTitle(if ar { w!("اختار ملف صوت") } else { w!("Choose a sound") });
+            } else {
+                let _ = d.SetTitle(if ar { w!("اختار مجلد الأصوات والتسجيلات") } else { w!("Choose the folder for sounds and recordings") });
+            }
             if let Ok(o) = d.GetOptions() {
-                let _ = d.SetOptions(o | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM);
+                let _ = d.SetOptions(o | FOS_FORCEFILESYSTEM | if i.is_some() { FOS_FILEMUSTEXIST } else { FOS_PICKFOLDERS });
             }
             if d.Show(Some(HWND(owner as _))).is_ok() {
                 if let Ok(it) = d.GetResult() {
@@ -958,6 +979,9 @@ fn pick_sound(owner: isize, px: Proxy, i: usize, ar: bool) {
             }
         }
         CoUninitialize();
-        let _ = px.send_event(Ev::Picked(i, out));
+        let _ = px.send_event(match i {
+            Some(i) => Ev::Picked(i, out),
+            None => Ev::Dir(out),
+        });
     });
 }

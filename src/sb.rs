@@ -16,6 +16,35 @@ pub const RATE: u32 = 48000;
 const MAX_SECS: usize = 300;
 pub const REC_MAX: u64 = 120;
 pub const EXTS: [&str; 8] = ["mp3", "wav", "m4a", "aac", "wma", "flac", "ogg", "opus"];
+/// كم عمود في رسمة الموجة اللي تطلع في نافذة القص
+const WAVE_N: usize = 600;
+/// نعومة بداية ونهاية القص عشان ما تطلع طقة (3 ملي ثانية)
+const FADE: usize = 144;
+
+// ---------- مجلد الأصوات ----------
+static DIR: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+pub fn default_dir() -> PathBuf {
+    crate::sys::data().join("sounds")
+}
+/// المجلد اللي فيه ملفات الخانات والتسجيلات: اللي اختاره الشخص، أو مجلد البرنامج
+pub fn dir() -> PathBuf {
+    DIR.read().ok().and_then(|d| d.clone()).unwrap_or_else(default_dir)
+}
+pub fn set_dir(p: &str) {
+    if let Ok(mut d) = DIR.write() {
+        *d = (!p.is_empty()).then(|| PathBuf::from(p));
+    }
+}
+/// اسم ملف مو مستخدم في المجلد
+pub fn free_name(dir: &Path, stem: &str, ext: &str) -> String {
+    let mut name = format!("{stem}.{ext}");
+    let mut n = 2;
+    while dir.join(&name).exists() {
+        name = format!("{stem} ({n}).{ext}");
+        n += 1;
+    }
+    name
+}
 
 /// صوت جاهز للتشغيل: ستيريو 48k
 pub struct Clip {
@@ -28,12 +57,35 @@ impl Clip {
     pub fn secs(&self) -> f32 {
         self.frames() as f32 / RATE as f32
     }
+    /// أعلى صوت في كل عمود (0..255) لرسمة الموجة
+    fn wave(&self) -> Vec<u8> {
+        let n = self.frames();
+        (0..WAVE_N)
+            .map(|k| {
+                let (a, b) = (k * n / WAVE_N, ((k + 1) * n / WAVE_N).max(k * n / WAVE_N + 1).min(n));
+                let pk = self.pcm[a.min(n) * 2..b * 2].iter().map(|v| (*v as i32).abs()).max().unwrap_or(0);
+                ((pk as f32 / 32768.0).sqrt() * 255.0) as u8
+            })
+            .collect()
+    }
+    /// حدود القص بالعينات. قص مو معقول = الصوت كله
+    fn range(&self, a: u32, b: u32) -> (usize, usize) {
+        let n = self.frames();
+        let f = |ms: u32| (ms as usize).saturating_mul(RATE as usize / 1000);
+        let (x, y) = (f(a).min(n), if b == 0 { n } else { f(b).min(n) });
+        if x + FADE * 2 < y {
+            (x, y)
+        } else {
+            (0, n)
+        }
+    }
 }
 
 pub enum SbEv {
     Playing(Vec<usize>),
     Loaded(usize, Result<f32, String>),
     Rec(Result<(String, f32), String>),
+    Wave(usize, Vec<u8>),
     Err(String),
 }
 
@@ -130,6 +182,9 @@ pub enum Cmd {
     Play(usize),
     StopAll,
     Gain(usize, f32),
+    /// القص: من، إلى (ملي ثانية، 0 = للآخر)
+    Trim(usize, u32, u32),
+    Wave(usize),
     Vol(f32),
     Mon(bool),
     Loaded(usize, u64, Result<Arc<Clip>, String>),
@@ -172,12 +227,24 @@ struct Slot {
     gen: u64,
     loading: bool,
     want: bool,
+    wave: bool,
+    cut: (u32, u32),
 }
 
 struct Play {
     slot: usize,
     clip: Arc<Clip>,
     pos: usize,
+    a: usize,
+    end: usize,
+}
+impl Play {
+    /// ينعّم أطراف القص بس، الصوت الكامل يطلع مثل ما هو
+    fn fade(&self, p: usize) -> f32 {
+        let i = if self.a > 0 { (p - self.a) as f32 / FADE as f32 } else { 1.0 };
+        let o = if self.end < self.clip.frames() { (self.end - p) as f32 / FADE as f32 } else { 1.0 };
+        i.min(o).min(1.0)
+    }
 }
 
 struct Out {
@@ -209,10 +276,12 @@ impl Out {
         o.fill(0.0);
         for pl in &mut self.plays {
             let g = gain(pl.slot) / 32768.0;
-            let k = (pl.clip.frames() - pl.pos).min(n);
+            let k = pl.end.saturating_sub(pl.pos).min(n);
             let src = &pl.clip.pcm[pl.pos * 2..(pl.pos + k) * 2];
-            for (d, s) in o.iter_mut().zip(src) {
-                *d += *s as f32 * g;
+            for (j, (d, s)) in o.chunks_exact_mut(2).zip(src.chunks_exact(2)).enumerate() {
+                let f = g * pl.fade(pl.pos + j);
+                d[0] += s[0] as f32 * f;
+                d[1] += s[1] as f32 * f;
             }
             pl.pos += k;
         }
@@ -220,7 +289,7 @@ impl Out {
             *v = v.clamp(-1.0, 1.0);
         }
         self.rc.ReleaseBuffer(n as u32, 0).at("sbrel")?;
-        self.plays.retain(|p| p.pos < p.clip.frames());
+        self.plays.retain(|p| p.pos < p.end);
         Ok(())
     }
 }
@@ -283,6 +352,9 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                         match r {
                             Ok(c) => {
                                 send(SbEv::Loaded(i, Ok(c.secs())));
+                                if std::mem::take(&mut s.wave) {
+                                    send(SbEv::Wave(i, c.wave()));
+                                }
                                 s.clip = Some(c);
                                 if std::mem::take(&mut s.want) {
                                     play = Some(i);
@@ -290,6 +362,7 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                             }
                             Err(e) => {
                                 s.want = false;
+                                s.wave = false;
                                 send(SbEv::Loaded(i, Err(e)));
                             }
                         }
@@ -303,6 +376,8 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                     s.clip = None;
                     s.loading = false;
                     s.want = false;
+                    s.wave = false;
+                    s.cut = (0, 0);
                 }
                 for o in &mut outs {
                     o.plays.retain(|p| p.slot != i);
@@ -313,6 +388,20 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                     slots.resize_with(i + 1, || Slot { gain: 1.0, ..Default::default() });
                 }
                 slots[i].gain = g;
+            }
+            Some(Cmd::Trim(i, a, b)) => {
+                if slots.len() <= i {
+                    slots.resize_with(i + 1, || Slot { gain: 1.0, ..Default::default() });
+                }
+                slots[i].cut = (a, b);
+            }
+            Some(Cmd::Wave(i)) => {
+                if let Some(s) = slots.get_mut(i) {
+                    match &s.clip {
+                        Some(c) => send(SbEv::Wave(i, c.wave())),
+                        None => s.wave = s.loading,
+                    }
+                }
             }
             Some(Cmd::Vol(v)) => vol = v,
             Some(Cmd::Mon(m)) => {
@@ -348,7 +437,8 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
             None => {}
         }
         if let Some(i) = play {
-            if let Some(clip) = slots.get(i).and_then(|s| s.clip.clone()) {
+            if let Some((clip, cut)) = slots.get(i).and_then(|s| Some((s.clip.clone()?, s.cut))) {
+                let (a, end) = clip.range(cut.0, cut.1);
                 if outs.is_empty() {
                     match voice::ensure_out(&en, &never) {
                         Ok(r) => match Out::open(&r, false) {
@@ -368,7 +458,7 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                 }
                 for o in &mut outs {
                     o.plays.retain(|p| p.slot != i);
-                    o.plays.push(Play { slot: i, clip: clip.clone(), pos: 0 });
+                    o.plays.push(Play { slot: i, clip: clip.clone(), pos: a, a, end });
                 }
             }
         }
@@ -628,4 +718,45 @@ unsafe fn loopback_peak(secs: f32, go: impl FnOnce()) -> Result<(f32, usize), St
     }
     let _ = cl.Stop();
     Ok((pk, nz))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trim_range() {
+        let c = Clip { pcm: vec![0; RATE as usize * 2 * 2] };
+        let n = c.frames();
+        assert_eq!(c.range(0, 0), (0, n));
+        assert_eq!(c.range(500, 1500), (RATE as usize / 2, RATE as usize * 3 / 2));
+        assert_eq!(c.range(500, 0), (RATE as usize / 2, n));
+        // نهاية بعد آخر الصوت = لآخره، وقص مقلوب أو فاضي = الصوت كله
+        assert_eq!(c.range(500, 9000), (RATE as usize / 2, n));
+        assert_eq!(c.range(1500, 500), (0, n));
+        assert_eq!(c.range(5000, 0), (0, n));
+    }
+
+    #[test]
+    fn wave_peaks() {
+        let mut pcm = vec![0i16; RATE as usize * 2];
+        for v in &mut pcm[RATE as usize..] {
+            *v = i16::MAX;
+        }
+        let w = Clip { pcm }.wave();
+        assert_eq!(w.len(), WAVE_N);
+        assert!(w[..WAVE_N / 2 - 1].iter().all(|v| *v == 0) && w[WAVE_N / 2 + 1..].iter().all(|v| *v > 250));
+        assert_eq!(Clip { pcm: vec![5, 5] }.wave().len(), WAVE_N);
+    }
+
+    #[test]
+    fn trim_fade() {
+        let clip = Arc::new(Clip { pcm: vec![0; 4000 * 2] });
+        let p = Play { slot: 0, clip: clip.clone(), pos: 1000, a: 1000, end: 3000 };
+        assert_eq!(p.fade(1000), 0.0);
+        assert_eq!(p.fade(2000), 1.0);
+        assert!(p.fade(2999) < 0.01);
+        let whole = Play { slot: 0, clip, pos: 0, a: 0, end: 4000 };
+        assert_eq!((whole.fade(0), whole.fade(3999)), (1.0, 1.0));
+    }
 }
