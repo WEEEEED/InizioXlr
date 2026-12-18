@@ -84,6 +84,7 @@ const I = {
   alien: '<path d="M12 2.5c-5 0-8.5 3.2-8.5 7.5 0 5.3 5.3 10.6 8.5 11.5 3.2-.9 8.5-6.2 8.5-11.5 0-4.3-3.5-7.5-8.5-7.5z"/><path d="M6.8 11c2.2 0 3.5 1.2 3.5 3.3-2.2 0-3.5-1.2-3.5-3.3zM17.2 11c-2.2 0-3.5 1.2-3.5 3.3 2.2 0 3.5-1.2 3.5-3.3z"/>',
   play: '<path d="M7.5 4.8v14.4L19 12z"/>',
   stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>',
+  back: '<path d="M4 4v5h5"/><path d="M4.6 9A8.5 8.5 0 1 1 3.5 13.5"/><path d="M12 8v4.5l3 1.8"/>',
   cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/>',
   sb: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><path d="M15 14.2v6.1l5.2-3z"/>',
   tune: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'
@@ -141,7 +142,9 @@ const L = {
     sb_dirok: 'انتقلت الأصوات للمجلد الجديد', sb_dirbad: 'ما قدرت أستخدم هذا المجلد', sb_dirbusy: 'خل التسجيل يخلص أول',
     rec_go: 'سجّل', rec_stop: 'وقّف', rec_save: 'يحفظ...', rec_key: 'زر التسجيل', rec_src: 'وش يسجّل',
     srcs: ['Broadcast', 'Chat'], srcn: ['كل اللي في الجهاز، أنت وغيرك', 'صوتك أنت بس'],
-    rec_n: 'اضغط زر التسجيل مرة يبدأ ومرة يوقف، بعدها اضغط زر الخانة اللي تبي تحطه فيها',
+    rec_n: 'بعد ما يخلص اضغط زر الخانة اللي تبي تحطه فيها',
+    rec_t: 'اضغط مرة يبدأ ومرة يوقف', bk_go: 'احفظ آخر', bk_on: 'شغّله', bk_off: 'مطفي', bk_key: 'زر آخر الثواني', bk_len: 'آخر كم ثانية', bk_cus: 'كوستم', bk_cn: 'اكتب كم ثانية، من 5 إلى 300',
+    bk_n: 'يحفظ آخر اللي صار بضغطة. وهو شغال يمسك آخر الثواني في الذاكرة بس، وما ينحفظ شي إلا لما تضغط الزر',
     rec_last: 'آخر تسجيل', rec_put: 'حطه على خانة', rec_drop: 'احذفه', rec_fail: 'ما انحفظ التسجيل',
     rec_err: { silent: 'ما انسمع أي صوت في التسجيل', nodev: 'ما لقيت مخرج الصوت في الجهاز', crash: 'صار خطأ، جرب مرة ثانية' },
     ask: 'وين تحط التسجيل؟', ask_n: 'اضغط زر الخانة من الكيبورد أو اختارها هنا. Esc يخليه لبعدين',
@@ -227,7 +230,9 @@ const L = {
     sb_dirok: 'Sounds moved to the new folder', sb_dirbad: "Couldn't use this folder", sb_dirbusy: 'Wait for the recording to finish first',
     rec_go: 'Record', rec_stop: 'Stop', rec_save: 'Saving...', rec_key: 'Record key', rec_src: 'What it records',
     srcs: ['Broadcast', 'Chat'], srcn: ['Everything on the device, you and others', 'Only your voice'],
-    rec_n: 'Press the record key once to start and again to stop, then press the key of the slot you want',
+    rec_n: 'When it is done, press the key of the slot you want',
+    rec_t: 'Press once to start and again to stop', bk_go: 'Save last', bk_on: 'Turn on', bk_off: 'Off', bk_key: 'Key for the last seconds', bk_len: 'Seconds', bk_cus: 'Custom', bk_cn: 'Type the seconds, from 5 to 300',
+    bk_n: 'Saves what just happened with one press. While it is on, the last seconds stay in memory only. Nothing is saved until you press the key',
     rec_last: 'Last recording', rec_put: 'Put it on a slot', rec_drop: 'Delete', rec_fail: 'The recording was not saved',
     rec_err: { silent: 'No sound was recorded', nodev: 'The device output was not found', crash: 'Something went wrong, try again' },
     ask: 'Where should the recording go?', ask_n: 'Press a slot key on the keyboard or pick it here. Esc keeps it for later',
@@ -1806,13 +1811,33 @@ function pSb() {
   $('.stp', pb).onclick = () => post({ t: 'sbstop' });
   bind(() => { $('.add', pb).disabled = S.sb.slots.length >= 12; $('.del', pb).disabled = S.sb.slots.length <= 1; $('.stp', pb).disabled = !(S.sb_play || []).length; });
   // التسجيل
-  const rb = el(`<div class="panel box rcb"><div class="ph"><span>${esc(t('bx_rec'))}</span></div><div class="rcm"><button class="rbig"><i></i><b class="rl"></b><em class="rt">0:00</em></button><div class="rk"><span>${esc(t('rec_key'))}</span></div></div><div class="rsrc"><small>${esc(t('rec_src'))}</small></div><div class="rlast"></div><div class="rdir" title="${esc(t('sb_dir_n'))}"><div class="dh2"><small>${esc(t('sb_dir'))}</small><em class="dp"></em></div><div class="lb2"><button class="btn sm opn">${ic('folder')}${esc(t('sb_open'))}</button><button class="btn sm chg">${esc(t('sb_change'))}</button><button class="btn sm dfl">${esc(t('sb_default'))}</button></div></div></div>`);
+  const rb = el(`<div class="panel box rcb"><div class="ph"><span>${esc(t('bx_rec'))}</span></div><div class="rcm"><div class="rc1"><button class="rbig r1" title="${esc(t('rec_t'))}"><i></i><b class="rl"></b><em class="rt">0:00</em></button><div class="rk" title="${esc(t('rec_key'))}"></div></div><div class="rc1"><button class="rbig bk" title="${esc(t('bk_n'))}">${ic('back')}<b class="rl"></b><em class="rt"></em></button><div class="rk" title="${esc(t('bk_key'))}"></div></div></div><div class="bks"></div><div class="rsrc"><small>${esc(t('rec_src'))}</small></div><div class="rlast"></div><div class="rdir" title="${esc(t('sb_dir_n'))}"><div class="dh2"><small>${esc(t('sb_dir'))}</small><em class="dp"></em></div><div class="lb2"><button class="btn sm opn">${ic('folder')}${esc(t('sb_open'))}</button><button class="btn sm chg">${esc(t('sb_change'))}</button><button class="btn sm dfl">${esc(t('sb_default'))}</button></div></div></div>`);
   $('.opn', rb).onclick = () => post({ t: 'sbopen' });
   $('.chg', rb).onclick = () => post({ t: 'sbdirpick' });
   $('.dfl', rb).onclick = () => post({ t: 'sbdir', p: '' });
   bind(() => { const d = $('.rdir .dp', rb); d.textContent = d.title = S.sb_dir || ''; $('.dfl', rb).hidden = !S.sb.dir; });
-  $('.rk', rb).appendChild(keyChip('sbrec'));
+  $$('.rk', rb).forEach((n, k) => n.appendChild(keyChip(k ? 'sbback' : 'sbrec')));
   const rbig = $('.rbig', rb);
+  // آخر الثواني: يشتغل من المفتاح، وبعدها الزر يحفظ اللي صار قبل شوي
+  const bk = $('.rbig.bk', rb), bks = $('.bks', rb);
+  const bkSet = v => { S.sb.back = v; post({ t: 'back', v }); syncSoon(); };
+  const bkLen = v => { S.sb.back_s = v; post({ t: 'backs', v }); syncSoon(); };
+  bk.onclick = () => S.sb.back ? post({ t: 'backsave' }) : bkSet(true);
+  const bsw = swt(() => S.sb.back, bkSet); bsw.title = t('bk_n');
+  const bsg = seg([[30, '30'], [60, '60']], () => S.sb.back_s, bkLen);
+  const cus = el(`<input class="bcu" inputmode="numeric" maxlength="3" placeholder="${esc(t('bk_cus'))}" title="${esc(t('bk_cn'))}">`);
+  cus.oninput = () => { cus.value = cus.value.replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace(/\D/g, ''); };
+  cus.onfocus = () => cus.select();
+  cus.onblur = () => { const v = +cus.value; if (v) bkLen(Math.min(300, Math.max(5, v))); else sync(); };
+  cus.onkeydown = e => { if (e.key === 'Enter') cus.blur(); if (e.key === 'Escape') { cus.value = ''; cus.blur(); } };
+  bks.append(bsw, el(`<small>${esc(t('bk_len'))}</small>`), bsg, cus);
+  bind(() => {
+    const on = !!S.sb.back, n = S.sb.back_s, c = n !== 30 && n !== 60;
+    bk.classList.toggle('idle', !on); bks.classList.toggle('off', !on);
+    $('.rl', bk).textContent = on ? t('bk_go') : t('bk_on');
+    $('.rt', bk).textContent = on ? n + ' ' + t('sb_s') : t('bk_off');
+    cus.classList.toggle('on', c); if (document.activeElement !== cus) cus.value = c ? n : '';
+  });
   rbig.onclick = () => post({ t: 'rec' });
   bind(() => {
     rbig.classList.toggle('on', !!S.rec_on); rbig.classList.toggle('busy', !!S.rec_busy);
@@ -2258,7 +2283,7 @@ function mockState() {
     mp: { list: ['DEFAULT (2)', 'GoXLR mini - Condenser', 'GoXLR mini - Dynamic', 'GoXLR mini - Headset', 'Stream'], cur: 'DEFAULT (2)', dirty: false },
     monitor: 0, source: '', mic_test: false, bleep_on: false, pressed: 0, mix2: false,
     fx: { preset: 'monster', pitch: -9, formant: -6, robot: 0, mega: 0, grit: 25, echo: 0, echo_ms: 280, reverb: 22, gain: 1, hq: true }, fx_on: true, fx_live: true, fx_err: '',
-    sb: { slots: [{ name: 'ضحكة', file: 'laugh.mp3', gain: 100 }, { name: '', file: 'rec-19a2.wav', gain: 120 }, { name: 'Airhorn', file: 'airhorn.mp3', gain: 80 }, { name: '', file: '', gain: 100 }, { name: '', file: '', gain: 100 }], vol: 80, src: 2, routed: true },
+    sb: { slots: [{ name: 'ضحكة', file: 'laugh.mp3', gain: 100 }, { name: '', file: 'rec-19a2.wav', gain: 120 }, { name: 'Airhorn', file: 'airhorn.mp3', gain: 80 }, { name: '', file: '', gain: 100 }, { name: '', file: '', gain: 100 }], vol: 80, src: 2, back: /[#&]back=1/.test(location.hash), back_s: +((/[#&]backs=(\d+)/.exec(location.hash) || [])[1] || 30) },
     full: { ready: true, ex: Array.from({ length: 18 }, () => ({ on: '', off: '', offs: 0 })), dial: [['', '', ''], ['', '', ''], ['', '', ''], ['', '', '']], scr: ['', '', '', ''], pick: ['', '', '', ''], cur: 3, fx_on: true, bank: 0,
       fx: [['Big Verb', [0, 0, 15, 0]], ['Comms Radio', [0, 0, 0, 0], 'mega'], ['HardTune Music', [0, 0, 7, 0], 'hard'], ['Kid Robot', [12, 17, 13, 12], 'robot'], ['PitchDn Echo', [-12, -10, 0, 21]], ['Tank', [0, 0, 18, 6], 'mega']].map(([name, knob, k], i) => ({ name, knob, pwide: i === 2 || i === 3 || i === 5, gstyle: 0, slap: false, mega: k === 'mega', robot: k === 'robot', hard: k === 'hard', src: 0 })) },
     sb_play: [0], sb_len: [2.4, 3.1, 1.2, 0, 0], sb_err: '', sb_dir: 'C:\\Users\\You\\AppData\\Roaming\\InizioXlr\\sounds', rec_on: false, rec_busy: false, rec_ms: 0, pend: null, ask: false
@@ -2271,7 +2296,7 @@ function mock(m) {
     if (q.get('skin')) C.skin = q.get('skin');
     if (q.get('lang')) C.lang = q.get('lang');
     if (q.get('anim') === '0') C.anim = false;
-    C.hotkeys = { 'up:headphones': 'ctrl+alt+ArrowUp', 'down:headphones': 'ctrl+alt+ArrowDown', cough: 'ctrl+alt+KeyM', 'sb:0': 'F1', 'sb:1': 'F2', 'sb:2': 'F3', 'sb:3': 'F4', 'sb:4': 'F5', sbrec: 'F6' };
+    C.hotkeys = { 'up:headphones': 'ctrl+alt+ArrowUp', 'down:headphones': 'ctrl+alt+ArrowDown', cough: 'ctrl+alt+KeyM', 'sb:0': 'F1', 'sb:1': 'F2', 'sb:2': 'F3', 'sb:3': 'F4', 'sb:4': 'F5', sbrec: 'F6', sbback: 'F7' };
     setTimeout(() => {
       INIT({ cfg: C, ver: '1.5.0', profiles: ['Default_-_Red.goxlr', 'Stream.goxlr'], mics: ['DEFAULT (2).goxlrMicProfile'], last: 'Default_-_Red', last_mic: 'DEFAULT (2)' });
       { const z = mockState(); if (q.get('full')) while (z.sb.slots.length < 12) z.sb.slots.push({ name: '', file: '', gain: 100 }); ST(z); }
@@ -2288,6 +2313,9 @@ function mock(m) {
   else if (m.t === 'assign') { S.faders[m.f].ch = m.ch; ST(S); }
   else if (m.t === 'fx') { setTimeout(() => { S.fx_live = m.on; ST(S); }, 600); }
   else if (m.t === 'rec') { if (S.rec_on) { S.rec_on = false; S.pend = { file: 'rec-x.wav', secs: 3.4 }; S.ask = true; } else { S.rec_on = true; S.rec_ms = 0; } ST(S); }
+  else if (m.t === 'back') { S.sb.back = m.v; ST(S); }
+  else if (m.t === 'backs') { S.sb.back_s = m.v; ST(S); }
+  else if (m.t === 'backsave') { S.pend = { file: 'rec-y.wav', secs: S.sb.back_s }; S.ask = true; ST(S); }
   else if (m.t === 'recput') { S.sb.slots[m.i].file = S.pend.file; S.sb.slots[m.i].name = ''; S.pend = null; S.ask = false; ST(S); }
   else if (m.t === 'recask') { S.ask = false; ST(S); }
   else if (m.t === 'recdrop') { S.ask = false; S.pend = null; ST(S); }

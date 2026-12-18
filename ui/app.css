@@ -733,7 +733,7 @@ body.na .advb,body.na .advh i{transition:none}
 .sbb{flex:1 1 600px;min-width:470px}
 .rcb{flex:0 1 310px;min-width:270px}
 .sbb .sbx{flex:1}
-.rcb{justify-content:flex-start}
+.rcb{justify-content:flex-start}.rcb.box{gap:12px}
 .sbcols{display:grid;grid-template-columns:96px 34px minmax(0,1fr) 150px 92px;gap:10px;padding:0 20px;place-items:center start;font-size:11.5px;letter-spacing:.16em}
 .box .sbh.sbcols{font-size:11.5px}
 .sbs{gap:6px!important}
@@ -776,8 +776,9 @@ body.na .advb,body.na .advh i{transition:none}
 .sbft .vrow output{min-width:38px;text-align:end;font-variant-numeric:tabular-nums;direction:ltr;color:var(--tx)}
 .sbb .sbe{color:var(--bad);max-width:none;margin:0;text-align:start}.sbb .sbe:empty{display:none}
 .sbft .btn:disabled{opacity:.4;pointer-events:none}
-.rcm{display:flex;flex-direction:column;align-items:center;gap:12px;flex:none}
-.rbig{width:108px;height:108px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--sub);border:2px solid var(--line2);color:var(--tx);transition:border-color var(--t1),background var(--t1),transform var(--t1) var(--e)}
+.rcm{display:flex;justify-content:space-evenly;gap:12px;flex:none}
+.rc1{display:flex;flex-direction:column;align-items:center;gap:10px}
+.rbig{width:98px;height:98px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--sub);border:2px solid var(--line2);color:var(--tx);transition:border-color var(--t1),background var(--t1),transform var(--t1) var(--e)}
 .rbig:hover{border-color:var(--bad)}.rbig:active{transform:scale(.96)}
 .rbig i{width:28px;height:28px;border-radius:50%;background:var(--bad);transition:border-radius .2s var(--e),transform .2s var(--e)}
 .rbig .rl{font-size:13px;font-weight:600;letter-spacing:.08em}
@@ -788,10 +789,22 @@ body.na .advb,body.na .advh i{transition:none}
 .rbig.busy i{opacity:.4}
 @keyframes recp{50%{opacity:.45}}
 .rk{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--tx2)}
-.rk .key{min-width:84px}
-.rsrc{display:flex;flex-direction:column;gap:6px;flex:none}
-.rsrc small{font-size:12px;color:var(--tx2);letter-spacing:.04em}
-.rsrc .sn{font-style:normal;font-size:11px;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rk .key{min-width:92px}
+.rbig b,.rbig em{line-height:1.25}
+.rbig.bk .ic{width:26px;height:26px;color:var(--acc)}
+.rbig.bk:hover{border-color:var(--acc)}
+.rbig.bk .rt{font-size:13px;color:var(--tx)}
+.rbig.idle .ic,.rbig.idle .rl,.rbig.idle .rt{color:var(--tx3)}
+.bks{display:flex;align-items:center;gap:8px;flex:none}
+.bks small{font-size:12px;color:var(--tx2);margin-inline-end:auto;white-space:nowrap}
+.bks .seg button{padding:0 10px;font-variant-numeric:tabular-nums}
+.bcu{width:56px;height:30px;border:0;outline:0;border-radius:var(--r);background:var(--well);color:var(--tx);font:inherit;font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
+.bcu::placeholder{color:var(--tx2)}.bcu:focus{box-shadow:inset 0 0 0 1px var(--acc)}
+.bcu.on{background:var(--acc);color:var(--on);font-weight:600}.bcu.on:focus{background:var(--well);color:var(--tx)}
+.bks.off .seg,.bks.off .bcu{opacity:.5}
+.rsrc{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;flex:none}.rsrc .seg{flex:1;min-width:0}
+.rsrc small{white-space:nowrap;font-size:12px;color:var(--tx2);letter-spacing:.04em}
+.rsrc .sn{flex:0 0 100%;font-style:normal;font-size:11px;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rlast:empty{display:none}
 .rlast{display:flex;flex-direction:column;gap:8px;flex:none}
 .rlast .lr{display:flex;align-items:center;gap:8px;font-size:13px}
@@ -875,5 +888,5 @@ body.na #ask,body.na #ask .dlg,body.na .rbig,body.na .rbig i{transition:none}
 .updb{display:flex;align-items:center;gap:6px;height:24px;padding:0 11px;border-radius:var(--r);background:var(--acc);color:var(--on);font-size:11.5px;font-weight:700}.updb[hidden]{display:none}.updb .ic{width:13px;height:13px}.updb:hover{filter:brightness(1.12)}
 .rdir .dfl[hidden]{display:none}
 /* النوافذ الصغيرة: زر التسجيل أصغر عشان مجلد الأصوات ما يطلع عن الإطار */
-@media (max-height:860px){.rbig{width:92px;height:92px;gap:4px}}
-@media (max-width:1100px){.sbrow{height:max(424px,var(--pgh))}}
+@media (max-height:860px){.rbig{width:86px;height:86px;gap:3px}.rbig i,.rbig.bk .ic{width:22px;height:22px}}
+@media (max-width:1100px){.sbrow{height:max(440px,var(--pgh))}.bks small{display:none}.bks{justify-content:space-between}.rsrc small{flex:0 0 100%}}

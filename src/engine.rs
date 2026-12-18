@@ -1,7 +1,7 @@
 // المحرك: خيط واحد يملك الجهاز والحالة، يستقبل أوامر الواجهة وأزرار الجهاز
 use crate::full::{self, EX_BTN, EX_N, EX_POS, PITCH, X_BANK, X_CLEAR, X_FX, X_HARD, X_MEGA, X_PAD, X_ROBOT};
 use crate::goxlr::{Dev, R};
-use crate::sb::{Board, Cmd, Rec, SbEv};
+use crate::sb::{Back, Board, Cmd, Rec, SbEv};
 use crate::state::*;
 use crate::voice::{Fx, Voice};
 use crate::{micprof, sys, tusb, Ev, Proxy};
@@ -107,6 +107,7 @@ pub struct Engine {
     // الساوند بورد
     board: Option<Board>,
     rec: Option<Rec>,
+    back: Option<Back>,
     rec_t: Option<Instant>,
     rec_busy: bool,
     pend: Option<(String, f32)>,
@@ -114,7 +115,7 @@ pub struct Engine {
     sb_play: Vec<usize>,
     sb_len: Vec<f32>,
     sb_err: String,
-    keys_sent: Option<(Vec<bool>, bool)>,
+    keys_sent: Option<(Vec<bool>, bool, bool)>,
     // المكسر الكبير
     mini: bool,
     aim: [Option<(u8, Instant)>; 4], // الفيدرات تتحرك لحالها، فنتجاهل مواقعها لين توصل
@@ -218,6 +219,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         fx_err: String::new(),
         board: None,
         rec: None,
+        back: None,
         rec_t: None,
         rec_busy: false,
         pend: None,
@@ -262,6 +264,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
                     let _ = e.cough_apply();
                 }
                 e.rec = None;
+                e.back = None;
                 e.board = None;
                 e.fx_stop();
                 e.save();
@@ -1380,15 +1383,35 @@ impl Engine {
         if self.st.sb.slots.iter().any(|s| !s.file.is_empty()) {
             self.board();
         }
+        self.back_sync();
         self.keys_update();
+    }
+    /// يشغل أو يطفي ماسك آخر الثواني حسب الإعداد
+    fn back_sync(&mut self) {
+        let sb = &mut self.st.sb;
+        sb.back_s = sb.back_s.clamp(crate::sb::BACK.0, crate::sb::BACK.1);
+        if !sb.back {
+            self.back = None;
+        } else if let Some(b) = self.back.as_ref().filter(|b| b.src() == sb.src) {
+            b.secs(sb.back_s);
+        } else {
+            self.back = Some(Back::start(sb.src, sb.back_s));
+        }
+    }
+    /// يحفظ آخر الثواني، وبعدها نفس سؤال «وين تحطه»
+    fn back_save(&mut self) {
+        if let Some(b) = &self.back {
+            self.sb_err.clear();
+            b.save(Self::sb_dir(), self.tx.clone());
+        }
     }
     /// نقول للواجهة أي أزرار تسجلها: الخانات اللي فيها صوت، وكلها وقت سؤال التسجيل
     fn keys_update(&mut self) {
         let filled: Vec<bool> = self.st.sb.slots.iter().map(|s| !s.file.is_empty()).collect();
-        let k = (filled, self.ask_until.is_some());
+        let k = (filled, self.ask_until.is_some(), self.st.sb.back);
         if self.keys_sent.as_ref() != Some(&k) {
             self.keys_sent = Some(k.clone());
-            let _ = self.px.send_event(Ev::SbKeys(k.0, k.1));
+            let _ = self.px.send_event(Ev::SbKeys(k.0, k.1, k.2));
         }
     }
     fn sb_used(&self, f: &str) -> bool {
@@ -1554,6 +1577,25 @@ impl Engine {
             self.push_state();
         }
     }
+    /// تسجيل جاهز: نسأل وين ينحط
+    fn rec_got(&mut self, r: Result<(String, f32), String>) {
+        match r {
+            Ok((file, secs)) => {
+                if let Some((old, _)) = self.pend.take() {
+                    self.sb_forget(old);
+                }
+                self.pend = Some((file, secs));
+                self.ask_until = Some(Instant::now() + ASK);
+                self.keys_update();
+                let slots: Vec<Value> = self.st.sb.slots.iter().enumerate().map(|(i, s)| json!({"i": i, "name": s.name, "has": !s.file.is_empty()})).collect();
+                let _ = self.px.send_event(Ev::Osd(json!({"k": "recq", "secs": secs, "slots": slots})));
+            }
+            Err(e) => {
+                self.sb_err = format!("rec_{e}");
+                let _ = self.px.send_event(Ev::Osd(json!({"k": "recerr", "why": e})));
+            }
+        }
+    }
     fn sb_msg(&mut self, ev: SbEv) {
         match ev {
             SbEv::Playing(v) => {
@@ -1598,23 +1640,15 @@ impl Engine {
                         let _ = self.px.send_event(Ev::Osd(json!({"k": "hide"})));
                         self.pads();
                     }
-                    Ok((file, secs)) => {
-                        if let Some((old, _)) = self.pend.take() {
-                            self.sb_forget(old);
+                    r => {
+                        if r.is_err() {
+                            self.pads();
                         }
-                        self.pend = Some((file, secs));
-                        self.ask_until = Some(Instant::now() + ASK);
-                        self.keys_update();
-                        let slots: Vec<Value> = self.st.sb.slots.iter().enumerate().map(|(i, s)| json!({"i": i, "name": s.name, "has": !s.file.is_empty()})).collect();
-                        let _ = self.px.send_event(Ev::Osd(json!({"k": "recq", "secs": secs, "slots": slots})));
-                    }
-                    Err(e) => {
-                        self.pads();
-                        self.sb_err = format!("rec_{e}");
-                        let _ = self.px.send_event(Ev::Osd(json!({"k": "recerr", "why": e})));
+                        self.rec_got(r);
                     }
                 }
             }
+            SbEv::Back(r) => self.rec_got(r),
         }
         self.push_state();
     }
@@ -2139,7 +2173,20 @@ impl Engine {
                 }
             }
             "rec" => self.rec_toggle(),
-            "recsrc" => self.st.sb.src = (u("v") as u8).clamp(1, 2),
+            "recsrc" => {
+                self.st.sb.src = (u("v") as u8).clamp(1, 2);
+                self.back_sync();
+            }
+            "back" => {
+                self.st.sb.back = m["v"] == true;
+                self.back_sync();
+                self.keys_update();
+            }
+            "backs" => {
+                self.st.sb.back_s = u("v").min(999) as u16;
+                self.back_sync();
+            }
+            "backsave" => self.back_save(),
             "recput" => {
                 self.rec_put(u("i"));
             }
@@ -2172,6 +2219,8 @@ impl Engine {
             "reset_state" => {
                 let old = std::mem::replace(&mut self.st, State::from_prev()).vol;
                 crate::sb::set_dir(&self.st.sb.dir);
+                self.back_sync();
+                self.keys_update();
                 self.st.mon_ok = true;
                 self.prof_boot();
                 self.adopt_faders();
@@ -2342,6 +2391,7 @@ impl Engine {
                 self.rec_toggle();
                 osd = Some(json!({"k": "rec", "on": self.rec.is_some()}));
             }
+            ["sbback"] => self.back_save(),
             ["sbesc"] => self.ask_close(),
             _ => {}
         }

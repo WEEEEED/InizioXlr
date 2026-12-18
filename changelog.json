@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.8.8",
+    "ar": ["جديد في الساوند بورد: زر F7 يحفظ آخر 30 ثانية صارت، أو 60، أو أي عدد ثواني تكتبه من 5 إلى 300. شغّله من المفتاح في خانة التسجيل، وتقدر تغيّر الزر", "وهو شغال يمسك آخر الثواني في الذاكرة بس، وما ينحفظ شي إلا لما تضغط الزر. زر التسجيل القديم باقي مثل ما هو"],
+    "en": ["New on the Soundboard: F7 saves the last 30 seconds, or 60, or any number you type from 5 to 300. Turn it on with the switch in the Record box, and change the key if you like", "While it is on, the last seconds stay in memory only, and nothing is saved until you press the key. The old record button works as before"]
+  },
+  {
     "v": "1.8.7",
     "ar": ["جديد في الساوند بورد: زر المقص جنب كل صوت، تختار من وين يبدأ ووين يوقف وتسمعه قبل ما تحفظ", "جديد: تقدر تفتح مجلد الأصوات، أو تنقله للمكان اللي تبيه وتنتقل أصواتك معه"],
     "en": ["New on the Soundboard: a scissors button next to every sound. Choose where it starts and where it ends, and hear it before you save", "New: open the sounds folder, or move it wherever you like and your sounds move with it"]

@@ -248,10 +248,12 @@ pub struct Sb {
     pub vol: u8, // 0..100
     pub src: u8, // مصدر التسجيل: 1 كل اللي في الجهاز، 2 صوتك بس
     pub dir: String, // مجلد الأصوات والتسجيلات اللي اختاره الشخص، فاضي = مجلد البرنامج
+    pub back: bool,  // يمسك آخر ثواني عشان تنحفظ بزر
+    pub back_s: u16, // كم ثانية
 }
 impl Default for Sb {
     fn default() -> Self {
-        Sb { slots: vec![Slot::default(); 5], vol: 80, src: 2, dir: String::new() }
+        Sb { slots: vec![Slot::default(); 5], vol: 80, src: 2, dir: String::new(), back: false, back_s: 30 }
     }
 }
 pub const SB_MAX: usize = 12;

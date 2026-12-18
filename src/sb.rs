@@ -2,10 +2,11 @@
 // ويسجّل مقاطع جديدة من مخرج السامبلر أو الستريم أو الشات.
 use crate::engine::Msg;
 use crate::voice::{self, At, Res};
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::core::HSTRING;
 use windows::Win32::Media::Audio::*;
@@ -15,6 +16,8 @@ use windows::Win32::System::Com::*;
 pub const RATE: u32 = 48000;
 const MAX_SECS: usize = 300;
 pub const REC_MAX: u64 = 120;
+/// «آخر كم ثانية»: أقل وأكثر مدة
+pub const BACK: (u16, u16) = (5, 300);
 pub const EXTS: [&str; 8] = ["mp3", "wav", "m4a", "aac", "wma", "flac", "ogg", "opus"];
 /// كم عمود في رسمة الموجة اللي تطلع في نافذة القص
 const WAVE_N: usize = 600;
@@ -85,6 +88,8 @@ pub enum SbEv {
     Playing(Vec<usize>),
     Loaded(usize, Result<f32, String>),
     Rec(Result<(String, f32), String>),
+    /// آخر ثواني انحفظت
+    Back(Result<(String, f32), String>),
     Wave(usize, Vec<u8>),
     Err(String),
 }
@@ -516,14 +521,15 @@ impl Drop for Rec {
     }
 }
 
-unsafe fn record(src: u8, dir: &Path, stop: &AtomicBool) -> Result<(String, f32), String> {
+/// يسمع مصدر التسجيل ويعطي اللي وصل (ستيريو) كل شوي لين go ترجع false
+unsafe fn listen(src: u8, buf: i64, nap: u64, go: &mut dyn FnMut(u32, &[f32]) -> bool) -> Res {
     let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).at("mmdev")?;
     let dev = voice::active(&en, eCapture, if src == 1 { "Broadcast Stream Mix" } else { "Chat Mic" }).ok_or("nodev")?;
     let cl: IAudioClient = dev.Activate(CLSCTX_ALL, None).at("ract")?;
     let wf = cl.GetMixFormat().at("rfmt")?;
     let (sr, ch, bits) = ((*wf).nSamplesPerSec, (*wf).nChannels as usize, (*wf).wBitsPerSample);
-    let r = cl.Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 2_000_000, 0, wf, None).at("rinit");
+    let r = cl.Initialize(AUDCLNT_SHAREMODE_SHARED, 0, buf, 0, wf, None).at("rinit");
     CoTaskMemFree(Some(wf as *const std::ffi::c_void));
     r?;
     if bits != 32 || ch == 0 {
@@ -531,13 +537,13 @@ unsafe fn record(src: u8, dir: &Path, stop: &AtomicBool) -> Result<(String, f32)
     }
     let cap: IAudioCaptureClient = cl.GetService().at("rsvc")?;
     cl.Start().at("rstart")?;
-    let max = REC_MAX as usize * sr as usize * 2;
-    let mut st: Vec<f32> = Vec::with_capacity(sr as usize * 2 * 20);
+    let mut st: Vec<f32> = Vec::new();
     let res = loop {
-        if stop.load(Ordering::SeqCst) || st.len() >= max {
+        if !go(sr, &st) {
             break Ok(());
         }
-        std::thread::sleep(Duration::from_millis(10));
+        st.clear();
+        std::thread::sleep(Duration::from_millis(nap));
         let mut bad = None;
         loop {
             let n = match cap.GetNextPacketSize() {
@@ -574,23 +580,142 @@ unsafe fn record(src: u8, dir: &Path, stop: &AtomicBool) -> Result<(String, f32)
         }
     };
     let _ = cl.Stop();
-    res?;
-    // نشيل السكوت من البداية والنهاية
-    let thr = 0.0035f32;
+    res
+}
+fn pcm(x: &[f32]) -> impl Iterator<Item = i16> + '_ {
+    x.iter().map(|v| (v.clamp(-1.0, 1.0) * 32767.0) as i16)
+}
+
+unsafe fn record(src: u8, dir: &Path, stop: &AtomicBool) -> Result<(String, f32), String> {
+    let (mut st, mut sr) = (Vec::<i16>::new(), RATE);
+    listen(src, 2_000_000, 10, &mut |r, x| {
+        sr = r;
+        st.extend(pcm(x));
+        !stop.load(Ordering::SeqCst) && st.len() < REC_MAX as usize * r as usize * 2
+    })?;
+    keep(&st, sr, dir)
+}
+
+/// مكان الصوت بدون السكوت اللي في البداية والنهاية (بالعينات)
+fn ends(st: &[i16], sr: u32) -> Option<(usize, usize)> {
+    let thr = 115; // 0.0035
     let frames = st.len() / 2;
-    let loud = |i: usize| st[i * 2].abs().max(st[i * 2 + 1].abs()) > thr;
-    let a = (0..frames).find(|&i| loud(i)).ok_or("silent")?;
+    let loud = |i: usize| (st[i * 2] as i32).abs().max((st[i * 2 + 1] as i32).abs()) > thr;
+    let a = (0..frames).find(|&i| loud(i))?;
     let b = (0..frames).rev().find(|&i| loud(i)).unwrap_or(a);
     let m = (sr as usize) * 8 / 100;
     let (a, b) = (a.saturating_sub(m), (b + m).min(frames - 1));
-    if b - a < sr as usize / 8 {
-        return Err("silent".into());
-    }
-    let body = &st[a * 2..(b + 1) * 2];
+    (b - a >= sr as usize / 8).then_some((a, b))
+}
+/// يحفظ التسجيل ملف في مجلد الأصوات
+fn keep(st: &[i16], sr: u32, dir: &Path) -> Result<(String, f32), String> {
+    let (a, b) = ends(st, sr).ok_or("silent")?;
     let _ = std::fs::create_dir_all(dir);
     let name = format!("rec-{}.wav", stamp());
-    write_wav(&dir.join(&name), body, sr).map_err(|_| "write".to_string())?;
+    write_wav(&dir.join(&name), &st[a * 2..(b + 1) * 2], sr).map_err(|_| "write".to_string())?;
     Ok((name, (b - a) as f32 / sr as f32))
+}
+
+// ---------- آخر ثواني ----------
+/// يمسك آخر كم ثانية في الذاكرة بس، وما ينكتب شي في الجهاز إلا لما الشخص يضغط الزر
+pub struct Back {
+    stop: Arc<AtomicBool>,
+    ring: Arc<Mutex<Ring>>,
+    src: u8,
+}
+struct Ring {
+    buf: VecDeque<i16>,
+    sr: u32,
+    secs: u16,
+    err: String,
+}
+impl Ring {
+    fn cap(&self) -> usize {
+        self.secs as usize * self.sr as usize * 2
+    }
+    fn add(&mut self, sr: u32, x: &[f32]) {
+        if sr != self.sr {
+            self.buf.clear();
+            self.sr = sr;
+        }
+        self.err.clear();
+        let cap = self.cap();
+        if self.buf.capacity() < cap {
+            // المساحة كاملة من البداية، ومعها ثانيتين عشان ما تتوسع وهي تشتغل
+            self.buf.reserve_exact(cap + sr as usize * 4 - self.buf.len());
+        }
+        self.buf.extend(pcm(x));
+        let over = self.buf.len().saturating_sub(cap);
+        self.buf.drain(..over);
+    }
+}
+impl Back {
+    pub fn start(src: u8, secs: u16) -> Back {
+        let stop = Arc::new(AtomicBool::new(false));
+        let ring = Arc::new(Mutex::new(Ring { buf: VecDeque::new(), sr: RATE, secs, err: String::new() }));
+        let (s2, r2) = (stop.clone(), ring.clone());
+        let _ = std::thread::Builder::new().name("back".into()).spawn(move || {
+            while !s2.load(Ordering::SeqCst) {
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+                    listen(src, 10_000_000, 25, &mut |sr, x| {
+                        if let Ok(mut g) = r2.lock() {
+                            g.add(sr, x);
+                        }
+                        !s2.load(Ordering::SeqCst)
+                    })
+                }))
+                .unwrap_or_else(|_| Err("crash".into()));
+                if let Err(e) = r {
+                    // الجهاز مفصول أو ويندوز غيّر شي: نجرب بعد شوي، واللي قبل ما ينحسب من آخر الثواني
+                    if let Ok(mut g) = r2.lock() {
+                        g.buf.clear();
+                        g.err = e;
+                    }
+                    for _ in 0..20 {
+                        if s2.load(Ordering::SeqCst) {
+                            return;
+                        }
+                        std::thread::sleep(Duration::from_millis(100));
+                    }
+                }
+            }
+        });
+        Back { stop, ring, src }
+    }
+    pub fn src(&self) -> u8 {
+        self.src
+    }
+    pub fn secs(&self, n: u16) {
+        if let Ok(mut g) = self.ring.lock() {
+            let g = &mut *g;
+            if n != g.secs {
+                g.secs = n;
+                let cap = g.cap();
+                let over = g.buf.len().saturating_sub(cap);
+                g.buf.drain(..over);
+                g.buf.shrink_to(cap + g.sr as usize * 4);
+            }
+        }
+    }
+    /// يحفظ اللي في الذاكرة ملف، والنتيجة توصل SbEv::Back
+    pub fn save(&self, dir: PathBuf, up: Sender<Msg>) {
+        let (x, sr, err) = match self.ring.lock() {
+            Ok(g) => {
+                let (a, b) = g.buf.as_slices();
+                ([a, b].concat(), g.sr, g.err.clone())
+            }
+            Err(_) => (vec![], RATE, "crash".into()),
+        };
+        std::thread::spawn(move || {
+            let r = if x.is_empty() && !err.is_empty() { Err(err) } else { keep(&x, sr, &dir) };
+            let _ = up.send(Msg::Sb(SbEv::Back(r)));
+        });
+    }
+}
+impl Drop for Back {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
 }
 
 fn stamp() -> String {
@@ -598,7 +723,7 @@ fn stamp() -> String {
     format!("{t:x}")
 }
 
-fn write_wav(p: &Path, x: &[f32], sr: u32) -> std::io::Result<()> {
+fn write_wav(p: &Path, x: &[i16], sr: u32) -> std::io::Result<()> {
     let n = (x.len() * 2) as u32;
     let mut b = Vec::with_capacity(44 + n as usize);
     b.extend_from_slice(b"RIFF");
@@ -614,7 +739,7 @@ fn write_wav(p: &Path, x: &[f32], sr: u32) -> std::io::Result<()> {
     b.extend_from_slice(b"data");
     b.extend_from_slice(&n.to_le_bytes());
     for v in x {
-        b.extend_from_slice(&((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+        b.extend_from_slice(&v.to_le_bytes());
     }
     std::fs::write(p, b)
 }
@@ -661,7 +786,7 @@ pub fn selftest(a: &[String]) {
     let _ = std::fs::create_dir_all(&dir);
     let sine: Vec<f32> = (0..44100 * 2).map(|i| ((i / 2) as f32 * 440.0 * 6.2832 / 44100.0).sin() * 0.5).collect();
     let wp = dir.join("sine.wav");
-    let _ = write_wav(&wp, &sine, 44100);
+    let _ = write_wav(&wp, &pcm(&sine).collect::<Vec<_>>(), 44100);
     match decode(&wp) {
         Ok(c) => println!("wav roundtrip {:.3}s peak {:.3}", c.secs(), c.pcm.iter().map(|v| (*v as i32).abs()).max().unwrap_or(0) as f32 / 32768.0),
         Err(e) => println!("wav roundtrip err {e}"),
@@ -680,6 +805,21 @@ pub fn selftest(a: &[String]) {
             Err(e) => println!("rec result: {e}"),
         }
     }
+    // آخر ثانيتين بعد ما سمع أربع
+    let (tx, rx) = channel::<Msg>();
+    let k = Back::start(a.get(1).and_then(|s| s.parse().ok()).unwrap_or(1), 2);
+    std::thread::sleep(Duration::from_secs(4));
+    if let Ok(g) = k.ring.lock() {
+        println!("back holds {:.2}s of {} at {} err '{}' capacity {}", g.buf.len() as f32 / 2.0 / g.sr as f32, g.secs, g.sr, g.err, g.buf.capacity());
+    }
+    k.save(dir.clone(), tx);
+    if let Ok(Msg::Sb(SbEv::Back(r))) = rx.recv_timeout(Duration::from_secs(5)) {
+        println!("back result: {r:?}");
+        if let Ok((f, _)) = r {
+            let _ = std::fs::remove_file(dir.join(f));
+        }
+    }
+    drop(k);
     let _ = std::fs::remove_dir(&dir);
 }
 
@@ -747,6 +887,36 @@ mod tests {
         assert_eq!(w.len(), WAVE_N);
         assert!(w[..WAVE_N / 2 - 1].iter().all(|v| *v == 0) && w[WAVE_N / 2 + 1..].iter().all(|v| *v > 250));
         assert_eq!(Clip { pcm: vec![5, 5] }.wave().len(), WAVE_N);
+    }
+
+    #[test]
+    fn back_ring() {
+        let mut g = Ring { buf: VecDeque::new(), sr: 1000, secs: 5, err: String::new() };
+        // 7 ثواني: يبقى آخر 5
+        for k in 0..7 {
+            g.add(1000, &vec![k as f32 / 10.0; 2000]);
+        }
+        assert_eq!(g.buf.len(), 5 * 2000);
+        assert_eq!((g.buf[0], g.buf[9999]), ((0.2f32 * 32767.0) as i16, (0.6f32 * 32767.0) as i16));
+        // سرعة ثانية = من جديد
+        g.add(2000, &[0.5; 8]);
+        assert_eq!((g.buf.len(), g.sr), (8, 2000));
+        let b = Back { stop: Default::default(), ring: Arc::new(Mutex::new(Ring { buf: (0..20000).map(|v| v as i16).collect(), sr: 1000, secs: 10, err: String::new() })), src: 1 };
+        b.secs(3);
+        let g = b.ring.lock().unwrap();
+        assert_eq!((g.buf.len(), g.buf[0]), (6000, 14000));
+    }
+
+    #[test]
+    fn silent_ends() {
+        let mut x = vec![0i16; 8000 * 2 * 3];
+        assert_eq!(ends(&x, 8000), None);
+        for v in &mut x[16000..32000] {
+            *v = 5000;
+        }
+        // ثانية صوت في النص، ومعها 80 ملي ثانية من كل جهة
+        assert_eq!(ends(&x, 8000), Some((8000 - 640, 15999 + 640)));
+        assert_eq!(ends(&[], 8000), None);
     }
 
     #[test]

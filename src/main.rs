@@ -43,8 +43,8 @@ pub enum Ev {
     Quit,
     Hot(u32),
     Menu(String),
-    /// الخانات اللي فيها صوت، وهل سؤال "وين تحط التسجيل" مفتوح
-    SbKeys(Vec<bool>, bool),
+    /// الخانات اللي فيها صوت، وهل سؤال "وين تحط التسجيل" مفتوح، وهل آخر الثواني شغالة
+    SbKeys(Vec<bool>, bool, bool),
     Picked(usize, Option<std::path::PathBuf>),
     /// مجلد الأصوات اللي اختاره
     Dir(Option<std::path::PathBuf>),
@@ -80,10 +80,11 @@ pub struct Cfg {
     pub ui2: bool,
     pub ui3: bool,
     pub ui4: bool,
+    pub ui5: bool,
 }
 /// أزرار الساوند بورد الافتراضية
-fn sb_keys() -> [(&'static str, &'static str); 6] {
-    [("sb:0", "F1"), ("sb:1", "F2"), ("sb:2", "F3"), ("sb:3", "F4"), ("sb:4", "F5"), ("sbrec", "F6")]
+fn sb_keys() -> [(&'static str, &'static str); 7] {
+    [("sb:0", "F1"), ("sb:1", "F2"), ("sb:2", "F3"), ("sb:3", "F4"), ("sb:4", "F5"), ("sbrec", "F6"), ("sbback", "F7")]
 }
 impl Default for Cfg {
     fn default() -> Self {
@@ -94,7 +95,7 @@ impl Default for Cfg {
         for (a, k) in sb_keys() {
             hk.insert(a.to_string(), k.to_string());
         }
-        Cfg { theme: "dark".into(), anim: true, lang: "ar".into(), autostart: true, takeover: true, tray: true, osd: true, step: 5, accent: "#59b1b6".into(), skin: String::new(), skin_acc: String::new(), hotkeys: hk, seen_intro: false, ui2: false, ui3: false, ui4: false }
+        Cfg { theme: "dark".into(), anim: true, lang: "ar".into(), autostart: true, takeover: true, tray: true, osd: true, step: 5, accent: "#59b1b6".into(), skin: String::new(), skin_acc: String::new(), hotkeys: hk, seen_intro: false, ui2: false, ui3: false, ui4: false, ui5: false }
     }
 }
 /// لون النافذة قبل ما ترسم الصفحة
@@ -135,6 +136,14 @@ fn load_cfg() -> (Cfg, bool) {
                     }
                 }
                 c.ui4 = true;
+                save_cfg(&c);
+            }
+            // 1.8.8: آخر الثواني على F7
+            if !c.ui5 {
+                if !c.hotkeys.contains_key("sbback") && !c.hotkeys.values().any(|v| v == "F7") {
+                    c.hotkeys.insert("sbback".into(), "F7".into());
+                }
+                c.ui5 = true;
                 save_cfg(&c);
             }
             (c, false)
@@ -344,7 +353,7 @@ struct Ui {
     engine: Option<std::thread::JoinHandle<()>>,
     mic_muted: bool,
     shown: bool,
-    sbk: (Vec<bool>, bool),
+    sbk: (Vec<bool>, bool, bool),
     dropped: Vec<std::path::PathBuf>,
     /// نسخة جديدة تنتظر
     new: Option<Value>,
@@ -408,7 +417,7 @@ fn app(hidden: bool, updated: bool) {
             let _ = p2.lock().unwrap().send_event(Ev::Hot(e.id()));
         }
     }));
-    let mut u = Ui { w, v, ctx, osd: None, osd_ready: false, osd_wait: None, hk: GlobalHotKeyManager::new().ok(), keys: HashMap::new(), hks: vec![], loaded: false, hidden, cfg, tx, apps: apps::start(px.clone()), px, tray: None, engine: Some(engine), mic_muted: false, shown: false, sbk: (vec![], false), dropped: vec![], new: None, updated, updating: false, t0: std::time::Instant::now() };
+    let mut u = Ui { w, v, ctx, osd: None, osd_ready: false, osd_wait: None, hk: GlobalHotKeyManager::new().ok(), keys: HashMap::new(), hks: vec![], loaded: false, hidden, cfg, tx, apps: apps::start(px.clone()), px, tray: None, engine: Some(engine), mic_muted: false, shown: false, sbk: (vec![], false, false), dropped: vec![], new: None, updated, updating: false, t0: std::time::Instant::now() };
     u.autostart();
     u.bind();
     u.tray();
@@ -441,8 +450,8 @@ fn app(hidden: bool, updated: bool) {
                         let _ = u.tx.send(Msg::Ui(json!({"t": "act", "a": a})));
                     }
                 }
-                Ev::SbKeys(f, a) => {
-                    u.sbk = (f, a);
+                Ev::SbKeys(f, a, k) => {
+                    u.sbk = (f, a, k);
                     u.bind();
                 }
                 Ev::Act(a) => {
@@ -800,7 +809,8 @@ impl Ui {
         // أزرار الخانات تنسجل بس لو فيها صوت، عشان F1 وغيره يبقى شغال في باقي البرامج
         list.retain(|(a, _)| match a.strip_prefix("sb:").and_then(|n| n.parse::<usize>().ok()) {
             Some(i) => self.sbk.1 || self.sbk.0.get(i).copied().unwrap_or(false),
-            None => true,
+            // وزر آخر الثواني بس لو هي شغالة
+            None => a != "sbback" || self.sbk.2,
         });
         if self.sbk.1 {
             list.push(("sbesc".into(), "Escape".into()));
