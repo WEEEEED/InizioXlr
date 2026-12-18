@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.9.1",
+    "ar": ["المكسر الصغير: خانة البرامج تحت صار فيها الشات والميوزك والسيستم بس", "المكسر الكبير: كل الخانات موجودة مثل ما هي"],
+    "en": ["GoXLR Mini: the apps box at the bottom now has only Chat, Music and System", "Full-size GoXLR: every channel is still there, as before"]
+  },
+  {
     "v": "1.9.0",
     "ar": ["البرنامج صار أخف بكثير وهو جنب الساعة: إذا قفلت النافذة تنزل ذاكرته لأقل شي، وصوتك وأزرارك والساوند بورد تبقى شغالة مثل ما هي", "إذا فتحته من جنب الساعة يرجع على نفس الصفحة اللي كنت فيها"],
     "en": ["Much lighter next to the clock: when you close the window its memory drops to almost nothing, and your voice, buttons and Soundboard keep working", "Opening it from next to the clock brings back the page you were on"]
