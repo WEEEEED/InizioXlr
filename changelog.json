@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.8.1",
+    "ar": ["صار ينسمع صوتك في السماعة إذا حطيت المايك على السماعات في صفحة التوجيه. كانت المراقبة على صفر عند بعض الناس"],
+    "en": ["You hear yourself now when you send the mic to the headphones on the Routing page. Monitoring was at zero for some people"]
+  },
+  {
     "v": "1.8.0",
     "ar": ["صوت الهواء اللي كان يطلع من المايك يتصلح لحاله مع هذا التحديث", "بروفايلات المايك في صفحة المايك: اضغط أي بروفايل ويتغير ضبط المايك كامل، وتقدر تضيف وتحفظ وتنسخ وتحذف", "هي نفس بروفايلات GoXLR App، واللي تحفظه هنا يطلع هناك", "لو غيّرت شي وما حفظته يسألك قبل ما تبدّل البروفايل"],
     "en": ["The air noise some mics had is fixed by this update on its own", "Mic profiles on the Mic page: click one and the whole mic setup changes. You can add, save, copy and delete them", "They are the same profiles as in GoXLR App, what you save here shows up there", "If you changed something and didn't save it, you are asked before switching"]

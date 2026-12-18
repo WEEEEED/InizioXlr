@@ -196,6 +196,9 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         mic_file: None,
     };
     e.st.full.fix();
+    if e.st.mend_monitor() {
+        e.mark();
+    }
     e.mics_read();
     e.push_state();
     e.sb_boot();
@@ -1096,6 +1099,16 @@ impl Engine {
         }
         r
     }
+    /// يبي يسمع نفسه والمراقبة على صفر: نرفعها، وإلا ما يطلع له صوت
+    fn hear_me(&mut self) -> R {
+        if self.st.vol[MICMON] == 0 {
+            self.st.vol[MICMON] = 255;
+            if self.dev.is_some() {
+                self.send_vol(MICMON, 255)?;
+            }
+        }
+        Ok(())
+    }
     fn route(&mut self, i: usize) -> R {
         self.send_route(i)?;
         if i == 0 && self.fx_live {
@@ -1818,6 +1831,9 @@ impl Engine {
             "route" => {
                 let (i, o) = (u("i").min(7), u("o").min(5));
                 self.st.route[i][o] = m["v"].as_bool().unwrap_or(false);
+                if i == 0 && o == 0 && self.st.route[0][0] {
+                    self.hear_me()?;
+                }
                 if i == 7 {
                     self.st.sb.routed = true;
                     self.sb_mon_sync();
@@ -1836,6 +1852,9 @@ impl Engine {
             }
             "mictest" => {
                 self.mic_test = m["v"].as_bool().unwrap_or(false);
+                if self.mic_test {
+                    self.hear_me()?;
+                }
                 if connected {
                     self.route(0)?;
                 }
@@ -2115,6 +2134,9 @@ impl Engine {
             }
             ["mictest"] => {
                 self.mic_test = !self.mic_test;
+                if self.mic_test {
+                    self.hear_me()?;
+                }
                 if connected {
                     self.route(0)?;
                 }

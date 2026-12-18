@@ -162,6 +162,7 @@ pub struct State {
     pub sb: Sb,
     pub bright: bool, // كل لون بأقوى إضاءة في الجهاز
     pub full: crate::full::Full, // المكسر الكبير
+    pub mon_ok: bool, // مستوى المراقبة تصلّح
 }
 impl Default for State {
     fn default() -> Self {
@@ -177,7 +178,7 @@ impl Default for State {
         route[0][2] = true;
         State {
             faders: [mk(MIC), mk(MUSIC), mk(CHAT), mk(SYSTEM)],
-            vol: [200, 128, 128, 200, 200, 200, 255, 200, 200, 0, 230],
+            vol: [200, 128, 128, 200, 200, 200, 255, 200, 200, 255, 230],
             route,
             cough: Cough::default(),
             bleep: Btn::default(),
@@ -186,6 +187,7 @@ impl Default for State {
             anim: Anim::default(),
             mic: Mic::default(),
             mic_prof: None,
+            mon_ok: false,
             monitor: 0,
             source: String::new(),
             fx: crate::voice::Fx::default(),
@@ -533,6 +535,15 @@ impl State {
         self.mic = crate::micprof::read(path, &self.mic)?;
         self.mic_prof = path.file_name().map(|n| crate::micprof::stem(&n.to_string_lossy()).to_string());
         Ok(())
+    }
+
+    /// لين 1.8.0 كانت المراقبة تبدأ على صفر، فما يسمع نفسه حتى لو حط المايك على السماعات. ترجع 100% مرة وحدة مثل GoXLR App
+    pub fn mend_monitor(&mut self) -> bool {
+        let old = !std::mem::replace(&mut self.mon_ok, true);
+        if old && self.vol[MICMON] == 0 {
+            self.vol[MICMON] = 255;
+        }
+        old
     }
 
     /// أول تشغيل: ناخذ نفس إعدادات GoXLR App الحالية
