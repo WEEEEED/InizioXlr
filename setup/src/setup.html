@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --bg: #15181a; --box: #1c2123; --line: #2c3335; --teal: #59b1b6; --teal2: #7fd6da; --txt: #e7eceb; --dim: #93a0a1; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body { background: radial-gradient(120% 90% at 15% 110%, #16302f 0, transparent 55%), var(--bg); color: var(--txt); font: 15px/1.6 "Segoe UI", Tahoma, Arial, sans-serif; user-select: none; display: flex; flex-direction: column; }
+  button { font: inherit; border: 0; cursor: pointer; color: inherit; }
+  .bar { height: 46px; display: flex; align-items: center; padding: 0 10px 0 14px; border-bottom: 1px solid #22282a; flex: none; }
+  html[dir=ltr] .bar { padding: 0 14px 0 10px; }
+  .bar .nm { flex: 1; height: 100%; display: flex; align-items: center; gap: 10px; font-size: 13px; letter-spacing: 3px; color: #b8c2c2; direction: ltr; }
+  html[dir=rtl] .bar .nm { justify-content: flex-end; }
+  .bar .nm img { width: 20px; height: 20px; }
+  .bar button { height: 30px; min-width: 34px; padding: 0 10px; background: transparent; border-radius: 5px; color: #a7b2b2; font-size: 13px; font-weight: 600; }
+  .bar button:hover { background: #262d2f; color: #fff; } .bar .x:hover { background: #c83c40; }
+  .bar svg { width: 15px; height: 15px; display: block; margin: auto; }
+  main { flex: 1; display: grid; grid-template-columns: 176px 1fr; gap: 26px; padding: 26px 30px 22px; }
+  .side { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .side img { width: 150px; height: 150px; filter: drop-shadow(0 14px 26px rgba(0, 0, 0, .45)); }
+  .side small { color: var(--dim); font-size: 12px; }
+  .info { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  h1 { font-size: 34px; line-height: 1.1; font-weight: 800; letter-spacing: .5px; direction: ltr; }
+  html[dir=rtl] h1 { text-align: right; }
+  h1 b { color: var(--teal2); }
+  .sub { color: #b4bfbf; }
+  .box { display: flex; gap: 12px; align-items: flex-start; border-radius: 6px; padding: 11px 14px; font-size: 13.5px; line-height: 1.55; }
+  .box svg { width: 24px; height: 24px; flex: none; margin-top: 1px; }
+  .box b { display: block; }
+  .warn { background: #2b2614; border: 1px solid #6f5a1c; color: #d9d2bd; } .warn svg, .warn b { color: #f0b73f; }
+  .need { background: #2c1a1b; border: 1px solid #7a3335; color: #dcc3c3; } .need svg, .need b { color: #ff8a8d; }
+  .chk { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; cursor: pointer; width: fit-content; }
+  .chk input { appearance: none; width: 20px; height: 20px; border: 2px solid #566163; border-radius: 4px; background: #1a1f21; display: grid; place-items: center; margin: 0; cursor: pointer; transition: .15s; }
+  .chk input:checked { background: var(--teal); border-color: var(--teal); }
+  .chk input:checked::after { content: ''; width: 9px; height: 5px; border: solid #10201f; border-width: 0 0 3px 3px; transform: translateY(-1px) rotate(-45deg); }
+  .act { display: flex; gap: 10px; align-items: center; margin-top: auto; }
+  .go { height: 48px; padding: 0 30px; border-radius: 5px; background: var(--teal); color: #0e1b1b; font-weight: 800; font-size: 16px; transition: filter .15s; }
+  .go:hover { filter: brightness(1.12); } .go.red { background: #d9474b; color: #fff; }
+  .no { height: 48px; padding: 0 18px; border-radius: 5px; background: #232a2c; color: #b4bfbf; font-weight: 600; } .no:hover { background: #3a2224; color: #ff9a9c; } .no.plain:hover { background: #2c3436; color: #fff; }
+  .prog { margin-top: auto; }
+  .prog p { font-weight: 600; margin-bottom: 9px; }
+  .track { height: 10px; border-radius: 5px; background: #23292b; overflow: hidden; }
+  .track i { display: block; height: 100%; width: 0; border-radius: 5px; background: linear-gradient(90deg, #3f8f96, var(--teal2)); transition: width .35s ease; }
+  html[dir=rtl] .track i { background: linear-gradient(270deg, #3f8f96, var(--teal2)); }
+  .ok { display: flex; align-items: center; gap: 14px; }
+  .ok svg { width: 46px; height: 46px; color: var(--teal2); } .ok.bad svg { color: #ff8a8d; }
+  .ok path { stroke-dasharray: 60; animation: draw .6s .1s ease both; } @keyframes draw { from { stroke-dashoffset: 60; } to { stroke-dashoffset: 0; } }
+  .ok b { font-size: 20px; display: block; } .ok span { color: #b4bfbf; font-size: 14px; }
+  .up > * { animation: up .5s cubic-bezier(.2, .8, .2, 1) both; } .up > :nth-child(2) { animation-delay: .06s; } .up > :nth-child(3) { animation-delay: .12s; } .up > :nth-child(4) { animation-delay: .18s; } .up > :nth-child(5) { animation-delay: .24s; } .up > :nth-child(6) { animation-delay: .3s; }
+  @keyframes up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="nm" id="drag"><img src="%ICON%" alt=""><span id="nm"></span></div>
+  <button id="lang"></button>
+  <button id="min"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 8h9"/></svg></button>
+  <button class="x" id="cls"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+</div>
+<main>
+  <div class="side"><img src="%ICON%" alt=""><small id="ver"></small></div>
+  <div class="info up" id="info"></div>
+</main>
+<script>
+const B = /*BOOT*/null;
+const N = 'W' + 'E'.repeat(4) + 'D';
+const T = {
+  ar: {
+    other: 'English', ver: 'الإصدار', sub: 'برنامج يتحكم بمكسر GoXLR و GoXLR Mini بدل البرنامج الرسمي.',
+    warn: 'بس للي عنده مكسر GoXLR', warn2: 'إذا ما عندك جهاز GoXLR أو GoXLR Mini لا تثبّته، ما راح يسوي لك شي.',
+    need: 'ما لقيت برنامج GoXLR الرسمي', need2: 'ثبّته أول، لأن البرنامج يحتاج تعريف الجهاز اللي معه.',
+    desk: 'حط اختصار على سطح المكتب', go: 'ثبّت', upd: 'حدّث', rm: 'شيله', busy: 'جالس يثبّت…', rmbusy: 'جالس يشيله…',
+    done: 'تم التثبيت', done2: 'بياخذ إعداداتك من برنامج GoXLR الرسمي أول مرة تفتحه.', open: 'افتح البرنامج', close: 'سكّر',
+    rmq: 'تبي تشيل البرنامج؟', rmq2: 'بينحذف البرنامج وإعداداته، وبيرجع برنامج GoXLR الرسمي يشتغل بداله.', cancel: 'لا، خله',
+    gone: 'انشال البرنامج', gone2: 'ما بقى منه شي على جهازك.',
+    err: 'ما كمّل', busyE: 'البرنامج شغّال وما رضى يسكّر. سكّره من جنب الساعة وجرّب مرة ثانية.', writeE: 'ما قدرت أكتب الملفات على جهازك. جرّب مرة ثانية.', again: 'جرّب مرة ثانية'
+  },
+  en: {
+    other: 'عربي', ver: 'Version', sub: 'An app that runs your GoXLR or GoXLR Mini in place of the official one.',
+    warn: 'Only for people who have a GoXLR', warn2: 'If you don\'t have a GoXLR or a GoXLR Mini, don\'t install it: it won\'t do anything for you.',
+    need: 'The official GoXLR App isn\'t installed', need2: 'Install it first: this app needs the device driver that comes with it.',
+    desk: 'Put a shortcut on the Desktop', go: 'Install', upd: 'Update', rm: 'Remove', busy: 'Installing…', rmbusy: 'Removing…',
+    done: 'Installed', done2: 'It takes your settings from the official GoXLR App the first time you open it.', open: 'Open the app', close: 'Close',
+    rmq: 'Remove the app?', rmq2: 'The app and its settings are deleted, and the official GoXLR App runs again in its place.', cancel: 'No, keep it',
+    gone: 'The app is gone', gone2: 'Nothing of it is left on your PC.',
+    err: 'It didn\'t finish', busyE: 'The app is running and didn\'t close. Close it next to the clock and try again.', writeE: 'Couldn\'t write the files on your PC. Try again.', again: 'Try again'
+  }
+};
+const $ = (id) => document.getElementById(id);
+const send = (m) => window.ipc && window.ipc.postMessage(JSON.stringify(m));
+const tri = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg>';
+const tick = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5L19.5 7"/></svg>';
+const cross = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+let L = B.lang, view = B.mode === 'remove' ? 'ask' : 'start', pct = 0, act = 'install', err = null, desk = true;
+function paint(fresh) {
+  const t = T[L];
+  document.documentElement.lang = L; document.documentElement.dir = L === 'ar' ? 'rtl' : 'ltr';
+  $('nm').innerHTML = N + 'X' + 'lr'; $('lang').textContent = t.other; $('ver').textContent = `${t.ver} ${B.ver}`;
+  const h1 = `<h1>${N}<b>X</b>lr</h1>`;
+  const box = (c, a, b) => `<div class="box ${c}">${tri}<div><b>${a}</b>${b}</div></div>`;
+  let s = '';
+  if (view === 'start') {
+    s = h1 + `<p class="sub">${t.sub}</p>` + box('warn', t.warn, t.warn2) + (B.driver ? '' : box('need', t.need, t.need2))
+      + `<label class="chk"><input type="checkbox" id="desk" ${desk ? 'checked' : ''}><span>${t.desk}</span></label>`
+      + `<div class="act"><button class="go" id="go">${B.installed ? t.upd : t.go}</button>${B.installed ? `<button class="no" id="rm">${t.rm}</button>` : ''}</div>`;
+  } else if (view === 'ask') {
+    s = h1 + `<p class="sub"><b>${t.rmq}</b><br>${t.rmq2}</p><div class="act"><button class="go red" id="yes">${t.rm}</button><button class="no plain" id="no">${t.cancel}</button></div>`;
+  } else if (view === 'busy') {
+    s = h1 + `<p class="sub">${t.sub}</p><div class="prog"><p>${act === 'remove' ? t.rmbusy : t.busy}</p><div class="track"><i id="fill" style="width:${pct}%"></i></div></div>`;
+  } else {
+    const bad = !!err;
+    const [a, b] = bad ? [t.err, err === 'busy' ? t.busyE : t.writeE] : act === 'remove' ? [t.gone, t.gone2] : [t.done, t.done2];
+    s = h1 + `<div class="ok${bad ? ' bad' : ''}">${bad ? cross : tick}<div><b>${a}</b><span>${b}</span></div></div><div class="act">`
+      + (bad ? `<button class="go" id="again">${t.again}</button>` : act === 'remove' ? '' : `<button class="go" id="open">${t.open}</button>`)
+      + `<button class="no plain" id="bye">${t.close}</button></div>`;
+  }
+  const box2 = $('info');
+  box2.innerHTML = s;
+  box2.classList.toggle('up', !!fresh);
+  if (fresh) { box2.classList.remove('up'); void box2.offsetWidth; box2.classList.add('up'); }
+  const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
+  on('go', () => start('install')); on('rm', () => { view = 'ask'; paint(true); });
+  on('yes', () => start('remove')); on('no', () => { if (B.mode === 'remove') send({ cmd: 'close' }); else { view = 'start'; paint(true); } });
+  on('again', () => start(act)); on('open', () => send({ cmd: 'open' })); on('bye', () => send({ cmd: 'close' }));
+  if ($('desk')) $('desk').onchange = (e) => { desk = e.target.checked; };
+}
+function start(a) { act = a; pct = 0; err = null; view = 'busy'; paint(true); send({ cmd: a, desk, lang: L }); }
+function step(p) { pct = p; const f = $('fill'); if (f) f.style.width = p + '%'; }
+function finished(a, e) { setTimeout(() => { act = a; err = e; view = 'done'; if (!e) B.installed = a === 'install'; paint(true); }, 350); }
+$('lang').onclick = () => { L = L === 'ar' ? 'en' : 'ar'; paint(false); };
+$('min').onclick = () => send({ cmd: 'min' });
+$('cls').onclick = () => { if (view !== 'busy') send({ cmd: 'close' }); };
+$('drag').onmousedown = (e) => { if (e.button === 0) send({ cmd: 'drag' }); };
+window.onkeydown = (e) => { if (e.key === 'Escape' && view !== 'busy') send({ cmd: 'close' }); };
+window.oncontextmenu = (e) => e.preventDefault();
+paint(true);
+</script>
+</body>
+</html>
