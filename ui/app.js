@@ -160,6 +160,7 @@ const L = {
     reconnect: 'أعد الاتصال', reapply: 'أعد إرسال الإعدادات', datadir: 'مجلد الإعدادات', sound: 'إعدادات الصوت', quit: 'سكّر InizioXlr', ver: 'الإصدار',
     st: { search: 'يدور على الجهاز', official: 'GoXLR App شغال', closing: 'يسكر GoXLR App', driver: 'تعريف GoXLR مو موجود', nodevice: 'الجهاز مو موصول', error: 'تعذر الاتصال', lost: 'انقطع الاتصال', ok: 'متصل' },
     close_off: 'سكّره', retry: 'حاول مرة ثانية',
+    upd_b: 'تحديث', upd_t: 'فيه تحديث جديد', upd_n: 'ينزل ويفتح لحاله في ثواني، وإعداداتك تبقى مثل ما هي.', upd_go: 'حدّث الحين', upd_dl: 'ينزّل التحديث', upd_re: 'يفتح النسخة الجديدة', upd_ok: 'تحدّث البرنامج، استمتع بالجديد', upd_none: 'عندك آخر نسخة', upd_chk: 'شيك على تحديث', upd_net: 'ما نزل التحديث. تأكد من النت وجرّب مرة ثانية.', upd_write: 'ما قدرنا نبدّل ملف البرنامج. سكّره وثبّته من جديد من صفحته.',
     bn: {
       official: ['البرنامج الرسمي ماسك الجهاز', 'سكّره عشان InizioXlr يتحكم بالجهاز'],
       closing: ['يسكر GoXLR App', 'لحظة ويتصل بالجهاز'],
@@ -242,6 +243,7 @@ const L = {
     reconnect: 'Reconnect', reapply: 'Resend settings', datadir: 'Settings folder', sound: 'Sound settings', quit: 'Quit InizioXlr', ver: 'Version',
     st: { search: 'Looking for the device', official: 'GoXLR App is running', closing: 'Closing GoXLR App', driver: 'GoXLR driver missing', nodevice: 'Device not plugged in', error: 'Could not connect', lost: 'Connection lost', ok: 'Connected' },
     close_off: 'Close it', retry: 'Try again',
+    upd_b: 'Update', upd_t: 'A new update is here', upd_n: 'It downloads and opens by itself in seconds, and your settings stay as they are.', upd_go: 'Update now', upd_dl: 'Downloading the update', upd_re: 'Opening the new version', upd_ok: 'Updated, enjoy what is new', upd_none: 'You have the newest version', upd_chk: 'Check for updates', upd_net: 'The update did not download. Check your connection and try again.', upd_write: 'The app file could not be replaced. Quit the app and install it again from its page.',
     bn: {
       official: ['The official app holds the device', 'Close it so InizioXlr can take control'],
       closing: ['Closing GoXLR App', 'Connecting in a moment'],
@@ -480,6 +482,7 @@ function shell() {
   const top = $('#top');
   top.innerHTML = `<div class="logo"><div class="wm"><b>Inizio</b><em>X</em><b>LR</b></div></div>
     <div class="drag"></div>
+    <button class="updb" hidden>${ic('import')}<span>${esc(t('upd_b'))}</span></button>
     <div class="tsw lng" title="${esc(t('lang'))}">${ic('globe')}<button data-l="ar">${L.ar.lang_ar}</button><button data-l="en">${L.en.lang_en}</button></div>
     <button class="skb" data-popsrc title="${esc(t('skins_n'))}">${ic('palette')}<span>${esc(t('skins'))}</span></button>
     <div class="tsw thm2" title="${esc(t('mode'))}"><button data-th="dark" title="${esc(t('dark'))}">${ic('moon')}</button><button data-th="light" title="${esc(t('lightm'))}">${ic('sun')}</button></div>
@@ -488,6 +491,7 @@ function shell() {
   $$('[data-l]', top).forEach(b => b.onclick = () => setLang(b.dataset.l));
   $$('[data-th]', top).forEach(b => b.onclick = e => setTheme(b.dataset.th, e));
   $('.skb', top).onclick = e => skinPop(e.currentTarget);
+  $('.updb', top).onclick = () => updOpen(true);
   top.onmousedown = e => { if (e.button === 0 && !e.target.closest('button,.tsw')) post({ t: 'win', a: 'drag' }); };
   top.ondblclick = e => { if (!e.target.closest('button,.tsw')) post({ t: 'win', a: 'max' }); };
   $$('#edges i').forEach(i => i.onmousedown = e => { if (e.button === 0) post({ t: 'win', a: i.dataset.d }); });
@@ -496,7 +500,7 @@ function shell() {
   $$('.tab', tabs).forEach(b => b.onclick = () => go(b.dataset.p));
   $('#dkt').onclick = () => { const h = !document.body.classList.contains('nodeck'); store('deck', h ? '0' : '1'); document.body.classList.toggle('nodeck', h); deckBtn(); };
   $('#sb').innerHTML = `<div class="sst"><span class="dot"></span><span class="tx"></span></div><div class="hint"></div><div class="vr">InizioXlr</div>`;
-  topState(); deckBtn(); status(); hint(); tabi(true);
+  topState(); deckBtn(); status(); hint(); tabi(true); updPaint();
 }
 function topState() {
   $$('#top [data-l]').forEach(b => b.classList.toggle('on', b.dataset.l === (C.lang === 'en' ? 'en' : 'ar')));
@@ -2093,7 +2097,7 @@ function pSettings() {
     const dl = $('.info', dev); if (dl.innerHTML !== h) dl.innerHTML = h;
   });
   const br = $('.btns', dev);
-  [['refresh', t('reconnect'), () => post({ t: 'retry' })], ['import', t('reapply'), () => { post({ t: 'reapply' }); toast(t('done')); }], ['folder', t('datadir'), () => post({ t: 'open', u: 'data' })], ['vol', t('sound'), () => post({ t: 'open', u: 'sound' })], ['power', t('quit'), () => post({ t: 'quit' })]].forEach(([i, l, f]) => { const b = el(`<button class="btn sm">${ic(i)}${esc(l)}</button>`); b.onclick = f; br.appendChild(b); });
+  [['refresh', t('reconnect'), () => post({ t: 'retry' })], ['import', t('reapply'), () => { post({ t: 'reapply' }); toast(t('done')); }], ['folder', t('datadir'), () => post({ t: 'open', u: 'data' })], ['vol', t('sound'), () => post({ t: 'open', u: 'sound' })], ['import', t('upd_chk'), () => post({ t: 'upd' })], ['power', t('quit'), () => post({ t: 'quit' })]].forEach(([i, l, f]) => { const b = el(`<button class="btn sm">${ic(i)}${esc(l)}</button>`); b.onclick = f; br.appendChild(b); });
   right.appendChild(dev);
   g.appendChild(right);
   root.appendChild(g);
@@ -2152,6 +2156,43 @@ window.W = m => { document.body.classList.toggle('max', !!m); const b = $('#mxb'
 window.PROFILES = p => { P = p; if (S && booted) render(false, page !== 'settings'); };
 window.TOAST = k => toast(t(k));
 
+// ---------- التحديثات ----------
+let NEW = null, UPS = null, updNo = ''; // النسخة الجديدة، وين وصل تنزيلها، والنسخة اللي قال لها "بعدين"
+window.UPD = (n, open) => { NEW = n; updPaint(); if (open || n.version !== updNo) updOpen(open); };
+window.UPD_AT = s => { UPS = s; updPaint(); if (s.err) updOpen(true); };
+window.UPD_NONE = () => toast(t('upd_none'));
+window.UPD_DONE = () => setTimeout(() => toast(t('upd_ok')), 1800);
+function updOpen(force) {
+  if (!NEW || $('#upd')) return;
+  // بعد شاشة البداية، وما يطلع فوق نافذة ثانية
+  if (!booted || $('#mset') || $('#ask')) { setTimeout(() => updOpen(force), 900); return; }
+  if (!force && NEW.version === updNo) return;
+  const a = el('<div id="upd" tabindex="-1"></div>'); document.body.appendChild(a); a.offsetWidth; a.classList.add('in');
+  a.onkeydown = e => { if (e.key === 'Escape') updClose(); };
+  updPaint(); a.focus({ preventScroll: true });
+}
+function updClose() {
+  const a = $('#upd'); if (!a || (UPS && !UPS.err)) return;
+  updNo = NEW.version; UPS = null; a.classList.remove('in'); setTimeout(() => a.remove(), 220);
+}
+function updPaint() {
+  const b = $('#top .updb'); if (b) b.hidden = !NEW;
+  const a = $('#upd'); if (!a || !NEW) return;
+  const busy = UPS && !UPS.err, log = NEW.log || [], en = C.lang === 'en';
+  const h = JSON.stringify([NEW.version, C.lang, !!busy, UPS && UPS.err]);
+  if (a.dataset.h !== h) {
+    a.dataset.h = h;
+    const list = log.map(e => `<section><small dir="ltr">${esc(e.v)}</small><ul>${((en ? e.en : e.ar) || e.ar || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>`).join('');
+    const note = busy ? t('upd_dl') : UPS && UPS.err ? t('upd_' + UPS.err) : t('upd_n');
+    const foot = busy ? '<div class="msp"><i></i></div>' : `<div class="db"><span class="sp"></span><button class="btn sm no">${esc(t('later'))}</button><button class="btn sm pri yes">${esc(t('upd_go'))}</button></div>`;
+    a.innerHTML = `<div class="dlg"><div class="dh">${ic('import')}<b>${esc(t('upd_t'))}</b></div>${list ? `<div class="ul">${list}</div>` : ''}<p class="${UPS && UPS.err ? 'bad' : ''}">${esc(note)}</p>${foot}</div>`;
+    const y = $('.yes', a), n = $('.no', a);
+    if (y) y.onclick = () => { UPS = { p: 0 }; updPaint(); post({ t: 'upd', go: true }); };
+    if (n) n.onclick = updClose;
+  }
+  if (busy) { $('.msp i', a).style.width = (UPS.p || 0) + '%'; if (UPS.p >= 100) $('p', a).textContent = t('upd_re'); }
+}
+
 window.addEventListener('resize', () => { tabi(true); if (popEl) closePop(); });
 document.addEventListener('contextmenu', e => { if (!e.target.closest('input')) e.preventDefault(); });
 
@@ -2185,11 +2226,13 @@ function mock(m) {
       { const z = mockState(); if (q.get('full')) while (z.sb.slots.length < 12) z.sb.slots.push({ name: '', file: '', gain: 100 }); ST(z); }
       DEV(q.get('dev') ? { conn: false, msg: q.get('dev') } : { conn: true, msg: 'ok', mini: !q.get('full'), serial: 'S000000000000', made: '2020-07-23', model: 'GoXLRMini', fw: '1.2.1.49', drv: '5.12.0', anim: true, mix2: false });
       if (q.get('page')) setTimeout(() => go(q.get('page')), 50);
+      if (q.get('upd')) setTimeout(() => UPD({ version: '1.8.0', log: [{ v: '1.8.0', ar: ['ثيمات جديدة للمكسر الكبير', 'الساوند بورد يشتغل أسرع'], en: ['New themes for the full-size GoXLR', 'The soundboard starts faster'] }, { v: '1.7.1', ar: ['إصلاح مغيّر الصوت مع بعض التعريفات'], en: ['Voice changer fixed with some drivers'] }] }), 100);
       if (q.get('ask')) setTimeout(() => { S.pend = { file: 'rec-x.wav', secs: 3.4 }; S.ask = true; ST(S); }, 200);
       if (q.get('rec')) setTimeout(() => { S.rec_on = true; S.rec_ms = 7400; ST(S); }, 200);
       let ph = 0; setInterval(() => { ph += .15; const v = -38 + Math.sin(ph) * 14 + Math.random() * 6; LV(v, S.fx_live ? v + 8 : -72); }, 33);
     }, 30);
-  } else if (m.t === 'cfg') { C[m.k] = m.v; }
+  } else if (m.t === 'upd') { if (!m.go) return UPD_NONE(); let p = 0; const i = setInterval(() => { UPD_AT({ p: p += 10 }); if (p >= 100) clearInterval(i); }, 120); }
+  else if (m.t === 'cfg') { C[m.k] = m.v; }
   else if (m.t === 'skin') { C.skin = m.v; }
   else if (m.t === 'assign') { S.faders[m.f].ch = m.ch; ST(S); }
   else if (m.t === 'fx') { setTimeout(() => { S.fx_live = m.on; ST(S); }, 600); }

@@ -4,10 +4,12 @@ mod full;
 mod goxlr;
 mod mouse;
 mod names;
+mod net;
 mod sb;
 mod state;
 mod sys;
 mod tusb;
+mod update;
 mod voice;
 
 use engine::Msg;
@@ -44,6 +46,12 @@ pub enum Ev {
     /// زر ماوس مربوط بأمر
     Act(String),
     Drop(Vec<std::path::PathBuf>, i32, i32),
+    /// نسخة جديدة نزلت في القيت هوب
+    New(Value),
+    /// النسخة الجديدة صارت مكان هذي (الملف القديم)، أو ليش ما ضبطت
+    Swapped(Result<std::path::PathBuf, &'static str>),
+    /// جواب زر "شيك على تحديث"
+    Looked(Option<Value>),
 }
 pub type Proxy = EventLoopProxy<Ev>;
 
@@ -261,12 +269,16 @@ fn main() {
     if a.first().map(String::as_str) == Some("--sbtest") {
         return sb::selftest(&a[1..]);
     }
+    let updated = a.iter().any(|x| x == "--updated");
+    if updated {
+        update::wait_old(&tag());
+    }
     if running() {
         signal(&format!("{}Show", tag()));
         return;
     }
     come_over();
-    app(a.iter().any(|x| x == "--hidden"));
+    app(a.iter().any(|x| x == "--hidden"), updated);
 }
 
 /// فحص سريع للجهاز من سطر الأوامر (للتجربة)
@@ -324,9 +336,14 @@ struct Ui {
     shown: bool,
     sbk: (Vec<bool>, bool),
     dropped: Vec<std::path::PathBuf>,
+    /// نسخة جديدة تنتظر
+    new: Option<Value>,
+    updated: bool,
+    updating: bool,
+    t0: std::time::Instant,
 }
 
-fn app(hidden: bool) {
+fn app(hidden: bool, updated: bool) {
     let el: EventLoop<Ev> = EventLoopBuilder::with_user_event().build();
     let px = el.create_proxy();
     let (cfg, first) = load_cfg();
@@ -381,10 +398,11 @@ fn app(hidden: bool) {
             let _ = p2.lock().unwrap().send_event(Ev::Hot(e.id()));
         }
     }));
-    let mut u = Ui { w, v, ctx, osd: None, osd_ready: false, osd_wait: None, hk: GlobalHotKeyManager::new().ok(), keys: HashMap::new(), hks: vec![], loaded: false, hidden, cfg, tx, px, tray: None, engine: Some(engine), mic_muted: false, shown: false, sbk: (vec![], false), dropped: vec![] };
+    let mut u = Ui { w, v, ctx, osd: None, osd_ready: false, osd_wait: None, hk: GlobalHotKeyManager::new().ok(), keys: HashMap::new(), hks: vec![], loaded: false, hidden, cfg, tx, px, tray: None, engine: Some(engine), mic_muted: false, shown: false, sbk: (vec![], false), dropped: vec![], new: None, updated, updating: false, t0: std::time::Instant::now() };
     u.autostart();
     u.bind();
     u.tray();
+    update::watch(u.px.clone());
     el.run(move |e, t, cf| {
         *cf = ControlFlow::Wait;
         match e {
@@ -428,6 +446,24 @@ fn app(hidden: bool) {
                 Ev::Drop(p, x, y) => {
                     u.dropped = p;
                     u.js(&format!("DROP({x},{y})"));
+                }
+                Ev::New(n) => u.found(n),
+                Ev::Looked(n) => match n {
+                    Some(n) => {
+                        u.new = Some(n);
+                        u.push_new(true);
+                    }
+                    None => u.js("UPD_NONE()"),
+                },
+                Ev::Swapped(r) => {
+                    // تفتح مثل ما كانت هذي: قدام الشخص أو مخفية
+                    match r.and_then(|old| update::start(&old, !u.w.is_visible()).then_some(()).ok_or("write")) {
+                        Ok(()) => u.quit(cf),
+                        Err(e) => {
+                            u.updating = false;
+                            u.js(&format!("UPD_AT({})", json!({ "err": e })));
+                        }
+                    }
                 }
                 Ev::Menu(m) => match m.as_str() {
                     "open" => u.show(),
@@ -482,6 +518,22 @@ impl Ui {
             }
         }
     }
+    /// نسخة جديدة: لو البرنامج اشتغل مع ويندوز وما انفتحت نافذته للحين يحدّث نفسه بهدوء، وإلا يطلع الشباك
+    fn found(&mut self, n: Value) {
+        self.new = Some(n.clone());
+        // بعد أول دقايق ما يعيد تشغيل نفسه لحاله: يمكن الشخص في بث. ونسخة توها جاية من تحديث ما تحدّث نفسها مرة ثانية
+        if self.hidden && !self.updated && !self.updating && self.t0.elapsed() < Duration::from_secs(240) {
+            self.updating = true;
+            update::go(self.px.clone(), n, true);
+        } else {
+            self.push_new(false);
+        }
+    }
+    fn push_new(&self, open: bool) {
+        if let Some(n) = &self.new {
+            self.js(&format!("UPD({n},{open})"));
+        }
+    }
     fn save_window(&self) {
         let (p, s) = (self.w.outer_position().unwrap_or_default(), self.w.inner_size());
         if !self.w.is_maximized() && !self.w.is_minimized() && self.w.is_visible() {
@@ -524,6 +576,7 @@ impl Ui {
             let _ = self.v.focus();
         }
         self.js("VIS(true)");
+        self.push_new(false);
         let _ = self.tx.send(Msg::Visible(true));
     }
     fn autostart(&self) {
@@ -548,6 +601,10 @@ impl Ui {
                 let (p, mp, last, last_mic) = state::list_official();
                 let i = json!({"cfg": self.cfg, "ver": env!("CARGO_PKG_VERSION"), "profiles": p, "mics": mp, "last": last, "last_mic": last_mic});
                 self.js(&format!("INIT({i})"));
+                if self.updated {
+                    self.js("UPD_DONE()");
+                }
+                self.push_new(false);
                 let _ = self.tx.send(Msg::Ui(json!({"t": "push"})));
                 let _ = self.tx.send(Msg::Ui(json!({"t": "cfgdev", "takeover": self.cfg.takeover, "step": self.cfg.step})));
                 if !self.hidden {
@@ -638,6 +695,20 @@ impl Ui {
                 }
             },
             "quit" => self.quit(cf),
+            // التحديث: "go" ينزّله، وغيرها يسأل الحين
+            "upd" => {
+                if m["go"] == true {
+                    if let Some(n) = self.new.clone().filter(|_| !self.updating) {
+                        self.updating = true;
+                        update::go(self.px.clone(), n, false);
+                    }
+                } else {
+                    let px = self.px.clone();
+                    std::thread::spawn(move || {
+                        let _ = px.send_event(Ev::Looked(update::look()));
+                    });
+                }
+            }
             "osdready" => {
                 self.osd_ready = true;
                 if let Some(s) = self.osd_wait.take() {

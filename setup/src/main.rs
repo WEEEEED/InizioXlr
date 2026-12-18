@@ -1,14 +1,19 @@
 //! InizioXlr-Setup.exe: puts the app in %LOCALAPPDATA%\InizioXlr (the same place the Inizio launcher uses),
 //! makes its shortcuts, registers it in "Installed apps" and starts it. Run with --uninstall (that's what
 //! Windows does from "Installed apps") it removes everything again and gives the official app its place back.
+//! The app is inside this file, but a setup file can be old: the newest one comes from GitHub, and the one inside is
+//! for a PC that can't reach it.
 //! WXLR_SETUP_ROOT keeps everything inside a test folder and never touches the real app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 #[path = "../../src/names.rs"]
 mod names;
+#[path = "../../src/net.rs"]
+mod net;
 
 use names::{Places, NAME, RUN};
 use serde_json::{json, Value};
+use std::borrow::Cow;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -111,14 +116,40 @@ fn put(to: &Path, data: &[u8]) -> Result<(), &'static str> {
     Err("busy")
 }
 
+/// The newest app and its version.
+fn newest(step: &dyn Fn(u32)) -> (Cow<'static, [u8]>, String) {
+    let inside = (Cow::Borrowed(APP), VER.to_string());
+    // a first try that fails is made once more: whoever installs shouldn't have to update straight after
+    let Some(n) = net::newest().or_else(|| {
+        thread::sleep(Duration::from_secs(2));
+        net::newest()
+    }) else {
+        return inside;
+    };
+    let v = n["version"].as_str().unwrap_or("").to_string();
+    if !net::newer(&v, VER) {
+        return inside;
+    }
+    let mut last = 0;
+    let got = net::exe(&n, &mut |a, b| {
+        let p = if b > 0 { (a * 8 / b) as u32 } else { 0 };
+        if p > last {
+            last = p;
+            step(8 + p * 2);
+        }
+    });
+    got.map_or(inside, |b| (Cow::Owned(b), v))
+}
+
 fn install(at: &At, desk: bool, lang: &str, step: &dyn Fn(u32)) -> Result<(), &'static str> {
     step(8);
+    let (app, ver) = newest(step);
     if !at.test && !quit_app() {
         return Err("busy");
     }
     step(25);
     fs::create_dir_all(&at.dir).map_err(|_| "write")?;
-    put(&at.exe(), APP)?;
+    put(&at.exe(), &app)?;
     step(55);
     if let Ok(me) = env::current_exe() {
         if me != at.unexe() {
@@ -147,10 +178,10 @@ fn install(at: &At, desk: bool, lang: &str, step: &dyn Fn(u32)) -> Result<(), &'
         let _ = fs::write(at.data.join("ui.json"), r#"{"lang":"en"}"#);
     }
     if !at.test {
-        let size = (APP.len() / 1024) as u32;
+        let size = (app.len() / 1024) as u32;
         if let Ok((k, _)) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(uninst()) {
             let _ = k.set_value("DisplayName", &NAME);
-            let _ = k.set_value("DisplayVersion", &VER);
+            let _ = k.set_value("DisplayVersion", &ver);
             let _ = k.set_value("Publisher", &"WEEEEED");
             let _ = k.set_value("DisplayIcon", &at.exe().display().to_string());
             let _ = k.set_value("InstallLocation", &at.dir.display().to_string());
