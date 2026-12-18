@@ -495,7 +495,7 @@ function shell() {
   tabs.innerHTML = '<i id="tabi"></i>' + NAV.map(([p, i]) => `<button class="tab" data-p="${p}">${ic(i)}<span>${esc(T().nav[p])}</span></button>`).join('') + `<div class="sp"></div><button class="dkt" id="dkt"></button>`;
   $$('.tab', tabs).forEach(b => b.onclick = () => go(b.dataset.p));
   $('#dkt').onclick = () => { const h = !document.body.classList.contains('nodeck'); store('deck', h ? '0' : '1'); document.body.classList.toggle('nodeck', h); deckBtn(); };
-  $('#sb').innerHTML = `<div class="sst"><span class="dot"></span><span class="tx"></span></div><div class="hint"></div><div class="vr">InizioXlr ${esc(VER)}</div>`;
+  $('#sb').innerHTML = `<div class="sst"><span class="dot"></span><span class="tx"></span></div><div class="hint"></div><div class="vr">InizioXlr</div>`;
   topState(); deckBtn(); status(); hint(); tabi(true);
 }
 function topState() {
@@ -2088,7 +2088,7 @@ function pSettings() {
   dev.appendChild(el('<dl class="info"></dl>'));
   dev.appendChild(el('<div class="row btns wrap"></div>'));
   bind(() => {
-    const rows = [[t('model'), D.conn ? (D.mini ? 'GoXLR Mini' : 'GoXLR') : '-'], [t('serial'), D.serial || '-'], [t('fw'), D.fw || '-'], [t('drv'), D.drv || '-'], [t('made'), D.made || '-'], [t('ver'), 'InizioXlr ' + VER], ['FX', 'Signalsmith Stretch \u00b7 MIT \u00b7 \u00a9 2025 Signalsmith Audio']];
+    const rows = [[t('model'), D.conn ? (D.mini ? 'GoXLR Mini' : 'GoXLR') : '-'], [t('serial'), D.serial || '-'], [t('fw'), D.fw || '-'], [t('drv'), D.drv || '-'], [t('made'), D.made || '-'], [t('ver'), VER], ['FX', 'Signalsmith Stretch \u00b7 MIT \u00b7 \u00a9 2025 Signalsmith Audio']];
     const h = rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('');
     const dl = $('.info', dev); if (dl.innerHTML !== h) dl.innerHTML = h;
   });
