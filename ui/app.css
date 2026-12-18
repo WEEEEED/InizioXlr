@@ -537,7 +537,7 @@ body.light .rtk:hover{background:rgba(0,0,0,.05)}
 #edges .n{top:0;left:8px;right:8px;height:5px;cursor:n-resize}#edges .s{bottom:0;left:8px;right:8px;height:5px;cursor:s-resize}
 #edges .e{right:0;top:8px;bottom:8px;width:5px;cursor:e-resize}#edges .w{left:0;top:8px;bottom:8px;width:5px;cursor:w-resize}
 #edges .ne{top:0;right:0;width:9px;height:9px;cursor:ne-resize}#edges .nw{top:0;left:0;width:9px;height:9px;cursor:nw-resize}
-#edges .se{bottom:0;right:0;width:9px;height:9px;cursor:se-resize}#edges .sw{bottom:0;left:0;width:9px;height:9px;cursor:sw-resize}
+#edges .se{bottom:0;right:0;width:9px;height:9px;cursor:se-resize}#edges .bl{bottom:0;left:0;width:9px;height:9px;cursor:sw-resize}
 body.max #edges{display:none}
 
 /* إيقاف الأنميشن */
