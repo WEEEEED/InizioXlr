@@ -99,13 +99,14 @@ function O(d){
   else if(k==='rec'){
     if(d.on){icon='rec';name=n.rec;r0=Date.now();val='0:00';keep=0;
       rt=setInterval(()=>{const x=Math.floor((Date.now()-r0)/1000);o.querySelector('.v').textContent=Math.floor(x/60)+':'+String(x%60).padStart(2,'0');},250);
-      o.querySelector('b').textContent=n.rec+(d.key?'  ·  '+kn(d.key)+' '+n.stopk:'');}
+      o.querySelector('b').textContent=n.rec+(d.key&&!d.pad?'  ·  '+kn(d.key)+' '+n.stopk:'');}
     else{icon='rec';name=n.saving;off=true;}
   }
   else if(k==='recput'){icon='check';name=n.put+' '+(kn(d.key)||(n.sb+' '+((d.i||0)+1)));}
   else if(k==='recerr'){icon='alert';name=d.why==='silent'?n.silent:n.recerr;off=true;}
   else if(k==='mictest'){icon='hp';val=off?n.off:n.on;}
   else if(k==='monitor'){icon='stream';val=off?n.off:n.on;}
+  else if(k==='hw'){icon='fx';name=d.name||'';val=off?n.off:n.on;}
   else if(k==='fx'){icon='fx';val=off?n.off:n.on;}
   else{icon=k==='mic'?(off?'micoff':'mic'):(off?'volx':(k==='headphones'?'hp':'vol'));bar=(d.v||0)/255;val=off?n.muted:Math.round((d.v||0)/2.55)+'%';}
   o.querySelector('.ic').innerHTML='<svg viewBox="0 0 24 24">'+I[icon]+'</svg>';

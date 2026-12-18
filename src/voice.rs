@@ -372,8 +372,39 @@ impl<T> At<T> for windows::core::Result<T> {
 struct Ep {
     dev: IMMDevice,
     state: DEVICE_STATE,
+    named: bool, // اسمها نفس الاسم اللي ندوره
 }
 
+/// قناة التسجيل ما اسمها Sample (في الميني مع التعريف الجديد صار اسمها VOD)
+pub static VOD: AtomicBool = AtomicBool::new(false);
+
+/// مكان القناة في التعريف: ثابت حتى لو الشخص غيّر اسمها في ويندوز أو الشركة غيّرته
+fn pin_of(capture: bool, want: &str) -> &'static str {
+    match (capture, want) {
+        (false, "System") => "pcm_out_01_c_00_",
+        (false, "Sample") => "pcm_out_01_c_08_",
+        (true, "Broadcast Stream Mix") => "pcm_in_01_c_00_",
+        (true, "Chat Mic") => "pcm_in_01_c_02_",
+        (true, "Sample") => "pcm_in_01_c_04_",
+        _ => "?",
+    }
+}
+/// 0 = مو هي، 1 = نفس المكان، 2 = نفس الاسم
+fn rank(capture: bool, want: &str, name: &str, desc: &str, ifn: &str, pin: &str) -> u8 {
+    let pin = pin.to_ascii_lowercase();
+    if !(name.contains("GoXLR") || ifn.contains("GoXLR") || pin.contains("vid_1220")) {
+        return 0;
+    }
+    if desc.trim().eq_ignore_ascii_case(want) || name.starts_with(&format!("{want} (")) {
+        2
+    } else if pin.contains(pin_of(capture, want)) {
+        1
+    } else {
+        0
+    }
+}
+
+const PIN: windows::Win32::Foundation::PROPERTYKEY = windows::Win32::Foundation::PROPERTYKEY { fmtid: GUID::from_u128(0x233164c8_1b2c_4c7d_bc68_b671687a2567), pid: 1 };
 unsafe fn prop(st: &windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore, k: &windows::Win32::Foundation::PROPERTYKEY) -> String {
     st.GetValue(k).map(|v| v.to_string()).unwrap_or_default()
 }
@@ -396,14 +427,18 @@ unsafe fn find_by(en: &IMMDeviceEnumerator, flow: EDataFlow, want: &str) -> Res<
         let name = prop(&st, &PKEY_Device_FriendlyName);
         let desc = prop(&st, &PKEY_Device_DeviceDesc);
         let ifn = prop(&st, &PKEY_DeviceInterface_FriendlyName);
-        let gox = name.contains("GoXLR") || ifn.contains("GoXLR");
-        let sample = desc.trim().eq_ignore_ascii_case(want) || name.starts_with(&format!("{want} ("));
-        if !(gox && sample) {
+        let pin = prop(&st, &PIN);
+        #[cfg(debug_assertions)]
+        let (name, desc) = if std::env::var_os("WXLR_NONAME").is_some() { (String::new(), String::new()) } else { (name, desc) };
+        let r = rank(flow == eCapture, want, &name, &desc, &ifn, &pin);
+        if r == 0 {
             continue;
         }
         let state = d.GetState().unwrap_or(DEVICE_STATE(0));
-        if best.as_ref().map_or(true, |b| b.state != DEVICE_STATE_ACTIVE) {
-            best = Some(Ep { dev: d, state });
+        // الاسم الصحيح أول، وبعده الشغالة
+        let score = |named: bool, s: DEVICE_STATE| (named as u8) * 2 + (s == DEVICE_STATE_ACTIVE) as u8;
+        if best.as_ref().is_none_or(|b| score(r == 2, state) > score(b.named, b.state)) {
+            best = Some(Ep { dev: d, state, named: r == 2 });
         }
     }
     Ok(best)
@@ -427,10 +462,24 @@ unsafe fn enable(id: PCWSTR) -> Res {
     hr.ok().at("visible")
 }
 
-/// يتأكد إن جهازين "Sample" شغالين، ويشغلهم لو كانوا مطفيين
+/// يتأكد إن قنوات "Sample" المطلوبة شغالة (تسجيل، تشغيل)، ويشغلها لو كانت مطفية
 pub unsafe fn ensure(en: &IMMDeviceEnumerator, stop: &AtomicBool) -> Res<(IMMDevice, IMMDevice)> {
+    let mut v = ensure_of(en, stop, &[eCapture, eRender])?;
+    let r = v.pop().ok_or("nosample")?;
+    let c = v.pop().ok_or("nosample")?;
+    Ok((c, r))
+}
+/// قناة التشغيل بس (الساوند بورد ما يحتاج التسجيل)
+pub unsafe fn ensure_out(en: &IMMDeviceEnumerator, stop: &AtomicBool) -> Res<IMMDevice> {
+    ensure_of(en, stop, &[eRender])?.pop().ok_or("nosample".into())
+}
+/// قناة التسجيل بس
+pub unsafe fn ensure_in(en: &IMMDeviceEnumerator, stop: &AtomicBool) -> Res<IMMDevice> {
+    ensure_of(en, stop, &[eCapture])?.pop().ok_or("nosample".into())
+}
+unsafe fn ensure_of(en: &IMMDeviceEnumerator, stop: &AtomicBool, flows: &[EDataFlow]) -> Res<Vec<IMMDevice>> {
     let mut turned = false;
-    for flow in [eCapture, eRender] {
+    for &flow in flows {
         match find(en, flow)? {
             None => return Err("nosample".into()),
             Some(ep) if ep.state != DEVICE_STATE_ACTIVE => {
@@ -445,21 +494,26 @@ pub unsafe fn ensure(en: &IMMDeviceEnumerator, stop: &AtomicBool) -> Res<(IMMDev
     }
     let until = Instant::now() + Duration::from_secs(if turned { 6 } else { 0 });
     loop {
-        let c = find(en, eCapture)?;
-        let r = find(en, eRender)?;
-        if let (Some(c), Some(r)) = (c, r) {
-            if c.state == DEVICE_STATE_ACTIVE && r.state == DEVICE_STATE_ACTIVE {
-                if turned {
-                    // أول مرة: الصوت كامل على الجهازين عشان مستوى صوتك ما يتغير
-                    for d in [&c.dev, &r.dev] {
-                        if let Ok(v) = d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
-                            let _ = v.SetMasterVolumeLevelScalar(1.0, std::ptr::null());
-                            let _ = v.SetMute(false, std::ptr::null());
-                        }
+        let mut got = vec![];
+        for &flow in flows {
+            if let Some(e) = find(en, flow)?.filter(|e| e.state == DEVICE_STATE_ACTIVE) {
+                if flow == eCapture {
+                    VOD.store(!e.named, Ordering::SeqCst);
+                }
+                got.push(e.dev);
+            }
+        }
+        if got.len() == flows.len() {
+            if turned {
+                // أول مرة: الصوت كامل على الجهازين عشان مستوى صوتك ما يتغير
+                for d in &got {
+                    if let Ok(v) = d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
+                        let _ = v.SetMasterVolumeLevelScalar(1.0, std::ptr::null());
+                        let _ = v.SetMute(false, std::ptr::null());
                     }
                 }
-                return Ok((c.dev, r.dev));
             }
+            return Ok(got);
         }
         if Instant::now() >= until {
             return Err("enable".into());
@@ -737,4 +791,41 @@ pub fn offline(a: &[String]) {
     println!("took {:?} for {:.1}s", t.elapsed(), x.len() as f32 / 48000.0);
     let out: Vec<u8> = x.iter().flat_map(|f| f.to_le_bytes()).collect();
     std::fs::write(&a[1], out).unwrap();
+}
+
+/// يطبع القنوات اللي لقيناها (نسخة المطور بس، ما يغير شي)
+#[cfg(debug_assertions)]
+pub fn channels() {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let Ok(en) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else { return };
+        for (flow, want) in [(eRender, "System"), (eRender, "Sample"), (eCapture, "Broadcast Stream Mix"), (eCapture, "Chat Mic"), (eCapture, "Sample")] {
+            match find_by(&en, flow, want) {
+                Ok(Some(e)) => println!("{want}: named={} state={} {}", e.named, e.state.0, e.dev.GetId().map(|p| p.to_string().unwrap_or_default()).unwrap_or_default()),
+                _ => println!("{want}: none"),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rank;
+    const P: &str = r"{2}.\\?\tusbaudio_enum#vid_1220&pid_8fe4&rev_0100&ks#8&d95b8a4&0&2#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\";
+    #[test]
+    fn channels_by_place() {
+        let dev = "TC-HELICON GoXLR Mini";
+        let pin = |x: &str| format!("{P}{x}");
+        // التعريف القديم
+        assert_eq!(rank(true, "Sample", "Sample (TC-HELICON GoXLR Mini)", "Sample", dev, &pin("pcm_in_01_c_04_sd3")), 2);
+        // الميني مع تعريف 5.57: نفس المكان بس اسمها VOD
+        assert_eq!(rank(true, "Sample", "VOD (TC-HELICON GoXLR Mini)", "VOD", dev, &pin("pcm_in_01_c_04_sd3")), 1);
+        // الكبير عنده الثنتين: VOD ما تنحسب لأنها بمكان ثاني
+        assert_eq!(rank(true, "Sample", "VOD (TC-HELICON GoXLR)", "VOD", "TC-HELICON GoXLR", &pin("pcm_in_01_c_23_sd4")), 0);
+        // شخص غيّر اسم القناة
+        assert_eq!(rank(false, "Sample", "Soundboard (TC-HELICON GoXLR Mini)", "Soundboard", dev, &pin("pcm_out_01_c_08_sd5")), 1);
+        assert_eq!(rank(false, "Sample", "Music (TC-HELICON GoXLR Mini)", "Music", dev, &pin("pcm_out_01_c_06_sd4")), 0);
+        // جهاز ثاني بنفس الاسم
+        assert_eq!(rank(false, "Sample", "Sample (Other)", "Sample", "Other", r"\\?\hdaudio#x"), 0);
+    }
 }

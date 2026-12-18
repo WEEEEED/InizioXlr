@@ -17,6 +17,9 @@ pub mod cmd {
     pub fn routing(id: u8) -> u32 { (0x804 << 12) | id as u32 }
     pub const COLOURS: u32 = 0x803 << 12;
     pub const BUTTONS: u32 = 0x808 << 12;
+    pub fn screen(f: usize) -> u32 { (0x802 << 12) | f as u32 }
+    pub fn dial(i: usize) -> u32 { (0x80a << 12) | i as u32 }
+    pub fn dial_mode(i: usize) -> u32 { (0x811 << 12) | i as u32 }
     pub fn display(f: usize) -> u32 { (0x814 << 12) | f as u32 }
     pub const GET_BUTTONS: u32 = 0x800 << 12;
     pub fn hardware(sub: u32) -> u32 { (0x80f << 12) | sub }
@@ -29,7 +32,9 @@ pub mod cmd {
 }
 
 pub struct Dev {
-    api: &'static Api,
+    #[cfg(debug_assertions)]
+    fake: Option<fake::Fake>,
+    api: Option<&'static Api>,
     h: u32,
     n: u16,
     rx: Receiver<bool>,
@@ -44,7 +49,9 @@ pub struct Dev {
 impl Drop for Dev {
     fn drop(&mut self) {
         self.stop.store(true, Relaxed);
-        self.api.close(self.h);
+        if let Some(a) = self.api {
+            a.close(self.h);
+        }
     }
 }
 
@@ -115,13 +122,17 @@ impl Dev {
                 return Err(e);
             }
         };
-        let mut d = Dev { api, h, n: 0, rx, stop, serial: String::new(), made: String::new(), fw: [0; 4], mini: found.pid == PID_MINI, model: found.model.clone() };
+        let mut d = Dev {
+            #[cfg(debug_assertions)]
+            fake: None,
+            api: Some(api),
+            h, n: 0, rx, stop, serial: String::new(), made: String::new(), fw: [0; 4], mini: found.pid == PID_MINI, model: found.model.clone() };
         // تفعيل واجهة الأوامر + إعادة تهيئة خفيفة (نفس اللي يسويه البرنامج الرسمي)
-        d.api.recv(d.h, 0, 24)?;
+        api.recv(d.h, 0, 24)?;
         d.drain();
-        d.api.send(d.h, 1, &[])?;
+        api.send(d.h, 1, &[])?;
         d.wait()?;
-        d.api.recv(d.h, 3, 1040)?;
+        api.recv(d.h, 3, 1040)?;
 
         let r = d.req(cmd::hardware(0), &[])?;
         if r.len() >= 8 {
@@ -153,6 +164,11 @@ impl Dev {
         self.req_inner(command, body, false)
     }
     fn req_inner(&mut self, command: u32, body: &[u8], retry: bool) -> R<Vec<u8>> {
+        #[cfg(debug_assertions)]
+        if let Some(f) = self.fake.as_mut() {
+            return f.req(command, body);
+        }
+        let Some(api) = self.api else { return Err("nodev".into()) };
         if command == cmd::RESET {
             self.n = 0;
         } else {
@@ -168,9 +184,9 @@ impl Dev {
         p.extend_from_slice(&[0u8; 8]);
         p.extend_from_slice(body);
         self.drain();
-        self.api.send(self.h, 2, &p)?;
+        api.send(self.h, 2, &p)?;
         self.wait()?;
-        let mut r = self.api.recv(self.h, 3, 1040)?;
+        let mut r = api.recv(self.h, 3, 1040)?;
         if r.len() < 16 {
             return Err("short".into());
         }
@@ -236,13 +252,23 @@ impl Dev {
     pub fn set_monitored(&mut self, mix: u8) -> R {
         self.req(cmd::MONITORED, &[mix]).map(|_| ())
     }
-    /// (الأزرار المضغوطة، مواقع الفيدرات الأربعة)
-    pub fn buttons(&mut self) -> R<(u32, [u8; 4])> {
+    /// رسمة الشاشة الصغيرة فوق الفيدر (الكبير بس): 128×64 نقطة
+    pub fn set_screen(&mut self, f: usize, px: &[u8]) -> R {
+        self.req(cmd::screen(f), px).map(|_| ())
+    }
+    pub fn set_dial(&mut self, i: usize, v: i8) -> R {
+        self.req(cmd::dial(i), &[v as u8]).map(|_| ())
+    }
+    pub fn set_dial_mode(&mut self, i: usize, mode: u8, res: u8) -> R {
+        self.req(cmd::dial_mode(i), &[mode, res]).map(|_| ())
+    }
+    /// (الأزرار المضغوطة، مواقع الفيدرات الأربعة، مواقع الدواليب الأربعة في الكبير)
+    pub fn buttons(&mut self) -> R<(u32, [u8; 4], [i8; 4])> {
         let r = self.req(cmd::GET_BUTTONS, &[])?;
         if r.len() < 12 {
             return Err("short".into());
         }
-        Ok((u32::from_le_bytes([r[0], r[1], r[2], r[3]]), [r[8], r[9], r[10], r[11]]))
+        Ok((u32::from_le_bytes([r[0], r[1], r[2], r[3]]), [r[8], r[9], r[10], r[11]], [r[4] as i8, r[5] as i8, r[6] as i8, r[7] as i8]))
     }
     /// مستوى المايك بالديسيبل (-72.2 .. 0)
     pub fn mic_level(&mut self) -> R<f32> {
@@ -252,5 +278,104 @@ impl Dev {
         }
         let l = u16::from_le_bytes([r[0], r[1]]) as f32;
         Ok(if l <= 0.0 { -72.2 } else { (20.0 * l.log10() - 72.2).clamp(-72.2, 0.0) })
+    }
+}
+
+/// مكسر كبير وهمي للتجربة (نسخة التطوير بس): WXLR_FAKE = مجلد، الأوامر تنكتب في log.txt
+/// والأزرار تنقرا من in.txt: down N، up N، dial i v، fader i v
+#[cfg(debug_assertions)]
+mod fake {
+    use super::*;
+    use std::io::Write;
+    use std::path::PathBuf;
+
+    pub struct Fake {
+        log: std::fs::File,
+        input: PathBuf,
+        mask: u32,
+        dial: [i8; 4],
+        at: [u8; 4],   // موقع الفيدر
+        goal: [u8; 4], // وين المحرك رايح
+        ch: [usize; 4],
+        mic: f32,  // صوت وهمي قبل الكسب
+        gain: f32,
+    }
+    impl Dev {
+        pub fn fake(on_input: Box<dyn Fn(bool) + Send>) -> Option<Dev> {
+            let dir = PathBuf::from(std::env::var_os("WXLR_FAKE")?);
+            let log = std::fs::File::create(dir.join("log.txt")).ok()?;
+            let (_, rx) = channel::<bool>();
+            let stop = Arc::new(AtomicBool::new(false));
+            let st = stop.clone();
+            std::thread::spawn(move || {
+                while !st.load(Relaxed) {
+                    std::thread::sleep(Duration::from_millis(25));
+                    on_input(true);
+                }
+            });
+            let fw = if std::env::var_os("WXLR_FAKE_OLD").is_some() { [1, 3, 30, 0] } else { [1, 5, 0, 1] };
+            let f = Fake { log, input: dir.join("in.txt"), mask: 0, dial: [0; 4], at: [0; 4], goal: [0; 4], ch: [0; 4], mic: -120.0, gain: 0.0 };
+            Some(Dev { fake: Some(f), api: None, h: 0, n: 0, rx, stop, serial: "FAKE".into(), made: String::new(), fw, mini: std::env::var_os("WXLR_FAKE_MINI").is_some(), model: "GoXLR".into() })
+        }
+    }
+    impl Fake {
+        pub fn req(&mut self, c: u32, b: &[u8]) -> R<Vec<u8>> {
+            let (group, sub) = (c >> 12, (c & 0xfff) as usize);
+            match group {
+                0x800 => {
+                    if let Ok(t) = std::fs::read_to_string(&self.input) {
+                        let _ = std::fs::remove_file(&self.input);
+                        for l in t.lines() {
+                            let w: Vec<&str> = l.split_whitespace().collect();
+                            let n = |i: usize| w.get(i).and_then(|x| x.parse::<i32>().ok()).unwrap_or(0);
+                            match w.first().copied().unwrap_or("") {
+                                "down" => self.mask |= 1 << n(1),
+                                "up" => self.mask &= !(1 << n(1)),
+                                "dial" => self.dial[n(1) as usize] = n(2) as i8,
+                                "mic" => self.mic = n(1) as f32,
+                                "fader" => {
+                                    self.at[n(1) as usize] = n(2) as u8;
+                                    self.goal[n(1) as usize] = n(2) as u8;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    // المحرك يمشي شوي شوي
+                    for f in 0..4 {
+                        let d = self.goal[f] as i32 - self.at[f] as i32;
+                        self.at[f] = (self.at[f] as i32 + d.clamp(-12, 12)) as u8;
+                    }
+                    let mut r = self.mask.to_le_bytes().to_vec();
+                    r.extend(self.dial.iter().map(|v| *v as u8));
+                    r.extend(self.at);
+                    return Ok(r);
+                }
+                0x80c => {
+                    let l = 10f32.powf(((self.mic + self.gain).min(0.0) + 72.2) / 20.0) as u16;
+                    return Ok(l.to_le_bytes().to_vec());
+                }
+                0x80b => {
+                    for p in b.chunks(8) {
+                        if (1..4).contains(&p[0]) && p[1..4] == [0; 3] {
+                            self.gain = p[6] as f32;
+                        }
+                    }
+                }
+                0x805 => self.ch[sub] = b[0] as usize,
+                0x806 => {
+                    for f in 0..4 {
+                        if self.ch[f] == sub {
+                            self.goal[f] = b[0];
+                        }
+                    }
+                }
+                0x80a => self.dial[sub] = b[0] as i8,
+                _ => {}
+            }
+            let hex: String = b.iter().map(|x| format!("{x:02x}")).collect();
+            let _ = writeln!(self.log, "{group:03x} {sub} {hex}");
+            Ok(vec![])
+        }
     }
 }

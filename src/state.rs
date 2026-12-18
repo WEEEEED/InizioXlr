@@ -92,7 +92,7 @@ impl Default for Anim {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Gate {
     pub on: bool,
@@ -108,7 +108,7 @@ impl Default for Gate {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct Comp {
     pub thr: i8,
@@ -136,10 +136,84 @@ pub struct Mic {
     pub bleep: i8,
     pub gate_mode: u8,
     pub comp_select: u8,
+    /// ضبط كل نوع مايك لحاله، عشان يرجع له نفسه لو بدّل ورجع
+    pub keep: [Option<Tone>; 3],
 }
 impl Default for Mic {
     fn default() -> Self {
-        Mic { kind: 0, gain: [40, 30, 30], gate: Gate::default(), comp: Comp::default(), eq: [0; 6], freq: [90.0, 160.0, 480.0, 1500.0, 4500.0, 7800.0], deess: 0, bleep: -20, gate_mode: 2, comp_select: 1 }
+        Mic { kind: 0, gain: [40, 30, 30], gate: Gate::default(), comp: Comp::default(), eq: [0; 6], freq: [90.0, 160.0, 480.0, 1500.0, 4500.0, 7800.0], deess: 0, bleep: -20, gate_mode: 2, comp_select: 1, keep: [None, None, None] }
+    }
+}
+
+/// ضبط المايك كله ما عدا نوعه وكسبه
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Tone {
+    pub gate: Gate,
+    pub comp: Comp,
+    pub eq: [i8; 6],
+    pub freq: [f32; 6],
+    pub deess: u8,
+}
+impl Default for Tone {
+    fn default() -> Self {
+        Mic::default().tone()
+    }
+}
+/// الضبط الجاهز لكل نوع مايك: نفس الملفات اللي تجي مع GoXLR App (Dynamic، Condenser، Headset)، والكبير غير الميني
+pub fn ready(mini: bool, kind: u8) -> (u16, Tone) {
+    let (gain, thr, makeup, deess, eq, freq) = match (mini, kind) {
+        (true, 0) => (50, -23, 9, 40, [0, 0, 1, 1, -1, 2], [30.0, 152.0, 496.0, 1500.0, 2600.0, 8200.0]),
+        (true, 1) => (35, -23, 9, 25, [0; 6], [30.0, 148.0, 563.0, 1300.0, 3800.0, 12000.0]),
+        (true, _) => (25, -18, 8, 40, [-9, 8, -2, -1, -1, 2], [30.0, 124.0, 538.0, 1500.0, 3300.0, 12200.0]),
+        (false, 0) => (45, -15, 11, 25, [0, 0, 1, 1, 2, 3], [30.0, 120.0, 500.0, 1000.0, 4400.0, 12000.0]),
+        (false, 1) => (30, -15, 11, 40, [0; 6], [30.0, 120.0, 500.0, 1000.0, 4400.0, 12000.0]),
+        (false, _) => (20, -15, 11, 40, [-9, 2, -3, -2, 2, 3], [30.0, 120.0, 500.0, 1000.0, 4400.0, 12000.0]),
+    };
+    let gate = Gate { on: true, thr: -50, atten: 80, attack: 0, release: 9, amount: 15 };
+    (gain, Tone { gate, comp: Comp { thr, ratio: 11, attack: 0, release: 9, makeup }, eq, freq, deess })
+}
+impl Mic {
+    pub fn tone(&self) -> Tone {
+        Tone { gate: self.gate.clone(), comp: self.comp.clone(), eq: self.eq, freq: self.freq, deess: self.deess }
+    }
+    fn set_tone(&mut self, t: Tone) {
+        self.gate = t.gate;
+        self.comp = t.comp;
+        self.eq = t.eq;
+        self.freq = t.freq;
+        self.deess = t.deess;
+        self.gate_mode = 2;
+        self.comp_select = 1;
+    }
+    /// ما انضبط منه شي: الكومبريسر والإيكولايزر والصفير كلها على الصفر
+    pub fn flat(&self) -> bool {
+        self.comp.thr == 0 && self.comp.makeup == 0 && self.deess == 0 && self.eq == [0; 6]
+    }
+    /// الضبط الجاهز لنوع المايك الحالي. الكسب اللي ضبطه الشخص بنفسه ما نلمسه
+    pub fn set_ready(&mut self, mini: bool) {
+        let k = self.kind.min(2) as usize;
+        let (g, t) = ready(mini, self.kind);
+        if self.gain[k] == Mic::default().gain[k] || self.gain[k] == 30 {
+            self.gain[k] = g;
+        }
+        self.set_tone(t);
+    }
+    /// اختار نوع المايك: ينحفظ ضبط القديم ويرجع ضبط الجديد، وأول مرة ياخذ الجاهز. يرجع true لو تغير الضبط
+    pub fn pick(&mut self, kind: u8, mini: bool) -> bool {
+        let (old, new) = (self.kind.min(2) as usize, kind.min(2) as usize);
+        if old == new && !self.flat() {
+            return false;
+        }
+        if old != new && !self.flat() {
+            self.keep[old] = Some(self.tone());
+        }
+        self.kind = new as u8;
+        match self.keep[new].take() {
+            Some(t) if old != new => self.set_tone(t),
+            _ => self.set_ready(mini),
+        }
+        true
     }
 }
 
@@ -172,6 +246,7 @@ pub struct State {
     pub fx: crate::voice::Fx,
     pub sb: Sb,
     pub bright: bool, // كل لون بأقوى إضاءة في الجهاز
+    pub full: crate::full::Full, // المكسر الكبير
 }
 impl Default for State {
     fn default() -> Self {
@@ -201,6 +276,7 @@ impl Default for State {
             fx: crate::voice::Fx::default(),
             sb: Sb::default(),
             bright: true,
+            full: crate::full::Full::default(),
         }
     }
 }
@@ -324,7 +400,7 @@ pub fn zip_file(data: &[u8], want: &str) -> Option<Vec<u8>> {
     None
 }
 
-fn hex6(argb: &str) -> Option<String> {
+pub fn hex6(argb: &str) -> Option<String> {
     let s = argb.trim();
     if s.len() == 8 && s.chars().all(|c| c.is_ascii_hexdigit()) {
         if s[..2] == *"00" && s[2..] == *"000000" {
@@ -337,7 +413,7 @@ fn hex6(argb: &str) -> Option<String> {
     }
     None
 }
-fn offs(v: Option<&String>) -> u8 {
+pub fn offs(v: Option<&String>) -> u8 {
     match v.map(|s| s.to_ascii_uppercase()) {
         Some(s) if s == "COLOUR2" => 1,
         Some(s) if s == "DIMMEDCOLOUR2" || s == "DIMMED_COLOUR2" => 2,
@@ -362,7 +438,7 @@ fn mute_fn(s: &str) -> u8 {
         0
     }
 }
-fn num(m: &HashMap<String, String>, k: &str) -> Option<f64> {
+pub fn num(m: &HashMap<String, String>, k: &str) -> Option<f64> {
     m.get(k).and_then(|v| v.trim().parse::<f64>().ok())
 }
 
@@ -399,12 +475,17 @@ pub fn list_official() -> (Vec<String>, Vec<String>, String, String) {
     (ls(&p, ".goxlr"), ls(&m, ".goxlrmicprofile"), last, last_mic)
 }
 
+/// محتوى ملف بروفايل GoXLR App
+pub fn profile_xml(path: &Path) -> Result<String, String> {
+    let data = std::fs::read(path).map_err(|e| e.to_string())?;
+    let xml = zip_file(&data, "profile.xml").ok_or("zip")?;
+    Ok(String::from_utf8_lossy(&xml).to_string())
+}
+
 impl State {
     /// يطبق بروفايل GoXLR App (.goxlr) على الحالة
     pub fn import_profile(&mut self, path: &Path) -> Result<(), String> {
-        let data = std::fs::read(path).map_err(|e| e.to_string())?;
-        let xml = zip_file(&data, "profile.xml").ok_or("zip")?;
-        let xml = String::from_utf8_lossy(&xml).to_string();
+        let xml = profile_xml(path)?;
         let mut faders_seen = 0;
         for (name, a) in xml_elems(&xml) {
             match name.as_str() {
@@ -527,6 +608,7 @@ impl State {
         if faders_seen == 0 {
             return Err("profile".into());
         }
+        self.full.import(&xml, true);
         self.source = path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         Ok(())
     }
@@ -597,6 +679,15 @@ impl State {
                     }
                     if let Some(v) = num(&a, "MIC_COMP_SELECT") {
                         m.comp_select = v as u8;
+                    }
+                    // ملفات الكبير القديمة فيها الإيكولايزر الكامل بس
+                    if !a.contains_key("MIC_MINI_EQ_90HZ_GAIN") {
+                        for (i, b) in ["63HZ", "250HZ", "500HZ", "1KHZ", "4KHZ", "8KHZ"].iter().enumerate() {
+                            if let (Some(g), Some(f)) = (num(&a, &format!("MIC_EQ_{b}_GAIN")), num(&a, &format!("MIC_EQ_{b}_F"))) {
+                                m.eq[i] = g.clamp(-9.0, 9.0) as i8;
+                                m.freq[i] = f.clamp(20.0, 20000.0) as f32;
+                            }
+                        }
                     }
                     let bands = ["90HZ", "250HZ", "500HZ", "1KHZ", "3KHZ", "8KHZ"];
                     for (i, b) in bands.iter().enumerate() {

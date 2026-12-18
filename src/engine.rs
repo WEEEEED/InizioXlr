@@ -1,4 +1,5 @@
 // المحرك: خيط واحد يملك الجهاز والحالة، يستقبل أوامر الواجهة وأزرار الجهاز
+use crate::full::{self, EX_BTN, EX_N, EX_POS, PITCH, X_BANK, X_CLEAR, X_FX, X_HARD, X_MEGA, X_PAD, X_ROBOT};
 use crate::goxlr::{Dev, R};
 use crate::sb::{Board, Cmd, Rec, SbEv};
 use crate::state::*;
@@ -61,6 +62,7 @@ pub struct Engine {
     // مغيّر الصوت
     fx_on: bool,
     fx_live: bool,
+    cal: Option<Instant>, // نضبط المايك الحين: البوابة مفتوحة عشان نسمع الغرفة
     voice: Option<Voice>,
     fx_id: u32,
     fx_retry: Option<Instant>,
@@ -76,6 +78,13 @@ pub struct Engine {
     sb_len: Vec<f32>,
     sb_err: String,
     keys_sent: Option<(Vec<bool>, bool)>,
+    // المكسر الكبير
+    mini: bool,
+    aim: [Option<(u8, Instant)>; 4], // الفيدرات تتحرك لحالها، فنتجاهل مواقعها لين توصل
+    dials: [i8; 4],
+    clr: bool,                         // زر المسح مضغوط: الزر الجاي ينمسح صوته
+    rec_pad: Option<(usize, Instant)>, // تسجيل على زر ماسكه
+    rec_to: Option<(usize, bool)>,     // وين يروح التسجيل لما يخلص (false = انرمى)
 }
 
 fn hexc(s: &str) -> [u8; 4] {
@@ -122,6 +131,8 @@ fn boost(s: &str) -> String {
 }
 #[derive(Clone)]
 struct Look {
+    k: f32,      // خفوت النبض
+    force: bool, // الحركة تغطي كل الألوان
     top: [String; 4],
     bottom: [String; 4],
     on: [String; 4],
@@ -160,6 +171,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         level: -72.2,
         fx_on: false,
         fx_live: false,
+        cal: None,
         voice: None,
         fx_id: 0,
         fx_retry: None,
@@ -174,7 +186,14 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         sb_len: vec![],
         sb_err: String::new(),
         keys_sent: None,
+        mini: true,
+        aim: [None; 4],
+        dials: [0; 4],
+        clr: false,
+        rec_pad: None,
+        rec_to: None,
     };
+    e.st.full.fix();
     e.push_state();
     e.sb_boot();
     let mut next_connect = Instant::now();
@@ -325,6 +344,15 @@ impl Engine {
         v["rec_ms"] = json!(self.rec_t.map(|t| t.elapsed().as_millis() as u64).unwrap_or(0));
         v["pend"] = self.pend.as_ref().map(|(f, s)| json!({"file": f, "secs": s})).unwrap_or(Value::Null);
         v["ask"] = json!(self.ask_until.is_some());
+        v["clr"] = json!(self.clr);
+        v["rec_pad"] = json!(self.rec_pad.map(|p| p.0));
+        // الواجهة ما تحتاج الرسومات ولا أرقام المؤثرات
+        v["full"]["pic"] = Value::Null;
+        if let Some(a) = v["full"]["fx"].as_array_mut() {
+            for p in a {
+                p["raw"] = Value::Null;
+            }
+        }
         self.js(format!("ST({v})"));
     }
 
@@ -339,6 +367,16 @@ impl Engine {
         std::thread::spawn(sys::close_official);
     }
     fn try_connect(&mut self) {
+        #[cfg(debug_assertions)]
+        if std::env::var_os("WXLR_FAKE").is_some() {
+            let tx = std::sync::Mutex::new(self.tx.clone());
+            if let Some(d) = Dev::fake(Box::new(move |_| {
+                let _ = tx.lock().unwrap().send(Msg::Input);
+            })) {
+                self.connected(d, "test".into());
+            }
+            return;
+        }
         if sys::official_running() {
             if self.takeover {
                 self.close_official();
@@ -363,47 +401,54 @@ impl Engine {
         match Dev::connect(f, Box::new(move |input| {
             let _ = tx.lock().unwrap().send(if input { Msg::Input } else { Msg::Lost });
         })) {
-            Ok(d) => {
-                let mini = d.mini;
-                let fw = d.fw;
-                self.feat = if mini {
-                    Feat { anim: d.fw_at_least([1, 1, 8, 0]), submix: d.fw_at_least([1, 2, 0, 46]), mix2: d.fw_at_least([1, 3, 0, 0]) }
-                } else {
-                    Feat { anim: d.fw_at_least([1, 3, 40, 0]), submix: d.fw_at_least([1, 4, 2, 107]), mix2: d.fw_at_least([1, 5, 0, 0]) }
-                };
-                let info = json!({"conn": true, "msg": "ok", "mini": mini, "serial": d.serial, "made": d.made, "model": d.model,
-                    "fw": format!("{}.{}.{}.{}", fw[0], fw[1], fw[2], fw[3]), "drv": api.driver_version(), "anim": self.feat.anim, "mix2": self.feat.mix2});
-                self.dev = Some(d);
-                self.pressed = 0;
-                self.seen = [None; 4];
-                // الميني فيدراته مو مموترة: موقع الفيدر الحقيقي هو الصوت اللي تسمعه، فناخذه بدل القيمة المحفوظة
-                if let Some(d) = self.dev.as_mut() {
-                    if let Ok((p, v)) = d.buttons() {
-                        self.pressed = p;
-                        self.seen = [Some(v[0]), Some(v[1]), Some(v[2]), Some(v[3])];
-                        if mini {
-                            for f in 0..4 {
-                                let ch = self.st.faders[f].ch;
-                                self.st.vol[ch] = v[f];
-                            }
-                        }
-                    }
-                }
-                if let Err(e) = self.apply_all() {
-                    self.lost(&e);
-                    return;
-                }
-                self.set_status(info);
-                if self.fx_on && self.voice.is_none() {
-                    self.fx_start();
-                }
-                self.push_state();
-            }
+            Ok(d) => self.connected(d, api.driver_version()),
             Err(e) => {
                 self.last_err = e.clone();
                 self.set_status(json!({"conn": false, "msg": "error", "err": e}));
             }
         }
+    }
+    fn connected(&mut self, d: Dev, drv: String) {
+        let mini = d.mini;
+        let fw = d.fw;
+        self.feat = if mini {
+            Feat { anim: d.fw_at_least([1, 1, 8, 0]), submix: d.fw_at_least([1, 2, 0, 46]), mix2: d.fw_at_least([1, 3, 0, 0]) }
+        } else {
+            Feat { anim: d.fw_at_least([1, 3, 40, 0]), submix: d.fw_at_least([1, 4, 2, 107]), mix2: d.fw_at_least([1, 5, 0, 0]) }
+        };
+        let info = json!({"conn": true, "msg": "ok", "mini": mini, "serial": d.serial, "made": d.made, "model": d.model,
+            "fw": format!("{}.{}.{}.{}", fw[0], fw[1], fw[2], fw[3]), "drv": drv, "anim": self.feat.anim, "mix2": self.feat.mix2});
+        self.dev = Some(d);
+        self.pressed = 0;
+        self.seen = [None; 4];
+        self.mini = mini;
+        self.aim = [None; 4];
+        self.clr = false;
+        if !mini {
+            self.full_boot();
+        }
+        // الميني فيدراته مو مموترة: موقع الفيدر الحقيقي هو الصوت اللي تسمعه، فناخذه بدل القيمة المحفوظة
+        if let Some(d) = self.dev.as_mut() {
+            if let Ok((p, v, _)) = d.buttons() {
+                self.pressed = p;
+                self.seen = [Some(v[0]), Some(v[1]), Some(v[2]), Some(v[3])];
+                if mini {
+                    for f in 0..4 {
+                        let ch = self.st.faders[f].ch;
+                        self.st.vol[ch] = v[f];
+                    }
+                }
+            }
+        }
+        if let Err(e) = self.apply_all() {
+            self.lost(&e);
+            return;
+        }
+        self.set_status(info);
+        if self.fx_on && self.voice.is_none() {
+            self.fx_start();
+        }
+        self.push_state();
     }
     fn lost(&mut self, why: &str) {
         if self.voice.is_some() {
@@ -445,7 +490,7 @@ impl Engine {
         let order = [HEADPHONES, LINEOUT, MIC, LINEIN, CONSOLE, SYSTEM, GAME, CHAT, SAMPLE, MUSIC, MICMON];
         for ch in order {
             let v = self.st.vol[ch];
-            self.dev()?.set_volume(ch, v)?;
+            self.send_vol(ch, v)?;
         }
         if self.feat.submix {
             // كل المخارج على المكسة A (بدون مكسة ثانية) والسماعات تراقب A
@@ -466,11 +511,29 @@ impl Engine {
         for i in 0..8 {
             self.route(i)?;
         }
+        if self.st.mic.tone() == crate::state::Tone::default() {
+            // ما لمس الضبط أبد: ياخذ الجاهز لنوع مايكه بدل الصفر
+            self.st.mic.set_ready(self.mini);
+            self.mark();
+        }
         self.mic_all()?;
+        if !self.mini {
+            self.hw_apply()?;
+            self.screens()?;
+        }
         if self.fx_live {
             self.fx_routes()?;
         }
         Ok(())
+    }
+    /// صوت قناة: في الكبير الفيدر يتحرك لحاله، فنستنى يوصل قبل ما نصدق موقعه
+    fn send_vol(&mut self, ch: usize, v: u8) -> R {
+        if !self.mini {
+            if let Some(f) = self.fader_of(ch) {
+                self.aim[f] = Some((v, Instant::now()));
+            }
+        }
+        self.dev()?.set_volume(ch, v)
     }
 
     // ---------- الإضاءة ----------
@@ -479,6 +542,8 @@ impl Engine {
         let b = |x: &String| if s.bright { boost(x) } else { x.clone() };
         let f4 = |g: &dyn Fn(&crate::state::Fader) -> &String| [b(g(&s.faders[0])), b(g(&s.faders[1])), b(g(&s.faders[2])), b(g(&s.faders[3]))];
         Look {
+            k: 1.0,
+            force: false,
             top: f4(&|f| &f.top),
             bottom: f4(&|f| &f.bottom),
             on: f4(&|f| &f.on),
@@ -496,6 +561,7 @@ impl Engine {
         match self.st.anim.mode {
             10 => {
                 let k = 0.12 + 0.88 * (0.5 - 0.5 * (std::f32::consts::TAU * x / 3.0).cos());
+                l.k = k;
                 for a in [&mut l.top, &mut l.bottom, &mut l.on, &mut l.off] {
                     for c in a.iter_mut() {
                         *c = scale_hex(c, k);
@@ -508,6 +574,7 @@ impl Engine {
                 }
             }
             11 | 12 | 15 | 14 => {
+                l.force = true;
                 let m = self.st.anim.mode;
                 let pair = |i: usize| -> (String, String) {
                     let f = i as f32;
@@ -543,6 +610,7 @@ impl Engine {
                 l.accent[0] = b;
             }
             13 => {
+                l.force = true;
                 let blink = (x * 8.0).floor() as i64 % 2 == 0;
                 let side = (x * 2.0).floor() as i64 % 2 == 0;
                 let col = |left: bool| if left == side { "ff0000" } else { "0030ff" };
@@ -591,6 +659,9 @@ impl Engine {
         put(10, 1, &l.accent[1]);
         put(8, 0, &l.global[0]);
         put(8, 1, &l.global[1]);
+        if !self.mini {
+            self.full_colours(l, new, &mut put);
+        }
         m.truncate(if new { 520 } else { 328 });
         m
     }
@@ -616,6 +687,38 @@ impl Engine {
         a[B_BLEEP as usize] = st(self.bleep_on, false, self.st.bleep.offs);
         let c = &self.st.cough;
         a[B_COUGH as usize] = st(c.on || c.all, c.all, c.offs);
+        if !self.mini {
+            let fu = &self.st.full;
+            let p = fu.preset();
+            for i in 0..EX_N {
+                let on = match i {
+                    0..=5 => fu.cur as usize == i,
+                    X_MEGA => p.mega,
+                    X_ROBOT => p.robot,
+                    X_HARD => p.hard,
+                    X_FX => fu.fx_on,
+                    X_BANK..=12 => fu.bank as usize == i - X_BANK,
+                    _ => false,
+                };
+                a[EX_BTN[i] as usize] = match i {
+                    X_PAD..=16 => {
+                        let s = self.pad_slot(i - X_PAD);
+                        let has = self.st.sb.slots.get(s).is_some_and(|x| !x.file.is_empty());
+                        if self.rec_pad.is_some_and(|r| r.0 == s) || (self.clr && has) {
+                            3
+                        } else if self.sb_play.contains(&s) {
+                            1
+                        } else if has {
+                            0
+                        } else {
+                            2
+                        }
+                    }
+                    X_CLEAR => st(self.clr, self.clr, fu.ex[i].offs),
+                    _ => st(on, false, fu.ex[i].offs),
+                };
+            }
+        }
         a
     }
     fn buttons(&mut self) -> R {
@@ -641,6 +744,278 @@ impl Engine {
             self.dev()?.set_display(f, s == 1 || s == 3, s == 2 || s == 3)?;
         }
         self.buttons()
+    }
+
+    // ---------- المكسر الكبير ----------
+    /// أول اتصال بمكسر كبير: ناخذ مؤثراته من البرنامج الرسمي، ونجهز 12 خانة للسامبلر (A وB وC)
+    fn full_boot(&mut self) {
+        if !self.st.full.ready {
+            let (p, _, last, _) = official_dirs();
+            if let Some(x) = (!last.is_empty()).then(|| profile_xml(&p.join(&last)).ok()).flatten() {
+                self.st.full.import(&x, false);
+            }
+            self.st.full.ready = true;
+            self.mark();
+        }
+        self.st.full.fix();
+        let n = self.st.sb.slots.len();
+        if n < SB_MAX {
+            self.st.sb.slots.resize(SB_MAX, Slot::default());
+            self.sb_len.resize(SB_MAX, 0.0);
+            if let Some(b) = &self.board {
+                for i in n..SB_MAX {
+                    b.send(Cmd::Gain(i, 1.0));
+                }
+            }
+            self.keys_update();
+            self.mark();
+        }
+    }
+    fn full_colours(&self, l: &Look, new: bool, put: &mut dyn FnMut(usize, usize, &str)) {
+        let sh = if new { full::NEW_SHIFT } else { 0 };
+        let fu = &self.st.full;
+        // اللون اللي اختاره الشخص، أو لون الفيدر اللي يتبعه
+        let own = |c: &String| -> Option<String> {
+            if l.force || c.is_empty() {
+                return None;
+            }
+            let c = if self.st.bright { boost(c) } else { c.clone() };
+            Some(if l.k < 1.0 { scale_hex(&c, l.k) } else { c })
+        };
+        let pick = |c: &[&str]| if l.force { c[0].to_string() } else { full::lit(c).to_string() };
+        for i in 0..EX_N {
+            let f = full::ex_fader(i);
+            let on = own(&fu.ex[i].on).unwrap_or_else(|| pick(&[&l.on[f], &l.top[f], &l.bottom[f], &l.global[0]]));
+            let mut off = own(&fu.ex[i].off).unwrap_or_else(|| l.off[f].clone());
+            if (X_PAD..X_CLEAR).contains(&i) && off == "000000" && !l.force {
+                off = on.clone();
+            }
+            put(EX_POS[i] + sh, 0, &on);
+            put(EX_POS[i] + sh, 1, &off);
+        }
+        for d in 0..4 {
+            let main = pick(&[&l.top[d], &l.bottom[d], &l.global[0]]);
+            let side = if d >= full::REVERB { "000000".to_string() } else { pick(&[&l.bottom[d], &l.top[d], &l.global[0]]) };
+            let c = [own(&fu.dial[d][0]).unwrap_or(side), own(&fu.dial[d][1]).unwrap_or_else(|| main.clone()), own(&fu.dial[d][2]).unwrap_or(main)];
+            // ترتيب ألوان الدولاب عند الجهاز: الثاني ثم الأول ثم الثالث
+            put(full::DIAL_POS[d] + sh, 1, &c[0]);
+            put(full::DIAL_POS[d] + sh, 0, &c[1]);
+            put(full::DIAL_POS[d] + sh, 2, &c[2]);
+        }
+        for f in 0..4 {
+            let c = own(&fu.scr[f]).unwrap_or_else(|| pick(&[&l.top[f], &l.bottom[f], &l.global[0]]));
+            put(f * 2, 0, &c);
+        }
+    }
+    fn pad_slot(&self, pad: usize) -> usize {
+        self.st.full.bank as usize * 4 + pad
+    }
+    /// أزرار السامبلر تنور حسب الصوت
+    fn pads(&mut self) {
+        if !self.mini && self.dev.is_some() {
+            let r = self.buttons();
+            self.guard(r);
+        }
+    }
+    fn screen(&mut self, f: usize) -> R {
+        let h = self.st.full.pic[f].clone();
+        if h.len() != 2048 {
+            return Ok(());
+        }
+        let px: Vec<u8> = (0..1024).map(|i| u8::from_str_radix(&h[i * 2..i * 2 + 2], 16).unwrap_or(255)).collect();
+        self.dev()?.set_screen(f, &px)
+    }
+    fn screens(&mut self) -> R {
+        for f in 0..4 {
+            self.screen(f)?;
+        }
+        Ok(())
+    }
+    /// يرسل المؤثر الحالي كامل مع مواقع الدواليب
+    fn hw_apply(&mut self) -> R {
+        let mut k = self.st.full.preset().keys(self.st.full.fx_on);
+        k.push((0x0158, self.mic_muted() as i32));
+        self.dev()?.set_effects(&k)?;
+        self.hw_dials()
+    }
+    fn hw_dials(&mut self) -> R {
+        let (m, r) = self.st.full.preset().pitch_mode();
+        self.dev()?.set_dial_mode(PITCH, m, r)?;
+        for i in 0..4 {
+            let v = self.st.full.preset().dial(i);
+            self.dev()?.set_dial(i, v)?;
+            self.dials[i] = v;
+        }
+        Ok(())
+    }
+    fn hw_knob(&mut self, i: usize, v: i8) -> R {
+        self.st.full.preset_mut().knob[i] = v;
+        let k = self.st.full.preset().knob_key(i);
+        self.dev()?.set_effects(&[k])
+    }
+    fn hw_osd(&self, name: &str, off: bool) {
+        let _ = self.px.send_event(Ev::Osd(json!({"k": "hw", "name": name, "off": off})));
+    }
+    fn hw_preset(&mut self, i: usize) -> R {
+        let src = self.st.full.preset().src;
+        self.st.full.cur = i.min(5) as u8;
+        let name = self.st.full.preset().name.clone();
+        self.hw_osd(&name, !self.st.full.fx_on);
+        if self.dev.is_none() || self.mini {
+            return Ok(());
+        }
+        self.hw_apply()?;
+        if self.st.full.preset().src != src {
+            for i in [2, 3, 5, 6] {
+                self.send_route(i)?;
+            }
+        }
+        self.buttons()
+    }
+    /// ميقافون، روبوت، هاردتيون، أو زر المؤثرات كلها
+    fn hw_toggle(&mut self, i: usize) -> R {
+        let fu = &mut self.st.full;
+        let (name, on) = match i {
+            X_MEGA => {
+                fu.preset_mut().mega ^= true;
+                ("Megaphone", fu.preset().mega)
+            }
+            X_ROBOT => {
+                fu.preset_mut().robot ^= true;
+                ("Robot", fu.preset().robot)
+            }
+            X_HARD => {
+                let p = fu.preset_mut();
+                p.hard ^= true;
+                if p.hard {
+                    // مع الهاردتيون الطبقة تمشي بالأوكتاف
+                    p.knob[PITCH] = p.dial(PITCH) * 12;
+                }
+                ("Hardtune", p.hard)
+            }
+            _ => {
+                fu.fx_on ^= true;
+                ("FX", fu.fx_on)
+            }
+        };
+        self.hw_osd(name, !on);
+        if self.dev.is_none() || self.mini {
+            return Ok(());
+        }
+        let mut k = self.st.full.preset().enabled(self.st.full.fx_on);
+        if i == X_HARD {
+            k.push(self.st.full.preset().knob_key(PITCH));
+        }
+        self.dev()?.set_effects(&k)?;
+        if i == X_HARD {
+            self.hw_dials()?;
+        }
+        self.buttons()
+    }
+    fn ex_down(&mut self, i: usize) -> R {
+        match i {
+            0..=5 => self.hw_preset(i),
+            X_MEGA..=X_FX => self.hw_toggle(i),
+            X_BANK..=12 => self.bank((i - X_BANK) as u8),
+            X_CLEAR => {
+                self.clr = !self.clr;
+                self.buttons()
+            }
+            _ => self.pad_down(i - X_PAD, true),
+        }
+    }
+    fn ex_up(&mut self, i: usize) -> R {
+        if (X_PAD..X_CLEAR).contains(&i) {
+            // ترك الزر: يوقف التسجيل اللي بدا من نفس الزر (اللمسة السريعة ما تنحسب)
+            if let Some((s, t)) = self.rec_pad.take() {
+                self.rec_to = Some((s, t.elapsed() >= Duration::from_millis(350)));
+                if let Some(r) = self.rec.take() {
+                    drop(r);
+                    self.rec_t = None;
+                    self.rec_busy = true;
+                }
+                self.push_state();
+                return self.buttons();
+            }
+        }
+        Ok(())
+    }
+    fn bank(&mut self, b: u8) -> R {
+        self.st.full.bank = b.min(2);
+        self.clr = false;
+        if self.dev.is_some() && !self.mini {
+            self.buttons()?;
+        }
+        Ok(())
+    }
+    /// زر سامبلر: فيه صوت = يشغله أو يوقفه، فاضي = يسجل طول ما أنت ماسكه
+    fn pad_down(&mut self, pad: usize, hold: bool) -> R {
+        let s = self.pad_slot(pad);
+        let has = self.st.sb.slots.get(s).is_some_and(|x| !x.file.is_empty());
+        if self.clr {
+            self.clr = false;
+            if has {
+                self.sb_set(s, String::new(), String::new());
+            }
+        } else if has {
+            let off = self.sb_play.contains(&s);
+            self.sb_start(s);
+            let name = self.st.sb.slots[s].name.clone();
+            let _ = self.px.send_event(Ev::Osd(json!({"k": "sb", "i": s, "name": name, "off": off})));
+        } else if hold && self.rec.is_none() && !self.rec_busy && s < self.st.sb.slots.len() {
+            if self.ask_until.take().is_some() {
+                self.keys_update();
+            }
+            self.sb_err.clear();
+            self.rec = Some(Rec::start(self.st.sb.src, self.fx_live, Self::sb_dir(), self.tx.clone()));
+            self.rec_t = Some(Instant::now());
+            self.rec_pad = Some((s, Instant::now()));
+            let _ = self.px.send_event(Ev::Osd(json!({"k": "rec", "on": true, "pad": true})));
+            self.push_state();
+        }
+        if self.dev.is_some() && !self.mini {
+            self.buttons()?;
+        }
+        Ok(())
+    }
+    /// نفس الأزرار من الواجهة
+    fn hw_ui(&mut self, m: &Value) -> R {
+        let v = m["v"].as_i64().unwrap_or(0);
+        match m["k"].as_str().unwrap_or("") {
+            "cur" => self.hw_preset(v.clamp(0, 5) as usize),
+            "mega" => self.hw_toggle(X_MEGA),
+            "robot" => self.hw_toggle(X_ROBOT),
+            "hard" => self.hw_toggle(X_HARD),
+            "on" => self.hw_toggle(X_FX),
+            "bank" => self.bank(v.clamp(0, 2) as u8),
+            "pad" => self.pad_down(v.clamp(0, 3) as usize, false),
+            "clear" => {
+                self.clr = !self.clr;
+                self.pads();
+                Ok(())
+            }
+            "name" => {
+                let n: String = m["n"].as_str().unwrap_or("").trim().chars().take(32).collect();
+                if !n.is_empty() {
+                    self.st.full.fx[v.clamp(0, 5) as usize].name = n;
+                }
+                Ok(())
+            }
+            "knob" => {
+                let i = m["i"].as_u64().unwrap_or(0).min(3) as usize;
+                let Some(x) = self.st.full.preset().turned(i, v.clamp(-24, 24) as i8) else { return Ok(()) };
+                if self.dev.is_none() || self.mini {
+                    self.st.full.preset_mut().knob[i] = x;
+                    return Ok(());
+                }
+                self.hw_knob(i, x)?;
+                let d = self.st.full.preset().dial(i);
+                self.dev()?.set_dial(i, d)?;
+                self.dials[i] = d;
+                Ok(())
+            }
+            _ => Ok(()),
+        }
     }
 
     // ---------- التوجيه والكتم ----------
@@ -708,23 +1083,19 @@ impl Engine {
             }
             return r;
         }
-        match i {
-            0 => {
-                let mut r = [false; 6];
-                r[3] = true;
-                r
-            }
-            7 => {
-                let mut r = self.route_bits(0);
-                r[3] = false;
-                r
-            }
-            _ => {
-                let mut r = self.route_bits(i);
-                r[3] = false;
-                r
-            }
+        // في الميني مع التعريف الجديد قناة اللقط (VOD) ممكن تاخذ من السامبلر أو من الستريم 2،
+        // فنودي المايك للثنتين، ونمنع الصوت المتغير عنهم عشان ما يصير صدى
+        let vod = self.mini && self.feat.mix2 && crate::voice::VOD.load(std::sync::atomic::Ordering::SeqCst);
+        let mut r = match i {
+            0 => [false; 6],
+            7 => self.route_bits(0),
+            _ => self.route_bits(i),
+        };
+        r[3] = i == 0;
+        if vod {
+            r[5] = i == 0;
         }
+        r
     }
     fn route(&mut self, i: usize) -> R {
         self.send_route(i)?;
@@ -742,6 +1113,11 @@ impl Engine {
                 l[OUT_POS[o].0] = 0x20;
                 rr[OUT_POS[o].1] = 0x20;
             }
+        }
+        if !self.mini {
+            let h = self.st.full.preset().tune_route(i);
+            l[len - 1] = h;
+            rr[len - 1] = h;
         }
         let (a, b) = IN_ID[i];
         self.dev()?.set_routing(a, &l)?;
@@ -957,6 +1333,7 @@ impl Engine {
             self.board().send(Cmd::Load(i, p));
         }
         self.keys_update();
+        self.pads();
         self.mark();
     }
     fn sb_start(&mut self, i: usize) -> bool {
@@ -1007,6 +1384,7 @@ impl Engine {
                     self.sb_err.clear();
                 }
                 self.sb_play = v;
+                self.pads();
             }
             SbEv::Loaded(i, r) => {
                 if self.sb_len.len() <= i {
@@ -1022,7 +1400,26 @@ impl Engine {
                 self.rec = None;
                 self.rec_t = None;
                 self.rec_busy = false;
+                // وصل الحد الأقصى وهو ماسك الزر: ينحفظ بعد على نفس الزر
+                let held = self.rec_pad.take().map(|p| (p.0, true));
+                let to = self.rec_to.take().or(held);
                 match r {
+                    // تسجيل من زر في المكسر الكبير: ينحفظ على نفس الزر على طول
+                    Ok((file, _)) if to.is_some() => {
+                        let (i, keep) = to.unwrap_or((0, false));
+                        if keep && self.st.sb.slots.get(i).is_some_and(|s| s.file.is_empty()) {
+                            self.sb_set(i, file, String::new());
+                            let _ = self.px.send_event(Ev::Osd(json!({"k": "recput", "i": i})));
+                        } else {
+                            self.sb_forget(file);
+                            let _ = self.px.send_event(Ev::Osd(json!({"k": "hide"})));
+                        }
+                        self.pads();
+                    }
+                    Err(_) if to.is_some_and(|t| !t.1) => {
+                        let _ = self.px.send_event(Ev::Osd(json!({"k": "hide"})));
+                        self.pads();
+                    }
                     Ok((file, secs)) => {
                         if let Some((old, _)) = self.pend.take() {
                             self.sb_forget(old);
@@ -1034,6 +1431,7 @@ impl Engine {
                         let _ = self.px.send_event(Ev::Osd(json!({"k": "recq", "secs": secs, "slots": slots})));
                     }
                     Err(e) => {
+                        self.pads();
                         self.sb_err = format!("rec_{e}");
                         let _ = self.px.send_event(Ev::Osd(json!({"k": "recerr", "why": e})));
                     }
@@ -1180,11 +1578,11 @@ impl Engine {
         }
         self.dev()?.set_mic_params(&p)?;
         let muted = self.mic_muted();
-        let fx: Vec<(u32, i32)> = vec![
+        let mut fx: Vec<(u32, i32)> = vec![
             (0x000b, m.deess as i32),
             (0x0010, m.gate_mode as i32),
             (0x0011, m.gate.thr as i32),
-            (0x0014, m.gate.on as i32),
+            (0x0014, (m.gate.on && self.cal.is_none()) as i32),
             (0x0015, atten as i32),
             (0x0016, m.gate.attack as i32),
             (0x0017, m.gate.release as i32),
@@ -1196,6 +1594,9 @@ impl Engine {
             (0x0073, m.bleep as i32),
             (0x0158, muted as i32),
         ];
+        if !self.mini {
+            fx.extend(full::eq_keys(&m.freq, &m.eq));
+        }
         self.dev()?.set_effects(&fx)
     }
 
@@ -1205,13 +1606,24 @@ impl Engine {
             Some(d) => d.buttons(),
             None => return,
         };
-        let (pressed, vols) = match r {
+        let (pressed, vols, turn) = match r {
             Ok(x) => x,
             Err(e) => return self.lost(&e),
         };
         let mut changed = false;
         for f in 0..4 {
             let v = vols[f];
+            if let Some((a, t)) = self.aim[f] {
+                if v.abs_diff(a) <= 5 {
+                    self.aim[f] = None;
+                    self.seen[f] = Some(v);
+                    continue;
+                }
+                if t.elapsed() < Duration::from_millis(1500) {
+                    continue;
+                }
+                self.aim[f] = None;
+            }
             if self.seen[f] != Some(v) {
                 if self.seen[f].is_some() {
                     let ch = self.st.faders[f].ch;
@@ -1221,6 +1633,18 @@ impl Engine {
                     }
                 }
                 self.seen[f] = Some(v);
+            }
+        }
+        if !self.mini {
+            for i in 0..4 {
+                if turn[i] != self.dials[i] {
+                    self.dials[i] = turn[i];
+                    if let Some(v) = self.st.full.preset().turned(i, turn[i]) {
+                        let r = self.hw_knob(i, v);
+                        self.guard(r);
+                        changed = true;
+                    }
+                }
             }
         }
         let down = pressed & !self.pressed;
@@ -1258,6 +1682,11 @@ impl Engine {
         }
     }
     fn on_down(&mut self, b: u32) -> R {
+        if !self.mini {
+            if let Some(i) = EX_BTN.iter().position(|&x| x == b) {
+                return self.ex_down(i);
+            }
+        }
         match b {
             B_COUGH => self.cough_down(),
             B_BLEEP => {
@@ -1283,6 +1712,11 @@ impl Engine {
             }
             return Ok(());
         }
+        if !self.mini {
+            if let Some(i) = EX_BTN.iter().position(|&x| x == b) {
+                return self.ex_up(i);
+            }
+        }
         match b {
             B_COUGH => self.cough_up(held),
             B_BLEEP => {
@@ -1297,6 +1731,10 @@ impl Engine {
         match d.mic_level() {
             Ok(l) => {
                 self.level = l;
+                if self.cal.is_some_and(|t| t.elapsed() > Duration::from_secs(40)) {
+                    self.cal = None;
+                    let _ = self.mic_all();
+                }
                 let fx = self.voice.as_ref().filter(|_| self.fx_live).map(|v| v.peak_db()).unwrap_or(-72.0);
                 self.js(format!("LV({:.1},{:.1})", l, fx));
             }
@@ -1330,7 +1768,7 @@ impl Engine {
                 let v = m["v"].as_u64().unwrap_or(0).min(255) as u8;
                 self.st.vol[ch] = v;
                 if connected && !(self.fx_live && ch == SAMPLE) {
-                    self.dev()?.set_volume(ch, v)?;
+                    self.send_vol(ch, v)?;
                 }
             }
             "assign" => {
@@ -1427,6 +1865,18 @@ impl Engine {
                 self.light_set(&s("k"), &m["v"]);
                 if connected {
                     self.lighting()?;
+                }
+            }
+            "hw" => self.hw_ui(m)?,
+            "scr" => {
+                // الواجهة ترسم الشاشات الصغيرة وترسلها هنا
+                let (f, d) = (u("f").min(3), s("d"));
+                if d.len() == 2048 && d.bytes().all(|c| c.is_ascii_hexdigit()) {
+                    self.st.full.pic[f] = d;
+                    self.st.full.pick[f] = s("k").chars().take(80).collect();
+                    if connected && !self.mini {
+                        self.screen(f)?;
+                    }
                 }
             }
             "act" => self.action(&s("a"))?,
@@ -1599,6 +2049,11 @@ impl Engine {
             if connected {
                 self.dev()?.set_fader(f, ch)?;
                 self.dev()?.set_fader(g, old)?;
+                if !self.mini {
+                    let now = Instant::now();
+                    self.aim[f] = Some((self.st.vol[ch], now));
+                    self.aim[g] = Some((self.st.vol[old], now));
+                }
             }
             self.seen[g] = None;
         } else {
@@ -1614,7 +2069,7 @@ impl Engine {
                 let v = self.st.vol[old];
                 self.dev()?.set_volume(old, v)?;
                 let v = self.st.vol[ch];
-                self.dev()?.set_volume(ch, v)?;
+                self.send_vol(ch, v)?;
             }
         }
         self.seen[f] = None;
@@ -1637,7 +2092,7 @@ impl Engine {
             if self.st.vol[ch] != *v {
                 self.st.vol[ch] = *v;
                 if connected {
-                    self.dev()?.set_volume(ch, *v)?;
+                    self.send_vol(ch, *v)?;
                 }
             }
         }
@@ -1701,7 +2156,7 @@ impl Engine {
                     let v = (self.st.vol[ch] as i32 + d).clamp(0, 255) as u8;
                     self.st.vol[ch] = v;
                     if connected {
-                        self.dev()?.set_volume(ch, v)?;
+                        self.send_vol(ch, v)?;
                     }
                     osd = Some(json!({"k": k, "v": v}));
                 }
@@ -1778,11 +2233,26 @@ impl Engine {
     }
 
     fn mic_set(&mut self, k: &str, v: &Value) {
+        let mini = self.mini;
         let m = &mut self.st.mic;
         let i = v.as_f64().unwrap_or(0.0);
         let b = v.as_bool().unwrap_or(false);
         match k {
-            "kind" => m.kind = (i as u8).min(2),
+            "kind" => {
+                if m.pick(i as u8, mini) {
+                    self.js("TOAST('tuned')".into());
+                }
+            }
+            "ready" => {
+                m.keep[m.kind.min(2) as usize] = None;
+                m.set_ready(mini);
+            }
+            "put" => {
+                if let Ok(x) = serde_json::from_value::<crate::state::Mic>(v.clone()) {
+                    *m = x;
+                }
+            }
+            "cal" => self.cal = b.then(Instant::now),
             "gain" => {
                 let kd = m.kind.min(2) as usize;
                 m.gain[kd] = i.clamp(0.0, 72.0) as u16;
@@ -1852,6 +2322,44 @@ impl Engine {
                 "offs" => st.bleep.offs = n.min(2),
                 _ => {}
             },
+            // أجزاء الكبير: زر واحد، مجموعة أزرار، دولاب، شاشة
+            ["ex", i, f] | ["exg", i, f] => {
+                let Ok(i) = i.parse::<usize>() else { return };
+                let r = if parts[0] == "ex" {
+                    i..i + 1
+                } else {
+                    match i {
+                        0 => 0..X_MEGA,
+                        1 => X_MEGA..X_BANK,
+                        _ => X_BANK..EX_N,
+                    }
+                };
+                if r.end > st.full.ex.len() {
+                    return;
+                }
+                for b in &mut st.full.ex[r] {
+                    match *f {
+                        "on" if hex_ok => b.on = s.clone(),
+                        "off" if hex_ok => b.off = s.clone(),
+                        "offs" => b.offs = n.min(2),
+                        _ => {}
+                    }
+                }
+            }
+            ["dial", i] | ["scr", i] if hex_ok => {
+                let r = match i.parse::<usize>() {
+                    Ok(i) if i < 4 => i..i + 1,
+                    _ => 0..4,
+                };
+                for d in r {
+                    if parts[0] == "scr" {
+                        st.full.scr[d] = s.clone();
+                    } else {
+                        st.full.dial[d] = [if d >= 2 { "000000".into() } else { s.clone() }, s.clone(), s.clone()];
+                    }
+                }
+            }
+            ["exfollow"] => st.full.follow(),
             ["bright"] => st.bright = v.as_bool().unwrap_or(true),
             ["global"] if hex_ok => st.global[0] = s,
             ["accent"] if hex_ok => st.accent[0] = s,
@@ -1878,6 +2386,7 @@ impl Engine {
                         st.bleep.on = on.clone();
                         st.global[0] = gl.clone();
                         st.accent[0] = gl;
+                        st.full.follow();
                     }
                 }
             }

@@ -350,8 +350,8 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
         if let Some(i) = play {
             if let Some(clip) = slots.get(i).and_then(|s| s.clip.clone()) {
                 if outs.is_empty() {
-                    match voice::ensure(&en, &never) {
-                        Ok((_, r)) => match Out::open(&r, false) {
+                    match voice::ensure_out(&en, &never) {
+                        Ok(r) => match Out::open(&r, false) {
                             Ok(o) => outs.push(o),
                             Err(e) => send(SbEv::Err(e)),
                         },
@@ -434,7 +434,11 @@ unsafe fn record(src: u8, fx_live: bool, dir: &Path, stop: &AtomicBool) -> Resul
         2 => voice::active(&en, eCapture, "Chat Mic"),
         // وقت مغيّر الصوت مخرج السامبلر فيه صوتك الأصلي، فنسجل اللي يطلع للشات عشان يطلع صوتك المتغير
         _ if fx_live => voice::active(&en, eCapture, "Chat Mic"),
-        _ => voice::ensure(&en, stop).ok().map(|(c, _)| c),
+        _ => match voice::ensure_in(&en, stop) {
+            // قناة VOD ممكن يكون فيها الستريم كامل، فناخذ صوتك من قناة الشات
+            Ok(c) if voice::VOD.load(Ordering::SeqCst) => voice::active(&en, eCapture, "Chat Mic").or(Some(c)),
+            c => c.ok(),
+        },
     }
     .ok_or("nodev")?;
     let cl: IAudioClient = dev.Activate(CLSCTX_ALL, None).at("ract")?;

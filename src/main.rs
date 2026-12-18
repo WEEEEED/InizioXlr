@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod engine;
+mod full;
 mod goxlr;
 mod mouse;
 mod sb;
@@ -57,6 +58,9 @@ pub struct Cfg {
     pub osd: bool,
     pub step: u8,
     pub accent: String,
+    /// ثيم الشكل ولونه (فاضي = الأصلي)
+    pub skin: String,
+    pub skin_acc: String,
     pub hotkeys: BTreeMap<String, String>,
     pub seen_intro: bool,
     pub ui2: bool,
@@ -76,7 +80,15 @@ impl Default for Cfg {
         for (a, k) in sb_keys() {
             hk.insert(a.to_string(), k.to_string());
         }
-        Cfg { theme: "dark".into(), anim: true, lang: "ar".into(), autostart: true, takeover: true, tray: true, osd: true, step: 5, accent: "#59b1b6".into(), hotkeys: hk, seen_intro: false, ui2: false, ui3: false, ui4: false }
+        Cfg { theme: "dark".into(), anim: true, lang: "ar".into(), autostart: true, takeover: true, tray: true, osd: true, step: 5, accent: "#59b1b6".into(), skin: String::new(), skin_acc: String::new(), hotkeys: hk, seen_intro: false, ui2: false, ui3: false, ui4: false }
+    }
+}
+/// لون النافذة قبل ما ترسم الصفحة
+fn back(c: &Cfg) -> (u8, u8, u8, u8) {
+    match (c.theme.as_str(), c.skin.is_empty()) {
+        ("light", _) => (223, 227, 229, 255),
+        (_, true) => (19, 21, 22, 255),
+        _ => (6, 6, 11, 255),
     }
 }
 fn cfg_path() -> std::path::PathBuf {
@@ -135,7 +147,7 @@ fn asset(p: &str) -> Option<(Cow<'static, [u8]>, &'static str)> {
         }
     }
     macro_rules! f { ($($n:literal),*) => { match p { $($n => Some(Cow::Borrowed(&include_bytes!(concat!("../ui/", $n))[..])),)* _ => None } } }
-    f!("index.html", "app.css", "app.js", "osd.html", "font.woff2").map(|b| (b, ty))
+    f!("index.html", "app.css", "app.js", "skins.js", "osd.html", "font.woff2").map(|b| (b, ty))
 }
 fn web(ctx: &mut WebContext, w: &Window, page: &str, clear: bool, px: Proxy) -> wry::Result<WebView> {
     let px2 = px.clone();
@@ -222,6 +234,10 @@ fn main() {
         return voice::offline(&a[1..]);
     }
     #[cfg(debug_assertions)]
+    if a.first().map(String::as_str) == Some("--channels") {
+        return voice::channels();
+    }
+    #[cfg(debug_assertions)]
     if a.first().map(String::as_str) == Some("--sbtest") {
         return sb::selftest(&a[1..]);
     }
@@ -252,7 +268,7 @@ fn probe() {
             println!("serial={} made={} fw={:?} mini={}", d.serial, d.made, d.fw, d.mini);
             for _ in 0..5 {
                 match d.buttons() {
-                    Ok((p, v)) => println!("buttons={p:032b} faders={v:?}"),
+                    Ok((p, v, t)) => println!("buttons={p:032b} faders={v:?} dials={t:?}"),
                     Err(e) => println!("buttons err {e}"),
                 }
                 match d.mic_level() {
@@ -315,7 +331,7 @@ fn app(hidden: bool) {
         .with_min_inner_size(LogicalSize::new(1000.0, 660.0))
         .with_decorations(false)
         .with_undecorated_shadow(true)
-        .with_background_color(if cfg.theme == "light" { (223, 227, 229, 255) } else { (19, 21, 22, 255) })
+        .with_background_color(back(&cfg))
         .with_window_icon(app_icon())
         .with_visible(false)
         .build(&el)
@@ -448,6 +464,7 @@ impl Ui {
         self.save_window();
         if self.cfg.tray {
             self.w.set_visible(false);
+            self.js("VIS(false)");
             let _ = self.tx.send(Msg::Visible(false));
         } else {
             let _ = self.px.send_event(Ev::Quit);
@@ -478,6 +495,7 @@ impl Ui {
             self.w.set_focus();
             let _ = self.v.focus();
         }
+        self.js("VIS(true)");
         let _ = self.tx.send(Msg::Visible(true));
     }
     fn autostart(&self) {
@@ -522,11 +540,20 @@ impl Ui {
                         let _ = self.tx.send(Msg::Ui(json!({"t": "cfgdev", "takeover": self.cfg.takeover, "step": self.cfg.step})));
                     }
                     "theme" => {
-                        let c = if self.cfg.theme == "light" { (223, 227, 229, 255) } else { (19, 21, 22, 255) };
-                        let _ = self.w.set_background_color(Some(c));
+                        let _ = self.w.set_background_color(Some(back(&self.cfg)));
                     }
                     _ => {}
                 }
+                self.push_cfg();
+            }
+            "skin" => {
+                self.cfg.skin = st("v");
+                self.cfg.skin_acc = st("acc");
+                if !self.cfg.skin.is_empty() {
+                    self.cfg.theme = "dark".into();
+                }
+                save_cfg(&self.cfg);
+                let _ = self.w.set_background_color(Some(back(&self.cfg)));
                 self.push_cfg();
             }
             "hk" => {
@@ -719,7 +746,7 @@ impl Ui {
         v["theme"] = json!(self.cfg.theme);
         v["lang"] = json!(self.cfg.lang);
         v["anim"] = json!(self.cfg.anim);
-        v["accent"] = json!(self.cfg.accent);
+        v["accent"] = json!(if self.cfg.theme != "light" && !self.cfg.skin_acc.is_empty() { &self.cfg.skin_acc } else { &self.cfg.accent });
         let s = format!("O({v})");
         if self.osd_ready {
             let _ = wv.evaluate_script(&s);
