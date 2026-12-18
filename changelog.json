@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.8.7",
+    "ar": ["جديد في الساوند بورد: زر المقص جنب كل صوت، تختار من وين يبدأ ووين يوقف وتسمعه قبل ما تحفظ", "جديد: تقدر تفتح مجلد الأصوات، أو تنقله للمكان اللي تبيه وتنتقل أصواتك معه"],
+    "en": ["New on the Soundboard: a scissors button next to every sound. Choose where it starts and where it ends, and hear it before you save", "New: open the sounds folder, or move it wherever you like and your sounds move with it"]
+  },
+  {
     "v": "1.8.6",
     "ar": ["صورة المكسر فوق صارت كبيرة مثل GoXLR App، وتكبر معك كل ما كبرت النافذة. للكبير والصغير", "تصليح: زر «اكتم الحين» كان لازق بالخيارات اللي فوقه"],
     "en": ["The mixer picture at the top is big like in GoXLR App, and grows as you make the window bigger. For the full-size GoXLR and the Mini", "Fixed: the \"Mute now\" button was stuck to the options above it"]
