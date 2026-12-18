@@ -1,4 +1,7 @@
-# WEEEEDXlr
+<p align="center"><img src="assets/app.png" width="120" alt="WEEEEDXlr"></p>
+<h1 align="center">WEEEEDXlr</h1>
+<p align="center"><a href="https://github.com/WEEEEED/WEEEEDXlr/releases/latest/download/WEEEEDXlr-Setup.exe"><img src="docs/download.png" width="300" alt="حمّل البرنامج / Download for Windows"></a></p>
+<p align="center"><img src="docs/setup-ar.png" width="49%" alt="نافذة التثبيت"> <img src="docs/setup-en.png" width="49%" alt="The installer"></p>
 
 ## عربي
 
