@@ -340,6 +340,10 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                     slots.resize_with(i + 1, || Slot { gain: 1.0, ..Default::default() });
                 }
                 gen += 1;
+                // الصوت القديم في الخانة يوقف لو كان شغال
+                for o in &mut outs {
+                    o.plays.retain(|p| p.slot != i);
+                }
                 let s = &mut slots[i];
                 s.gen = gen;
                 s.loading = true;
@@ -648,6 +652,13 @@ impl Ring {
         let over = self.buf.len().saturating_sub(cap);
         self.buf.drain(..over);
     }
+    /// يعطي اللي فيه ويبدأ من جديد، عشان الحفظة الجاية ما يطلع فيها صوت انحفظ قبل
+    fn take(&mut self) -> Vec<i16> {
+        let (a, b) = self.buf.as_slices();
+        let v = [a, b].concat();
+        self.buf.clear();
+        v
+    }
 }
 impl Back {
     pub fn start(src: u8, secs: u16) -> Back {
@@ -697,13 +708,10 @@ impl Back {
             }
         }
     }
-    /// يحفظ اللي في الذاكرة ملف، والنتيجة توصل SbEv::Back
+    /// يحفظ اللي صار من بعد آخر حفظ (وأكثر شي المدة المختارة) ملف، والنتيجة توصل SbEv::Back
     pub fn save(&self, dir: PathBuf, up: Sender<Msg>) {
         let (x, sr, err) = match self.ring.lock() {
-            Ok(g) => {
-                let (a, b) = g.buf.as_slices();
-                ([a, b].concat(), g.sr, g.err.clone())
-            }
+            Ok(mut g) => (g.take(), g.sr, g.err.clone()),
             Err(_) => (vec![], RATE, "crash".into()),
         };
         std::thread::spawn(move || {
@@ -898,6 +906,11 @@ mod tests {
         }
         assert_eq!(g.buf.len(), 5 * 2000);
         assert_eq!((g.buf[0], g.buf[9999]), ((0.2f32 * 32767.0) as i16, (0.6f32 * 32767.0) as i16));
+        // بعد الحفظ: الجاي فيه الجديد بس، لو كان قصير بعد
+        assert_eq!(g.take().len(), 5 * 2000);
+        g.add(1000, &vec![0.9; 600]);
+        assert_eq!(g.take(), vec![(0.9f32 * 32767.0) as i16; 600]);
+        assert!(g.take().is_empty());
         // سرعة ثانية = من جديد
         g.add(2000, &[0.5; 8]);
         assert_eq!((g.buf.len(), g.sr), (8, 2000));

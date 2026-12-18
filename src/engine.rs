@@ -108,6 +108,7 @@ pub struct Engine {
     board: Option<Board>,
     rec: Option<Rec>,
     back: Option<Back>,
+    back_t: Option<Instant>,
     rec_t: Option<Instant>,
     rec_busy: bool,
     pend: Option<(String, f32)>,
@@ -220,6 +221,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         board: None,
         rec: None,
         back: None,
+        back_t: None,
         rec_t: None,
         rec_busy: false,
         pend: None,
@@ -1400,7 +1402,12 @@ impl Engine {
     }
     /// يحفظ آخر الثواني، وبعدها نفس سؤال «وين تحطه»
     fn back_save(&mut self) {
+        // ضغطتين ورا بعض بالغلط: الثانية ما تمسح اللي انحفظ قبل لحظة
+        if self.back_t.is_some_and(|t| t.elapsed() < Duration::from_millis(1000)) {
+            return;
+        }
         if let Some(b) = &self.back {
+            self.back_t = Some(Instant::now());
             self.sb_err.clear();
             b.save(Self::sb_dir(), self.tx.clone());
         }

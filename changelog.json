@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.8.9",
+    "ar": ["تصليح: زر آخر الثواني كان يرجّع الصوت القديم مع كل حفظ جديد. صار كل حفظ فيه بس اللي صار بعد اللي قبله، حتى لو ثانيتين، وما يحتاج تكمل 30 أو 60", "إذا حطيت صوت جديد مكان القديم في خانة، القديم يوقف على طول وينحذف من جهازك"],
+    "en": ["Fixed: saving the last seconds kept bringing the old sound back with every new save. Each save now holds only what came after the one before, even two seconds, with no need to fill the 30 or 60", "When a new sound takes the place of an old one in a slot, the old one stops right away and is deleted from your PC"]
+  },
+  {
     "v": "1.8.8",
     "ar": ["جديد في الساوند بورد: زر F7 يحفظ آخر 30 ثانية صارت، أو 60، أو أي عدد ثواني تكتبه من 5 إلى 300. شغّله من المفتاح في خانة التسجيل، وتقدر تغيّر الزر", "وهو شغال يمسك آخر الثواني في الذاكرة بس، وما ينحفظ شي إلا لما تضغط الزر. زر التسجيل القديم باقي مثل ما هو"],
     "en": ["New on the Soundboard: F7 saves the last 30 seconds, or 60, or any number you type from 5 to 300. Turn it on with the switch in the Record box, and change the key if you like", "While it is on, the last seconds stay in memory only, and nothing is saved until you press the key. The old record button works as before"]
