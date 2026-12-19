@@ -338,9 +338,14 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
     }
 }
 
-/// المكسر الصغير يبدأ والسامبل مفعّل للسماعات والستريم والشات، وبعدها على اختيار الشخص من صفحة التوجيه
-fn sample_to(r: [bool; 6]) -> [bool; 6] {
-    [true, true, true, r[3], r[4], true]
+/// وين توصل أصوات الساوند بورد والتسجيلات. المكسر الصغير: لو ما اختار الشخص شي في التوجيه توصل للسماعات والستريم
+/// والشات ومربعاته تبقى مطفية، ولو اختار فعلى اختياره. الكبير على اختياره دايم
+fn sample_to(r: [bool; 6], mini: bool, two: bool) -> [bool; 6] {
+    if mini && !(r[0] || r[1] || r[2] || (r[5] && two)) { [true, true, true, r[3], r[4], true] } else { r }
+}
+/// المربعات اللي فعّلها البرنامج من نفسه تنطفي، واختيار الشخص في 1.9.3 يبقى
+fn sample_own(r: [bool; 6], ran193: bool) -> [bool; 6] {
+    if !ran193 || (r[0] && r[1] && r[2]) { [false, false, false, r[3], r[4], false] } else { r }
 }
 /// قناة السامبل ما توصل لأي مخرج
 fn sb_lost(r: &[bool; 6], two: bool) -> bool {
@@ -1234,15 +1239,18 @@ impl Engine {
         self.dev()?.set_routing(a, &l)?;
         self.dev()?.set_routing(b, &rr)
     }
-    /// مرة وحدة في الصغير: في 1.9.2 كان السامبل دايم شغال بدون مربعات، فنفعّل مربعاته عشان ما يتغير صوت أحد
+    /// مرة وحدة في الصغير
     fn smp_boot(&mut self) {
-        if self.mini && !std::mem::replace(&mut self.st.smp_ok, true) {
-            self.st.route[7] = sample_to(self.st.route[7]);
+        if self.mini && !std::mem::replace(&mut self.st.smp_own, true) {
+            self.st.route[7] = sample_own(self.st.route[7], self.st.smp_ok);
             self.mark();
         }
     }
+    fn sample_route(&self) -> [bool; 6] {
+        sample_to(self.st.route[7], self.mini, self.feat.mix2)
+    }
     fn route_bits(&self, i: usize) -> [bool; 6] {
-        let mut r = self.st.route[i];
+        let mut r = if i == 7 { self.sample_route() } else { self.st.route[i] };
         if !self.feat.mix2 {
             r[5] = false;
         }
@@ -1380,7 +1388,7 @@ impl Engine {
     }
     /// وقت مغيّر الصوت قناة السامبل ما توصل للسماعات، فنحتاج نسخة لك
     fn sb_mon(&self) -> bool {
-        self.fx_live && self.st.route[7][0]
+        self.fx_live && self.sample_route()[0]
     }
     fn sb_mon_sync(&self) {
         if let Some(b) = &self.board {
@@ -1443,6 +1451,10 @@ impl Engine {
     }
     /// قناة السامبل مو موصلة لأي مكان: الزر بيشتغل وما يسمعه أحد، فنوصلها للسماعات والشات والستريم
     fn sb_route_init(&mut self) {
+        // الصغير يوصلها من نفسه (sample_to)، ومربعات الشخص ما نلمسها
+        if self.mini {
+            return;
+        }
         // الستريم 2 ما ينحسب لو الجهاز ما يعرفه
         let two = self.dev.is_none() || self.feat.mix2;
         if !sb_lost(&self.st.route[7], two) {
@@ -2719,10 +2731,25 @@ mod tests {
         assert!(!p.ready(false, s(3200)) && !p.ready(true, s(5300)) && p.ready(true, s(7300)));
     }
     #[test]
-    fn mini_samples_start_heard() {
-        // للسماعات والستريم والشات، واللاين أوت مثل ما كان
-        assert_eq!(sample_to([false; 6]), [true, true, true, false, false, true]);
-        assert_eq!(sample_to([false, false, false, false, true, false]), [true, true, true, false, true, true]);
+    fn mini_samples_always_heard() {
+        let (none, all) = ([false; 6], [true, true, true, false, false, true]);
+        // الصغير بدون ولا مربع: للسماعات والستريم والشات، واللاين أوت مثل ما اختار
+        assert_eq!(sample_to(none, true, false), all);
+        assert_eq!(sample_to([false, false, false, false, true, false], true, false), [true, true, true, false, true, true]);
+        // علامة ستريم 2 الباقية ما تنحسب لو الجهاز ما يعرفه
+        assert_eq!(sample_to([false, false, false, false, false, true], true, false), all);
+        // اختار: على اختياره، والكبير ما يتغير
+        let hp = [true, false, false, false, false, false];
+        assert_eq!((sample_to(hp, true, false), sample_to(none, false, false)), (hp, none));
+    }
+    #[test]
+    fn samples_ticked_by_us_go_off() {
+        let all = [true, true, true, false, true, true];
+        let off = [false, false, false, false, true, false];
+        assert_eq!((sample_own(all, true), sample_own(all, false)), (off, off));
+        // طفى الشات بنفسه في 1.9.3
+        let his = [true, true, false, false, false, true];
+        assert_eq!(sample_own(his, true), his);
     }
     #[test]
     fn buttons_reach_someone() {

@@ -165,7 +165,8 @@ pub struct State {
     pub full: crate::full::Full, // المكسر الكبير
     pub mon_ok: bool, // مستوى المراقبة تصلّح
     pub prof_ok: bool, // تأكدنا إن عنده بروفايل
-    pub smp_ok: bool, // الصغير: مربعات السامبل في التوجيه صارت مثل اللي يشتغل فعلاً
+    pub smp_ok: bool, // الصغير: مر على 1.9.3 اللي فعّل مربعات السامبل لحاله
+    pub smp_own: bool, // الصغير: المربعات اللي فعّلها البرنامج انطفت، والباقي اختيار الشخص
 }
 impl Default for State {
     fn default() -> Self {
@@ -193,6 +194,7 @@ impl Default for State {
             mon_ok: false,
             prof_ok: false,
             smp_ok: false,
+            smp_own: false,
             monitor: 0,
             source: String::new(),
             fx: crate::voice::Fx::default(),
