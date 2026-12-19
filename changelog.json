@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.9.3",
+    "ar": ["المكسر الصغير: عمود السامبل رجع في صفحة التوجيه، وتختار منه وين توصل أصوات الساوند بورد والتسجيلات", "يبدأ مفعّل على السماعات والستريم والشات، فصوتك ما يتغيّر، واللي تطفيه يبقى مطفي", "المكسر الكبير: مثل ما هو"],
+    "en": ["GoXLR Mini: the Samples column is back on the Routing page, so you choose where Soundboard sounds and recordings go", "It starts ticked for headphones, stream and chat, so your sound stays the same, and what you untick stays off", "Full-size GoXLR: no change"]
+  },
+  {
     "v": "1.9.2",
     "ar": ["المكسر الصغير: أصوات الساوند بورد والتسجيلات صارت توصل دايم لك وللشات والستريم، بدون ما تفعّل أي مربع. عشان كذا انشال عمود السامبل من صفحة التوجيه", "المكسر الكبير: عمود السامبل موجود واختياراتك مثل ما هي"],
     "en": ["GoXLR Mini: Soundboard sounds and recordings now always reach you, chat and stream, with no square to tick. So the Samples column is gone from the Routing page", "Full-size GoXLR: the Samples column is still there and your choices stay as they are"]
