@@ -871,7 +871,6 @@ body.na #ask,body.na #ask .dlg,body.na .rbig,body.na .rbig i{transition:none}
 .pdl{font-size:13px;font-weight:700;text-align:center;color:var(--tx3);direction:ltr}
 .sbr.bnk .pdl{color:var(--acc)}
 .sbb.big .sbcols{grid-template-columns:128px 34px minmax(0,1fr) 130px 92px}
-.sbb.big .add,.sbb.big .del{display:none}
 .pdn{padding:2px 4px 0}
 .msp{height:3px;background:var(--well);border-radius:2px;overflow:hidden}
 .msp i{display:block;height:100%;width:0;background:var(--tx2)}

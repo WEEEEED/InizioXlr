@@ -1776,7 +1776,8 @@ function keyChip(action) {
   return b;
 }
 // وين وصل في قائمة الخانات، عشان ما ترجع لفوق كل ما تغيّر شي
-let sbTop = 0, sbEnd = false;
+// sbEnd: كم خانة كانت وقت الضغط على «خانة جديدة»، وينزل لآخرها يوم توصل الجديدة
+let sbTop = 0, sbEnd = 0;
 function pSb() {
   const root = el('<div class="pg sbp"></div>');
   const row = el('<div class="sbrow"></div>');
@@ -1814,13 +1815,13 @@ function pSb() {
   const vo = $('.vrow output', pb);
   $('.vrow', pb).insertBefore(slider({ min: 0, max: 100, get: () => S.sb.vol, set: v => { S.sb.vol = v; later('sbvol', { t: 'sbvol', v }); }, out: v => vo.textContent = v + '%' }), vo);
   bind(() => { const er = S.sb_err || ''; $('.sbe', pb).textContent = er && !er.startsWith('rec_') ? ((T().sb_err || {})[er] || er) : ''; });
-  $('.add', pb).onclick = () => { sbEnd = true; post({ t: 'sbadd' }); };
+  $('.add', pb).onclick = () => { sbEnd = S.sb.slots.length; post({ t: 'sbadd' }); };
   list.onscroll = () => { if (list.isConnected) sbTop = list.scrollTop; };
-  if (sbEnd) { sbEnd = false; sbTop = 1e9; }
+  if (sbEnd && S.sb.slots.length > sbEnd) { sbEnd = 0; sbTop = 1e9; }
   queueMicrotask(() => { list.scrollTop = sbTop; });
   $('.del', pb).onclick = () => post({ t: 'sbdel' });
   $('.stp', pb).onclick = () => post({ t: 'sbstop' });
-  bind(() => { $('.del', pb).disabled = S.sb.slots.length <= 1; $('.stp', pb).disabled = !(S.sb_play || []).length; });
+  bind(() => { $('.del', pb).disabled = S.sb.slots.length <= (big ? 12 : 1); $('.stp', pb).disabled = !(S.sb_play || []).length; });
   // التسجيل
   const rb = el(`<div class="panel box rcb"><div class="ph"><span>${esc(t('bx_rec'))}</span></div><div class="rcm"><div class="rc1"><button class="rbig r1" title="${esc(t('rec_t'))}"><i></i><b class="rl"></b><em class="rt">0:00</em></button><div class="rk" title="${esc(t('rec_key'))}"></div></div><div class="rc1"><button class="rbig bk" title="${esc(t('bk_n'))}">${ic('back')}<b class="rl"></b><em class="rt"></em></button><div class="rk" title="${esc(t('bk_key'))}"></div></div></div><div class="bks"></div><div class="rsrc"><small>${esc(t('rec_src'))}</small></div><div class="rlast"></div><div class="rdir" title="${esc(t('sb_dir_n'))}"><div class="dh2"><small>${esc(t('sb_dir'))}</small><em class="dp"></em></div><div class="lb2"><button class="btn sm opn">${ic('folder')}${esc(t('sb_open'))}</button><button class="btn sm chg">${esc(t('sb_change'))}</button><button class="btn sm dfl">${esc(t('sb_default'))}</button></div></div></div>`);
   $('.opn', rb).onclick = () => post({ t: 'sbopen' });

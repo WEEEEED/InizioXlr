@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.9.5",
+    "ar": ["الساوند بورد: خاناتك صارت بدون حد بدل 12. زر «خانة جديدة» يضيف وحدة كل مرة وينزل لك عندها", "القائمة ما عاد ترجع لفوق لما تغيّر شي", "سؤال وين تحط التسجيل صار يكفي الخانات الكثيرة وما يطلع عن الشاشة", "المكسر الكبير: أزرار السامبلر تبقى لأول 12 خانة، والباقي تشغله من البرنامج أو الكيبورد"],
+    "en": ["Soundboard: as many slots as you want instead of 12. \"New slot\" always adds one and takes you to it", "The list no longer jumps back to the top when something changes", "The question about where to put a recording now fits many slots without leaving the screen", "Full-size GoXLR: the sampler pads stay on the first 12 slots, the rest play from the app or the keyboard"]
+  },
+  {
     "v": "1.9.4",
     "ar": ["تصليح في المكسر الصغير: صحات عمود السامبل ما عاد تشتغل لحالها يوم تسجل وتشغّل الصوت", "وهي مطفية، أصوات الساوند بورد والتسجيلات توصل لك وللشات والستريم. وإذا فعّلت منها شي، توصل للي فعّلته بس", "المكسر الكبير: مثل ما هو"],
     "en": ["Fixed on the GoXLR Mini: the squares in the Samples column no longer turn on by themselves when you record and play a sound", "With them off, Soundboard sounds and recordings still reach you, chat and stream. If you tick some, they go only to those", "Full-size GoXLR: no change"]
