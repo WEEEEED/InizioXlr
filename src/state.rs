@@ -165,6 +165,7 @@ pub struct State {
     pub full: crate::full::Full, // المكسر الكبير
     pub mon_ok: bool, // مستوى المراقبة تصلّح
     pub prof_ok: bool, // تأكدنا إن عنده بروفايل
+    pub smp_ok: bool, // الصغير: مربعات السامبل في التوجيه صارت مثل اللي يشتغل فعلاً
 }
 impl Default for State {
     fn default() -> Self {
@@ -191,6 +192,7 @@ impl Default for State {
             mic_prof: None,
             mon_ok: false,
             prof_ok: false,
+            smp_ok: false,
             monitor: 0,
             source: String::new(),
             fx: crate::voice::Fx::default(),
