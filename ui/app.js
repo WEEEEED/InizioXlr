@@ -1775,6 +1775,8 @@ function keyChip(action) {
   b.onclick = e => { e.stopPropagation(); recKey(b, action); };
   return b;
 }
+// وين وصل في قائمة الخانات، عشان ما ترجع لفوق كل ما تغيّر شي
+let sbTop = 0, sbEnd = false;
 function pSb() {
   const root = el('<div class="pg sbp"></div>');
   const row = el('<div class="sbrow"></div>');
@@ -1786,7 +1788,9 @@ function pSb() {
   S.sb.slots.forEach((z, i) => {
     const r = el(`<div class="sbr" data-i="${i}"><button class="pl"></button><div class="nm"><input maxlength="40" spellcheck="false"><small></small></div><div class="gn"><output></output></div><div class="tb"><button class="tbx trim" title="${esc(t('sb_trim'))}">${ic('cut')}</button><button class="tbx pick" title="${esc(t('sb_pick'))}">${ic('folder')}</button><button class="tbx clr" title="${esc(t('sb_clear'))}">${ic('close')}</button></div></div>`);
     r.prepend(keyChip('sb:' + i));
-    if (big) { r.classList.add('pd'); r.prepend(el(`<b class="pdl" title="${esc(T().pads[i % 4])}">${'ABC'[i >> 2]}${i % 4 + 1}</b>`)); bind(() => r.classList.toggle('bnk', S.full.bank === i >> 2)); }
+    // أزرار الجهاز 12 بس، والخانات اللي بعدها تشتغل من الكيبورد والبرنامج
+    if (big && i < 12) { r.classList.add('pd'); r.prepend(el(`<b class="pdl" title="${esc(T().pads[i % 4])}">${'ABC'[i >> 2]}${i % 4 + 1}</b>`)); bind(() => r.classList.toggle('bnk', S.full.bank === i >> 2)); }
+    else if (big) { r.classList.add('pd'); r.prepend(el('<b class="pdl"></b>')); }
     const pl = $('.pl', r), inp = $('input', r), sm = $('small', r), gout = $('.gn output', r);
     inp.value = z.name || ''; inp.placeholder = z.file ? slotName(z, i) : t('sb_empty');
     inp.onchange = () => post({ t: 'sbname', i, v: inp.value });
@@ -1810,10 +1814,13 @@ function pSb() {
   const vo = $('.vrow output', pb);
   $('.vrow', pb).insertBefore(slider({ min: 0, max: 100, get: () => S.sb.vol, set: v => { S.sb.vol = v; later('sbvol', { t: 'sbvol', v }); }, out: v => vo.textContent = v + '%' }), vo);
   bind(() => { const er = S.sb_err || ''; $('.sbe', pb).textContent = er && !er.startsWith('rec_') ? ((T().sb_err || {})[er] || er) : ''; });
-  $('.add', pb).onclick = () => post({ t: 'sbadd' });
+  $('.add', pb).onclick = () => { sbEnd = true; post({ t: 'sbadd' }); };
+  list.onscroll = () => { if (list.isConnected) sbTop = list.scrollTop; };
+  if (sbEnd) { sbEnd = false; sbTop = 1e9; }
+  queueMicrotask(() => { list.scrollTop = sbTop; });
   $('.del', pb).onclick = () => post({ t: 'sbdel' });
   $('.stp', pb).onclick = () => post({ t: 'sbstop' });
-  bind(() => { $('.add', pb).disabled = S.sb.slots.length >= 12; $('.del', pb).disabled = S.sb.slots.length <= 1; $('.stp', pb).disabled = !(S.sb_play || []).length; });
+  bind(() => { $('.del', pb).disabled = S.sb.slots.length <= 1; $('.stp', pb).disabled = !(S.sb_play || []).length; });
   // التسجيل
   const rb = el(`<div class="panel box rcb"><div class="ph"><span>${esc(t('bx_rec'))}</span></div><div class="rcm"><div class="rc1"><button class="rbig r1" title="${esc(t('rec_t'))}"><i></i><b class="rl"></b><em class="rt">0:00</em></button><div class="rk" title="${esc(t('rec_key'))}"></div></div><div class="rc1"><button class="rbig bk" title="${esc(t('bk_n'))}">${ic('back')}<b class="rl"></b><em class="rt"></em></button><div class="rk" title="${esc(t('bk_key'))}"></div></div></div><div class="bks"></div><div class="rsrc"><small>${esc(t('rec_src'))}</small></div><div class="rlast"></div><div class="rdir" title="${esc(t('sb_dir_n'))}"><div class="dh2"><small>${esc(t('sb_dir'))}</small><em class="dp"></em></div><div class="lb2"><button class="btn sm opn">${ic('folder')}${esc(t('sb_open'))}</button><button class="btn sm chg">${esc(t('sb_change'))}</button><button class="btn sm dfl">${esc(t('sb_default'))}</button></div></div></div>`);
   $('.opn', rb).onclick = () => post({ t: 'sbopen' });

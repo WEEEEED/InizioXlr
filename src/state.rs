@@ -258,7 +258,8 @@ impl Default for Sb {
         Sb { slots: vec![Slot::default(); 5], vol: 80, src: 2, dir: String::new(), back: false, back_s: 30 }
     }
 }
-pub const SB_MAX: usize = 12;
+/// أزرار السامبلر في المكسر الكبير (3 مجموعات × 4). الخانات نفسها بدون حد
+pub const SB_PADS: usize = 12;
 
 // ---------- قراءة ملفات البرنامج الرسمي ----------
 

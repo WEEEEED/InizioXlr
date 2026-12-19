@@ -840,7 +840,7 @@ body.na .advb,body.na .advh i{transition:none}
 :is(#ask,#upd,#mpd) .dh b{font-size:16px;font-weight:600;letter-spacing:.02em}
 :is(#ask,#upd,#mpd) .dh em{margin-inline-start:auto;font-style:normal;color:var(--tx3);font-size:13px}
 :is(#ask,#upd,#mpd) p{color:var(--tx2);font-size:13px;line-height:1.6}
-#ask .dg{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}
+#ask .dg{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px;max-height:min(330px,50vh);overflow:auto}
 #ask .dc{display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 6px;background:var(--item);border-radius:2px;border:1px solid transparent;font-size:12.5px;color:var(--tx3);min-width:0;transition:border-color var(--t1),color var(--t1),background var(--t1)}
 #ask .dc>span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #ask .dc.has{color:var(--tx)}
