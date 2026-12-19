@@ -1367,13 +1367,15 @@ function pRoute() {
   // نفس ترتيب البرنامج الرسمي: المداخل فوق، المخارج على الجنب
   const rows = [0, 1, ...(S.mix2 ? [5] : []), 4, 2, ...(devFull() ? [3] : [])];
   const chk = '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/><path d="M5.8 10.4l2.8 2.8 5.6-6.2"/></svg>';
+  // السامبل في الصغير دايم شغال (المحرك يوصله)، فما له عمود
+  const ins = devFull() ? IN_CH : IN_CH.slice(0, 7);
   const card = el(`<div class="panel rt3"><div class="rth">${esc(t('rt_title'))}</div><table><colgroup><col class="rc1"><col class="rc2"></colgroup><thead>
-    <tr><th class="nb" colspan="2"></th><th class="rtin" colspan="${IN_CH.length}">${esc(t('rt_in'))}</th></tr>
-    <tr><th class="nb" colspan="2"></th>${IN_CH.map(ch => `<th class="ih">${esc(chName(ch))}</th>`).join('')}</tr></thead><tbody></tbody></table></div>`);
+    <tr><th class="nb" colspan="2"></th><th class="rtin" colspan="${ins.length}">${esc(t('rt_in'))}</th></tr>
+    <tr><th class="nb" colspan="2"></th>${ins.map(ch => `<th class="ih">${esc(chName(ch))}</th>`).join('')}</tr></thead><tbody></tbody></table></div>`);
   const tb = $('tbody', card);
   rows.forEach((o, r) => {
     const tr = el(`<tr>${r === 0 ? `<td class="rtout" rowspan="${rows.length}"><span>${esc(t('rt_out'))}</span></td>` : ''}<td class="ol">${esc(T().rt_outs[o])}</td></tr>`);
-    IN_CH.forEach((ch, i) => {
+    ins.forEach((ch, i) => {
       const td = el('<td class="cx"></td>');
       if (NO_ROUTE[i + ',' + o]) { td.classList.add('na'); td.title = t('route_x'); tr.appendChild(td); return; }
       const b = el(`<button class="rtk">${chk}</button>`);

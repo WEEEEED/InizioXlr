@@ -338,6 +338,11 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
     }
 }
 
+/// المكسر الصغير ما فيه السامبل في صفحة التوجيه: الأصوات والتسجيلات دايم للسماعات والستريم والشات.
+/// الكبير على اختيار الشخص
+fn sample_to(r: [bool; 6], mini: bool) -> [bool; 6] {
+    if mini { [true, true, true, r[3], r[4], true] } else { r }
+}
 /// قناة السامبل ما توصل لأي مخرج
 fn sb_lost(r: &[bool; 6], two: bool) -> bool {
     !(r[0] || r[1] || r[2] || r[4] || (r[5] && two))
@@ -1229,8 +1234,11 @@ impl Engine {
         self.dev()?.set_routing(a, &l)?;
         self.dev()?.set_routing(b, &rr)
     }
+    fn sample_route(&self) -> [bool; 6] {
+        sample_to(self.st.route[7], self.mini)
+    }
     fn route_bits(&self, i: usize) -> [bool; 6] {
-        let mut r = self.st.route[i];
+        let mut r = if i == 7 { self.sample_route() } else { self.st.route[i] };
         if !self.feat.mix2 {
             r[5] = false;
         }
@@ -1368,7 +1376,7 @@ impl Engine {
     }
     /// وقت مغيّر الصوت قناة السامبل ما توصل للسماعات، فنحتاج نسخة لك
     fn sb_mon(&self) -> bool {
-        self.fx_live && self.st.route[7][0]
+        self.fx_live && self.sample_route()[0]
     }
     fn sb_mon_sync(&self) {
         if let Some(b) = &self.board {
@@ -1433,7 +1441,7 @@ impl Engine {
     fn sb_route_init(&mut self) {
         // الستريم 2 ما ينحسب لو الجهاز ما يعرفه
         let two = self.dev.is_none() || self.feat.mix2;
-        if !sb_lost(&self.st.route[7], two) {
+        if !sb_lost(&self.sample_route(), two) {
             return;
         }
         self.st.route[7] = [true, true, true, false, false, true];
@@ -2698,6 +2706,13 @@ mod tests {
         // انفصل وهو ينتظر: من أول
         assert!(!p.ready(false, s(3000)) && !p.ready(true, s(3100)));
         assert!(!p.ready(false, s(3200)) && !p.ready(true, s(5300)) && p.ready(true, s(7300)));
+    }
+    #[test]
+    fn mini_samples_always_heard() {
+        // الصغير: دايم للسماعات والستريم والشات، واللاين أوت مثل ما كان. الكبير: مثل ما اختار
+        assert_eq!(sample_to([false; 6], true), [true, true, true, false, false, true]);
+        assert_eq!(sample_to([false, false, false, false, true, false], true), [true, true, true, false, true, true]);
+        assert_eq!(sample_to([false, true, false, false, false, false], false), [false, true, false, false, false, false]);
     }
     #[test]
     fn buttons_reach_someone() {
