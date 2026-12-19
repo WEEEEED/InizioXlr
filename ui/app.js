@@ -132,6 +132,7 @@ const L = {
     keys: 'الاختصارات', keys_n: 'تشتغل من أي مكان حتى وأنت داخل اللعبة', rec: 'اضغط زر أو زر ماوس', none: 'بدون', badkey: 'مستخدم من برنامج ثاني', need_mod: 'لازم معه Ctrl أو Alt أو Shift',
     up: 'ارفع', dn: 'نزّل', mute_a: 'كتم',
     fx: 'مغيّر الصوت', fx_wait: 'يشغّل...', fx_live_n: 'صوتك يطلع متغير للستريم والشات والسماعات', fx_off_n: 'صوتك الأصلي يطلع عادي، اختار صوت عشان يشتغل', fx_wait_n: 'يجهز قناة Sample في الجهاز',
+    songs: 'والأغاني بعد', songs_n: 'اللي شغّال في Music و System يتغيّر مع صوتك، لك ولكل اللي توصله لهم من التوجيه', songs_live: 'صوتك والأغاني يطلعون متغيرين مع بعض', songs_busy: 'شيل علامات Game من التوجيه أول، لأن الأغنية المتغيرة تطلع منها', songs_err: 'ما ضبط تغيير الأغاني، جرب مرة ثانية',
     fx_err: { nosample: 'ما لقيت قنوات صوت المكسر في ويندوز. شبك الجهاز من جديد، ولو ما ضبط ثبّت تعريف GoXLR', enable: 'ويندوز ما شغّل قناة Sample. افتح إعدادات الصوت وشغّلها من قائمة التسجيل والتشغيل', stall: 'وقف الصوت فجأة، جرب مرة ثانية', fail: 'ما اشتغل، جرب مرة ثانية' },
     bx_pads: 'الأزرار', bx_rec: 'التسجيل', sb_key: 'الزر', sb_sound: 'الصوت', sb_gain: 'علوّه',
     sb_empty: 'فاضي', sb_pick: 'اختار ملف صوت', sb_drop: 'اختار ملف أو اسحبه هنا', sb_add: 'خانة جديدة', sb_del: 'احذف آخر خانة', sb_clear: 'شيل الصوت',
@@ -220,6 +221,7 @@ const L = {
     keys: 'Hotkeys', keys_n: 'Work from anywhere, even inside a game', rec: 'Press keys or a mouse button', none: 'None', badkey: 'Taken by another app', need_mod: 'Needs Ctrl, Alt or Shift',
     up: 'Raise', dn: 'Lower', mute_a: 'Mute',
     fx: 'Voice changer', fx_wait: 'Starting...', fx_live_n: 'Your changed voice goes to stream, chat and headphones', fx_off_n: 'Your normal voice goes out. Pick a voice to start', fx_wait_n: 'Getting the Sample channel ready',
+    songs: 'Songs too', songs_n: 'Whatever plays on Music and System changes with your voice, for you and for everyone you send it to in Routing', songs_live: 'Your changed voice and the songs go out together', songs_busy: 'Clear the Game squares in Routing first, the changed song comes out of Game', songs_err: 'Could not change the songs, try again',
     fx_err: { nosample: 'Windows does not show the GoXLR sound channels. Plug the device in again, and if that does not help install the GoXLR driver', enable: 'Windows did not turn on the Sample channel. Turn it on in the sound settings, under playback and recording', stall: 'The sound stopped, try again', fail: 'Did not start, try again' },
     bx_pads: 'Buttons', bx_rec: 'Record', sb_key: 'Key', sb_sound: 'Sound', sb_gain: 'Level',
     sb_empty: 'Empty', sb_pick: 'Choose a sound file', sb_drop: 'Choose a file or drop it here', sb_add: 'New slot', sb_del: 'Remove last slot', sb_clear: 'Remove sound',
@@ -1577,6 +1579,8 @@ const FXK = ['pitch', 'formant', 'robot', 'mega', 'grit', 'echo', 'echo_ms', 're
 const FXI = { natural: 'mic', deep: 'vdeep', monster: 'monster', soft: 'vhigh', child: 'child', chip: 'chip', robot: 'robot', radio: 'radio', mega: 'mega', cave: 'cave', ghost: 'ghost', alien: 'alien', custom: 'tune' };
 const fxSend = () => later('fx', { t: 'fxset', v: S.fx });
 function toggleFx(v) { const on = v ?? !S.fx_on; S.fx_on = on; if (!on) S.fx_live = false; S.fx_err = ''; post({ t: 'fx', on }); syncSoon(); }
+// الأغاني تتغير مع الصوت
+function toggleSongs() { S.fx_songs = !S.fx_songs; post({ t: 'fxsongs', v: S.fx_songs }); syncSoon(); }
 function fxPreset(k) {
   if (k === 'natural') { toggleFx(false); return; }
   let vals = FXP[k];
@@ -1642,17 +1646,17 @@ function pFx() {
   // مؤثرات المكسر الكبير: نفس أزراره ودواليبه
   if (devFull() && S.full) root.appendChild(hwPanel());
   // التشغيل
-  const hero = el(`<div class="panel fxh"><button class="fxpw">${ic('power')}</button><div class="fxs"><div class="fxt"><b>${esc(t('fx'))}</b><span class="fxst"></span></div><div class="fxn"></div><div class="fxm"><span>${esc(t('fx_out'))}</span><div class="meter fxmt"><div class="fl"></div></div><em></em></div></div><div class="fxr"><div class="fxb2"><button class="qb mt">${ic('ear')}<span>${esc(t('qmt'))}</span></button><button class="qb rst">${ic('refresh')}<span>${esc(t('fx_reset'))}</span></button></div><div class="fxq"><small>${esc(t('quality'))}</small></div></div></div>`);
-  const pw = $('.fxpw', hero), st = $('.fxst', hero), nt = $('.fxn', hero), mt = $('.mt', hero), em = $('em', hero), bar = $('.fxmt', hero);
-  pw.onclick = () => toggleFx(); mt.onclick = toggleMicTest; $('.rst', hero).onclick = fxReset;
+  const hero = el(`<div class="panel fxh"><button class="fxpw">${ic('power')}</button><div class="fxs"><div class="fxt"><b>${esc(t('fx'))}</b><span class="fxst"></span></div><div class="fxn"></div><div class="fxm"><span>${esc(t('fx_out'))}</span><div class="meter fxmt"><div class="fl"></div></div><em></em></div></div><div class="fxr"><div class="fxb2"><button class="qb sg" title="${esc(t('songs_n'))}">${ic('music')}<span>${esc(t('songs'))}</span></button><button class="qb mt">${ic('ear')}<span>${esc(t('qmt'))}</span></button><button class="qb rst">${ic('refresh')}<span>${esc(t('fx_reset'))}</span></button></div><div class="fxq"><small>${esc(t('quality'))}</small></div></div></div>`);
+  const pw = $('.fxpw', hero), st = $('.fxst', hero), nt = $('.fxn', hero), mt = $('.mt', hero), sg = $('.sg', hero), em = $('em', hero), bar = $('.fxmt', hero);
+  pw.onclick = () => toggleFx(); mt.onclick = toggleMicTest; sg.onclick = toggleSongs; $('.rst', hero).onclick = fxReset;
   $('.fxq', hero).appendChild(seg([[0, t('q_fast')], [1, t('q_hq')]], () => S.fx.hq ? 1 : 0, v => { S.fx.hq = !!v; fxSend(); sync(); }));
   $('.fxq', hero).title = t('q_n');
   bind(() => {
     const on = !!S.fx_on, live = on && !!S.fx_live, err = S.fx_err;
     hero.classList.toggle('on', on); hero.classList.toggle('live', live); hero.classList.toggle('err', !!err);
     st.textContent = err ? '' : live ? (T().pv[S.fx.preset] || '') : on ? t('fx_wait') : t('off');
-    nt.textContent = err ? (T().fx_err[err] || T().fx_err.fail) : live ? t('fx_live_n') : on ? t('fx_wait_n') : t('fx_off_n');
-    mt.classList.toggle('on', !!S.mic_test);
+    nt.textContent = err ? (T().fx_err[err] || T().fx_err.fail) : S.song_err ? t(S.song_err === 'busy' ? 'songs_busy' : 'songs_err') : live ? t(S.song_live ? 'songs_live' : 'fx_live_n') : on ? t('fx_wait_n') : t('fx_off_n');
+    mt.classList.toggle('on', !!S.mic_test); sg.classList.toggle('on', !!S.fx_songs);
   });
   lvs.push((db, fx) => { const p = clamp((fx + 60) / 60, 0, 1); bar.style.setProperty('--l', p); em.textContent = fx <= -71 ? '-∞' : fx.toFixed(0) + ' dB'; });
   // الأصوات الجاهزة

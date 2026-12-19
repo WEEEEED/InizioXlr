@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.9.6",
+    "ar": ["مغيّر الصوت: زر جديد «والأغاني بعد» جنب «اسمع صوتك». تشغّله واللي شغّال في Music و System يتغيّر مع صوتك، لك ولكل اللي يسمعونك", "الساوند بورد: تسجيلاتك وأصواتك تطلع بالصوت اللي مختاره في مغيّر الصوت، حتى «مخصص»، ولو غيّرته والصوت شغّال يتغيّر معك. ولما تطفي المغيّر ترجع مثل ما سجلتها", "لو طلع لك «شيل علامات Game من التوجيه»، شيلها ويشتغل زر الأغاني"],
+    "en": ["Voice Changer: a new button, \"Songs too\", next to \"Hear me\". Turn it on and whatever plays on Music and System changes with your voice, for you and for everyone who hears you", "Soundboard: your recordings and sounds play with the voice you picked in Voice Changer, Custom too, and they follow when you change it while one is playing. Turn the voice changer off and they are as you recorded them", "If it says \"Clear the Game squares in Routing first\", clear them and the songs button works"]
+  },
+  {
     "v": "1.9.5",
     "ar": ["الساوند بورد: خاناتك صارت بدون حد بدل 12. زر «خانة جديدة» يضيف وحدة كل مرة وينزل لك عندها", "القائمة ما عاد ترجع لفوق لما تغيّر شي", "سؤال وين تحط التسجيل صار يكفي الخانات الكثيرة وما يطلع عن الشاشة", "المكسر الكبير: أزرار السامبلر تبقى لأول 12 خانة، والباقي تشغله من البرنامج أو الكيبورد"],
     "en": ["Soundboard: as many slots as you want instead of 12. \"New slot\" always adds one and takes you to it", "The list no longer jumps back to the top when something changes", "The question about where to put a recording now fits many slots without leaving the screen", "Full-size GoXLR: the sampler pads stay on the first 12 slots, the rest play from the app or the keyboard"]

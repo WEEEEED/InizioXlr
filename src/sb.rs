@@ -1,7 +1,7 @@
 // الساوند بورد: يشغّل ملفات الصوت على قناة "Sample" في الجهاز (نفس أزرار السامبلر في الـ GoXLR الكبير)
 // ويسجّل مقاطع جديدة من مخرج السامبلر أو الستريم أو الشات.
 use crate::engine::Msg;
-use crate::voice::{self, At, Res};
+use crate::voice::{self, At, Fx, Res, Stereo};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,6 +23,10 @@ pub const EXTS: [&str; 8] = ["mp3", "wav", "m4a", "aac", "wma", "flac", "ogg", "
 const WAVE_N: usize = 600;
 /// نعومة بداية ونهاية القص عشان ما تطلع طقة (3 ملي ثانية)
 const FADE: usize = 144;
+/// الصدى يكمل بعد نهاية الصوت لين يهدأ، وأكثر شي 4 ثواني
+const TAIL: usize = RATE as usize * 4;
+/// هدوء بهذا الطول بعد النهاية = خلص الصدى (أطول من أبعد صدى)
+const CALM: usize = RATE as usize * 9 / 10;
 
 // ---------- مجلد الأصوات ----------
 static DIR: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
@@ -190,8 +194,11 @@ pub enum Cmd {
     /// القص: من، إلى (ملي ثانية، 0 = للآخر)
     Trim(usize, u32, u32),
     Wave(usize),
+    /// مغيّر الصوت شغال: الأصوات تطلع على الصوت المختار فيه (بدونه = مثل ما هي)
+    Fx(Option<Fx>),
     Vol(f32),
-    Mon(bool),
+    /// نسخة لسماعاتك من أول قناة شغالة في القائمة (فاضية = بدون)
+    Mon(Vec<&'static str>),
     Loaded(usize, u64, Result<Arc<Clip>, String>),
     Quit,
 }
@@ -236,12 +243,31 @@ struct Slot {
     cut: (u32, u32),
 }
 
+impl Slot {
+    fn play(&self, i: usize, fx: &Option<Fx>) -> Option<Play> {
+        let clip = self.clip.clone()?;
+        let (a, end) = clip.range(self.cut.0, self.cut.1);
+        let mut p = Play { slot: i, clip, pos: a, a, end, fx: None };
+        p.voice(fx);
+        Some(p)
+    }
+}
+/// الصوت بعد التغيير: in_ وين وصلنا في الملف، وأول ما يطلع يكون مضبوط على مكانه بدون تأخير
+struct Voiced {
+    st: Stereo,
+    in_: usize,
+    wet: bool,
+    calm: usize,
+    l: Vec<f32>,
+    r: Vec<f32>,
+}
 struct Play {
     slot: usize,
     clip: Arc<Clip>,
     pos: usize,
     a: usize,
     end: usize,
+    fx: Option<Voiced>,
 }
 impl Play {
     /// ينعّم أطراف القص بس، الصوت الكامل يطلع مثل ما هو
@@ -250,7 +276,82 @@ impl Play {
         let o = if self.end < self.clip.frames() { (self.end - p) as f32 / FADE as f32 } else { 1.0 };
         i.min(o).min(1.0)
     }
+    /// يغيّر صوتها، وحتى لو كانت شغالة تكمل من نفس المكان
+    fn voice(&mut self, f: &Option<Fx>) {
+        let Some(f) = f else {
+            self.fx = None;
+            return;
+        };
+        let wet = f.echo > 0.0 || f.reverb > 0.0;
+        if let Some(v) = &mut self.fx {
+            let was = v.st.latency();
+            v.st.set(f);
+            v.wet = wet;
+            if v.st.latency() == was {
+                return;
+            }
+        }
+        let st = Stereo::speech(RATE as f32, f);
+        let lat = st.latency();
+        // نمرر له اللي قبل بشوي عشان يبدأ جاهز
+        let from = self.pos.min(self.end).saturating_sub(lat).max(self.a);
+        let mut v = Voiced { st, in_: from, wet, calm: 0, l: vec![], r: vec![] };
+        let skip = self.pos.min(self.end) - from + lat;
+        self.feed(&mut v, skip);
+        self.fx = Some(v);
+    }
+    /// يمرر الجاي من الملف على مغيّر الصوت، وبعد نهايته سكوت
+    fn feed(&self, v: &mut Voiced, n: usize) {
+        v.l.clear();
+        v.r.clear();
+        for p in v.in_..v.in_ + n {
+            let (l, r) = if p < self.end {
+                let f = self.fade(p) / 32768.0;
+                (self.clip.pcm[p * 2] as f32 * f, self.clip.pcm[p * 2 + 1] as f32 * f)
+            } else {
+                (0.0, 0.0)
+            };
+            v.l.push(l);
+            v.r.push(r);
+        }
+        v.in_ += n;
+        v.st.process(&mut v.l, &mut v.r);
+    }
+    /// يزيد صوتها على اللي بيطلع
+    fn mix(&mut self, o: &mut [f32], g: f32) {
+        let n = o.len() / 2;
+        if let Some(mut v) = self.fx.take() {
+            let end = if v.wet { self.end + TAIL } else { self.end };
+            let k = end.saturating_sub(self.pos).min(n);
+            self.feed(&mut v, k);
+            for (d, (l, r)) in o.chunks_exact_mut(2).zip(v.l.iter().zip(&v.r)) {
+                d[0] += l * g;
+                d[1] += r * g;
+            }
+            self.pos += k;
+            if self.pos > self.end {
+                let loud = v.l.iter().chain(&v.r).any(|x| x.abs() > 0.0012);
+                v.calm = if loud { 0 } else { v.calm + k };
+            }
+            self.fx = Some(v);
+        } else {
+            let k = self.end.saturating_sub(self.pos).min(n);
+            for j in 0..k {
+                let (p, f) = (self.pos + j, g / 32768.0 * self.fade(self.pos + j));
+                o[j * 2] += self.clip.pcm[p * 2] as f32 * f;
+                o[j * 2 + 1] += self.clip.pcm[p * 2 + 1] as f32 * f;
+            }
+            self.pos += k;
+        }
+    }
+    fn done(&self) -> bool {
+        match &self.fx {
+            Some(v) if v.wet => self.pos >= self.end + TAIL || v.calm > CALM,
+            _ => self.pos >= self.end,
+        }
+    }
 }
+
 
 struct Out {
     cl: IAudioClient,
@@ -280,21 +381,13 @@ impl Out {
         let o = std::slice::from_raw_parts_mut(p as *mut f32, n * 2);
         o.fill(0.0);
         for pl in &mut self.plays {
-            let g = gain(pl.slot) / 32768.0;
-            let k = pl.end.saturating_sub(pl.pos).min(n);
-            let src = &pl.clip.pcm[pl.pos * 2..(pl.pos + k) * 2];
-            for (j, (d, s)) in o.chunks_exact_mut(2).zip(src.chunks_exact(2)).enumerate() {
-                let f = g * pl.fade(pl.pos + j);
-                d[0] += s[0] as f32 * f;
-                d[1] += s[1] as f32 * f;
-            }
-            pl.pos += k;
+            pl.mix(o, gain(pl.slot));
         }
         for v in o.iter_mut() {
             *v = v.clamp(-1.0, 1.0);
         }
         self.rc.ReleaseBuffer(n as u32, 0).at("sbrel")?;
-        self.plays.retain(|p| p.pos < p.end);
+        self.plays.retain(|p| !p.done());
         Ok(())
     }
 }
@@ -311,7 +404,9 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
     let Ok(en) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else { return };
     let mut slots: Vec<Slot> = Vec::new();
     let mut outs: Vec<Out> = Vec::new();
-    let (mut vol, mut mon) = (0.8f32, false);
+    let mut vol = 0.8f32;
+    let mut mon: Vec<&'static str> = vec![];
+    let mut fx: Option<Fx> = None;
     let mut gen = 0u64;
     let mut idle: Option<Instant> = None;
     let mut last: Vec<usize> = vec![];
@@ -404,6 +499,15 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                 }
                 slots[i].cut = (a, b);
             }
+            Some(Cmd::Fx(f)) => {
+                // اللي شغال الحين يتغير وهو ماشي
+                if f != fx {
+                    for p in outs.iter_mut().flat_map(|o| &mut o.plays) {
+                        p.voice(&f);
+                    }
+                    fx = f;
+                }
+            }
             Some(Cmd::Wave(i)) => {
                 if let Some(s) = slots.get_mut(i) {
                     match &s.clip {
@@ -414,9 +518,9 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
             }
             Some(Cmd::Vol(v)) => vol = v,
             Some(Cmd::Mon(m)) => {
-                mon = m;
-                if !m {
+                if m != mon {
                     outs.retain(|o| !o.mon);
+                    mon = m;
                 }
             }
             Some(Cmd::StopAll) => {
@@ -446,8 +550,7 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
             None => {}
         }
         if let Some(i) = play {
-            if let Some((clip, cut)) = slots.get(i).and_then(|s| Some((s.clip.clone()?, s.cut))) {
-                let (a, end) = clip.range(cut.0, cut.1);
+            if slots.get(i).is_some_and(|s| s.clip.is_some()) {
                 if outs.is_empty() {
                     match voice::ensure_out(&en, &never) {
                         Ok(r) => match Out::open(&r, false) {
@@ -457,9 +560,9 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                         Err(e) => send(SbEv::Err(if e.is_empty() { "nosample".into() } else { e })),
                     }
                 }
-                if mon && !outs.iter().any(|o| o.mon) && !outs.is_empty() {
+                if !mon.is_empty() && !outs.iter().any(|o| o.mon) && !outs.is_empty() {
                     // وقت مغيّر الصوت: قناة السامبل ما توصل سماعاتك، فنسخة لك على قناة النظام
-                    if let Some(d) = voice::active(&en, eRender, "System") {
+                    if let Some(d) = mon.iter().find_map(|n| voice::active(&en, eRender, n)) {
                         if let Ok(o) = Out::open(&d, true) {
                             outs.push(o);
                         }
@@ -467,7 +570,7 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                 }
                 for o in &mut outs {
                     o.plays.retain(|p| p.slot != i);
-                    o.plays.push(Play { slot: i, clip: clip.clone(), pos: a, a, end });
+                    o.plays.extend(slots[i].play(i, &fx));
                 }
             }
         }
@@ -780,6 +883,18 @@ pub fn selftest(a: &[String]) {
     // نقيس اللي يوصل قناة Sample من ويندوز نفسه
     let lb = unsafe { loopback_peak(secs + 0.8, || b.send(Cmd::Play(0))) };
     println!("loopback: {lb:?}");
+    // على مغيّر الصوت، ومعه نسخة للسماعات، وصدى يكمل بعد النهاية
+    b.send(Cmd::Mon(vec!["System"]));
+    b.send(Cmd::Fx(Some(Fx { pitch: 5.0, echo: 40.0, ..Default::default() })));
+    let t = Instant::now();
+    b.send(Cmd::Play(0));
+    while t.elapsed() < Duration::from_secs_f32(secs + 5.0) {
+        match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(Msg::Sb(SbEv::Playing(v))) => println!("playing {v:?} at {:.2}s", t.elapsed().as_secs_f32()),
+            Ok(Msg::Sb(SbEv::Err(e))) => println!("sb err {e}"),
+            _ => {}
+        }
+    }
     while let Ok(m) = rx.try_recv() {
         if let Msg::Sb(e) = m {
             match e {
@@ -935,11 +1050,92 @@ mod tests {
     #[test]
     fn trim_fade() {
         let clip = Arc::new(Clip { pcm: vec![0; 4000 * 2] });
-        let p = Play { slot: 0, clip: clip.clone(), pos: 1000, a: 1000, end: 3000 };
+        let p = Play { slot: 0, clip: clip.clone(), pos: 1000, a: 1000, end: 3000, fx: None };
         assert_eq!(p.fade(1000), 0.0);
         assert_eq!(p.fade(2000), 1.0);
         assert!(p.fade(2999) < 0.01);
-        let whole = Play { slot: 0, clip, pos: 0, a: 0, end: 4000 };
+        let whole = Play { slot: 0, clip, pos: 0, a: 0, end: 4000, fx: None };
         assert_eq!((whole.fade(0), whole.fade(3999)), (1.0, 1.0));
+    }
+
+    fn tone(hz: f32, from: usize, n: usize) -> Arc<Clip> {
+        let mut pcm = vec![0i16; n * 2];
+        for k in from..n {
+            let v = ((k as f32 * hz * 6.2832 / RATE as f32).sin() * 9000.0) as i16;
+            pcm[k * 2] = v;
+            pcm[k * 2 + 1] = v;
+        }
+        Arc::new(Clip { pcm })
+    }
+    /// يشغلها لآخرها قطع صغيرة مثل الحقيقي، ويعطي اليسار
+    fn run(p: &mut Play) -> Vec<f32> {
+        let mut out = vec![];
+        while !p.done() {
+            let mut o = [0f32; 480];
+            p.mix(&mut o, 1.0);
+            out.extend(o.chunks_exact(2).map(|c| c[0]));
+            assert!(out.len() < RATE as usize * 30);
+        }
+        out
+    }
+    fn power(x: &[f32], hz: f32) -> f32 {
+        let (mut a, mut b) = (0f32, 0f32);
+        for (k, v) in x.iter().enumerate() {
+            let (s, c) = (k as f32 * hz * 6.2832 / RATE as f32).sin_cos();
+            a += v * s;
+            b += v * c;
+        }
+        (a * a + b * b).sqrt() / x.len() as f32
+    }
+    fn slot(clip: &Arc<Clip>, cut: (u32, u32), f: Fx) -> Play {
+        Slot { clip: Some(clip.clone()), cut, ..Default::default() }.play(0, &Some(f)).unwrap()
+    }
+    fn fx(pitch: f32, formant: f32, echo: f32) -> Fx {
+        Fx { pitch, formant, echo, gain: 0.0, ..Default::default() }
+    }
+
+    #[test]
+    fn voiced_play() {
+        let r = RATE as usize;
+        // نص ثانية سكوت وبعدها نغمة: لازم تطلع في نفس وقتها، وأعلى بثمان درجات، وبنفس الطول
+        let c = tone(440.0, r / 2, r * 2);
+        let x = run(&mut slot(&c, (0, 0), fx(12.0, 0.0, 0.0)));
+        assert!((x.len() as i64 - 2 * r as i64).abs() <= 240, "{}", x.len());
+        let on = x.iter().position(|v| v.abs() > 0.06).unwrap() as f32 / r as f32;
+        assert!((on - 0.5).abs() < 0.035, "{on}");
+        let mid = &x[r..r * 3 / 2];
+        assert!(power(mid, 880.0) > power(mid, 440.0) * 50.0, "{} {}", power(mid, 880.0), power(mid, 440.0));
+        // القص يبقى شغال مع الصوت المتغير
+        let x = run(&mut slot(&c, (1000, 1500), fx(-5.0, 0.0, 0.0)));
+        assert!((x.len() as i64 - r as i64 / 2).abs() <= 240);
+        assert!(power(&x[4800..], 440.0 * 2f32.powf(-5.0 / 12.0)) > 0.02);
+        // يتغير وهو شغال: يكمل من مكانه بدون سكتة
+        let mut p = slot(&c, (600, 0), Fx { pitch: 0.0, formant: 0.0, mega: 60.0, ..fx(0.0, 0.0, 0.0) });
+        let mut o = [0f32; 480];
+        for _ in 0..40 {
+            o.fill(0.0);
+            p.mix(&mut o, 1.0);
+        }
+        let at = p.pos;
+        p.voice(&Some(fx(7.0, 0.0, 0.0)));
+        assert_eq!(p.pos, at);
+        o.fill(0.0);
+        p.mix(&mut o, 1.0);
+        assert!(o.iter().any(|v| v.abs() > 0.1));
+        p.voice(&None);
+        o.fill(0.0);
+        p.mix(&mut o, 1.0);
+        assert_eq!((o[0], p.pos), (c.pcm[(at + 240) * 2] as f32 / 32768.0, at + 480));
+    }
+
+    #[test]
+    fn echo_tail() {
+        let r = RATE as usize;
+        let c = tone(300.0, 0, r);
+        // الصدى يكمل بعد النهاية ويهدأ من نفسه
+        let x = run(&mut slot(&c, (0, 0), fx(0.0, 0.0, 45.0)));
+        assert!(x.len() > r + r / 2 && x.len() <= r + TAIL + 240, "{}", x.len());
+        assert!(x[r + 9600..r + 14400].iter().any(|v| v.abs() > 0.01));
+        assert!(x[x.len() - 480..].iter().all(|v| v.abs() < 0.002));
     }
 }

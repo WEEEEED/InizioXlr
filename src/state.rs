@@ -160,6 +160,7 @@ pub struct State {
     pub monitor: u8, // اللي تسمعه بالسماعات: 0 مكسة السماعات، 1 الستريم، 2 شات مايك، 4 لاين أوت
     pub source: String,
     pub fx: crate::voice::Fx,
+    pub fx_songs: bool, // الأغاني تتغير مع الصوت
     pub sb: Sb,
     pub bright: bool, // كل لون بأقوى إضاءة في الجهاز
     pub full: crate::full::Full, // المكسر الكبير
@@ -198,6 +199,7 @@ impl Default for State {
             monitor: 0,
             source: String::new(),
             fx: crate::voice::Fx::default(),
+            fx_songs: false,
             sb: Sb::default(),
             bright: true,
             full: crate::full::Full::default(),

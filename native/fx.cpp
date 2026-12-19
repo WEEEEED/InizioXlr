@@ -34,6 +34,28 @@ void wx_ps_process(void *p, const float *in, float *out, int n) {
 	s->process(ins, n, outs, n);
 }
 
+// للأغاني: يمين ويسار مع بعض
+void *wx_ps_new2(int block, int interval) {
+	auto *s = new Stretch();
+	s->configure(2, block, interval);
+	return s;
+}
+
+// الأغنية تتغير كلها مع الطبقة (مثل تسريع الشريط)، والحنجرة بس لو ما فيه طبقة
+void wx_ps_set2(void *p, float semis, float formant, float sampleRate) {
+	auto *s = static_cast<Stretch *>(p);
+	bool flat = semis > -0.05f && semis < 0.05f;
+	s->setTransposeSemitones(semis, 8000.0f / sampleRate);
+	s->setFormantSemitones(flat ? formant : 0, flat);
+}
+
+void wx_ps_process2(void *p, const float *l, const float *r, float *ol, float *or_, int n) {
+	auto *s = static_cast<Stretch *>(p);
+	const float *ins[2] = {l, r};
+	float *outs[2] = {ol, or_};
+	s->process(ins, n, outs, n);
+}
+
 int wx_ps_latency(void *p) {
 	auto *s = static_cast<Stretch *>(p);
 	return s->inputLatency() + s->outputLatency();

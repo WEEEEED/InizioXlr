@@ -9,6 +9,7 @@ mod names;
 mod net;
 mod prev;
 mod sb;
+mod song;
 mod state;
 mod sys;
 mod tusb;
@@ -278,6 +279,10 @@ fn main() {
     #[cfg(debug_assertions)]
     if a.first().map(String::as_str) == Some("--channels") {
         return voice::channels();
+    }
+    #[cfg(debug_assertions)]
+    if a.first().map(String::as_str) == Some("--curve") {
+        return song::curve();
     }
     #[cfg(debug_assertions)]
     if a.first().map(String::as_str) == Some("--apps") {

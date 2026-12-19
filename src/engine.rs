@@ -2,6 +2,7 @@
 use crate::full::{self, EX_BTN, EX_N, EX_POS, PITCH, X_BANK, X_CLEAR, X_FX, X_HARD, X_MEGA, X_PAD, X_ROBOT};
 use crate::goxlr::{Dev, R};
 use crate::sb::{Back, Board, Cmd, Rec, SbEv};
+use crate::song::{self, Songs};
 use crate::state::*;
 use crate::voice::{Fx, Voice};
 use crate::{micprof, sys, tusb, Ev, Proxy};
@@ -17,6 +18,8 @@ pub enum Msg {
     Visible(bool),
     /// خبر من خيط مغيّر الصوت: None = اشتغل، Some(سبب) = وقف
     Fx(u32, Option<String>),
+    /// نفس الشي من خيط الأغاني
+    Song(u32, Option<String>),
     /// خبر من الساوند بورد أو التسجيل
     Sb(SbEv),
     Quit,
@@ -104,6 +107,12 @@ pub struct Engine {
     fx_id: u32,
     fx_retry: Option<Instant>,
     fx_err: String,
+    // الأغاني مع مغيّر الصوت
+    song: Option<Songs>,
+    song_id: u32,
+    song_live: bool,
+    song_retry: Option<Instant>,
+    song_err: String,
     // الساوند بورد
     board: Option<Board>,
     rec: Option<Rec>,
@@ -218,6 +227,11 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         fx_id: 0,
         fx_retry: None,
         fx_err: String::new(),
+        song: None,
+        song_id: 0,
+        song_live: false,
+        song_retry: None,
+        song_err: String::new(),
         board: None,
         rec: None,
         back: None,
@@ -286,6 +300,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
             }
             Ok(Msg::Visible(b)) => e.visible = b,
             Ok(Msg::Fx(id, r)) => e.fx_msg(id, r),
+            Ok(Msg::Song(id, r)) => e.song_msg(id, r),
             Ok(Msg::Sb(ev)) => e.sb_msg(ev),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
@@ -302,6 +317,11 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
             e.fx_retry = None;
             e.fx_start();
         }
+        if e.song_retry.is_some_and(|t| now >= t) {
+            e.song_retry = None;
+            e.song_sync();
+        }
+        e.song_gain();
         if e.dev.is_some() && e.st.anim.mode >= 10 && last_soft.elapsed() >= Duration::from_millis(40) {
             last_soft = Instant::now();
             let m = e.colour_map_of(&e.soft_look(soft_t0.elapsed().as_secs_f32()));
@@ -410,6 +430,8 @@ impl Engine {
         v["fx_on"] = json!(self.fx_on);
         v["fx_live"] = json!(self.fx_live);
         v["fx_err"] = json!(self.fx_err);
+        v["song_live"] = json!(self.song_live);
+        v["song_err"] = json!(self.song_err);
         v["sb_play"] = json!(self.sb_play);
         v["sb_len"] = json!(self.sb_len);
         v["sb_err"] = json!(self.sb_err);
@@ -567,6 +589,8 @@ impl Engine {
             self.fx_live = false;
             self.fx_retry = Some(Instant::now() + Duration::from_secs(2));
         }
+        self.song = None;
+        self.song_live = false;
         if self.dev.take().is_some() {
             self.let_go();
             self.last_err = why.to_string();
@@ -634,6 +658,10 @@ impl Engine {
     }
     /// صوت قناة: في الكبير الفيدر يتحرك لحاله، فنستنى يوصل قبل ما نصدق موقعه
     fn send_vol(&mut self, ch: usize, v: u8) -> R {
+        // قناة الأغاني المتغيرة تبقى كاملة، والمستوى من قناة الأغنية نفسها
+        if self.song_live && ch == GAME {
+            return Ok(());
+        }
         if !self.mini {
             if let Some(f) = self.fader_of(ch) {
                 self.aim[f] = Some((v, Instant::now()));
@@ -1195,6 +1223,14 @@ impl Engine {
         let mut r = match i {
             0 => [false; 6],
             7 => self.route_bits(0),
+            _ if self.song_live && (i == song::OUT_ROW || song::LINES.iter().any(|l| l.0 == i)) => {
+                let (out, inc) = self.song_plan();
+                match song::LINES.iter().position(|l| l.0 == i) {
+                    None => out,
+                    Some(k) if inc[k] => [false; 6],
+                    _ => self.route_bits(i),
+                }
+            }
             _ => self.route_bits(i),
         };
         r[3] = i == 0;
@@ -1217,6 +1253,9 @@ impl Engine {
         self.send_route(i)?;
         if i == 0 && self.fx_live {
             self.send_route(7)?;
+        }
+        if self.song_live && (i == 0 || i == song::OUT_ROW || song::LINES.iter().any(|l| l.0 == i)) {
+            self.song_routes()?;
         }
         Ok(())
     }
@@ -1287,12 +1326,104 @@ impl Engine {
     fn fx_stop(&mut self) {
         let was = self.fx_live;
         self.fx_live = false;
+        self.song_sync();
         if was && self.dev.is_some() {
             let r = self.fx_routes();
             self.guard(r);
         }
         self.voice = None;
         self.sb_mon_sync();
+    }
+
+    // ---------- الأغاني مع مغيّر الصوت ----------
+    /// يشغلها أو يوقفها على حسب الزر ومغيّر الصوت
+    fn song_sync(&mut self) {
+        let want = self.st.fx_songs && self.fx_live && self.dev.is_some();
+        if want == self.song.is_some() {
+            return;
+        }
+        if want {
+            // قناة Game لازم تكون فاضية، لأن الأغنية المتغيرة تطلع منها
+            let r = self.st.route[song::OUT_ROW];
+            if r[0] || r[1] || r[2] || r[4] || (r[5] && self.feat.mix2) {
+                self.st.fx_songs = false;
+                self.song_err = "busy".into();
+                return;
+            }
+            self.song_err.clear();
+            self.song_id = self.song_id.wrapping_add(1);
+            self.song = Some(Songs::start(self.song_id, self.st.fx.clone(), self.tx.clone()));
+        } else {
+            self.song_retry = None;
+            self.song_end();
+        }
+    }
+    fn song_end(&mut self) {
+        let was = std::mem::replace(&mut self.song_live, false);
+        if was && self.dev.is_some() {
+            let r = self.song_routes().and_then(|_| {
+                let v = self.st.vol[GAME];
+                self.send_vol(GAME, v)?;
+                let m = self.fader_of(GAME).map(|f| self.fader_mutes_channel(f)).unwrap_or(false);
+                self.dev()?.set_muted(GAME, m)
+            });
+            self.guard(r);
+        }
+        self.song = None;
+    }
+    fn song_msg(&mut self, id: u32, r: Option<String>) {
+        if id != self.song_id || self.song.is_none() {
+            return;
+        }
+        match r {
+            None => {
+                let r = self.dev().and_then(|d| d.set_volume(GAME, 255).and_then(|_| d.set_muted(GAME, false)));
+                self.guard(r);
+                if self.dev.is_none() {
+                    return;
+                }
+                self.song_live = true;
+                self.song_gain();
+                let r = self.song_routes();
+                self.guard(r);
+            }
+            Some(why) => {
+                let was = self.song_live;
+                self.song_end();
+                if was {
+                    self.song_retry = Some(Instant::now() + Duration::from_secs(2));
+                } else {
+                    self.st.fx_songs = false;
+                    self.song_err = if why.is_empty() { "fail".into() } else { why };
+                }
+            }
+        }
+        self.push_state();
+    }
+    /// (وين تطلع الأغنية المتغيرة، وأي قناة داخلة فيها). القناة اللي علاماتها غير تبقى على صوتها الأصلي
+    fn song_plan(&self) -> ([bool; 6], [bool; song::LINES.len()]) {
+        let rows = song::LINES.map(|(i, ch, _)| {
+            let mut r = self.route_bits(i);
+            r[3] = false;
+            if self.fader_of(ch).is_some_and(|f| self.fader_mutes_channel(f)) { [false; 6] } else { r }
+        });
+        song::plan(rows, self.mic_test)
+    }
+    fn song_routes(&mut self) -> R {
+        for i in song::LINES.iter().map(|l| l.0).chain([song::OUT_ROW]) {
+            self.send_route(i)?;
+        }
+        Ok(())
+    }
+    fn song_gain(&self) {
+        let Some(s) = self.song.as_ref().filter(|_| self.song_live) else { return };
+        let (_, inc) = self.song_plan();
+        for (k, (i, ch, _)) in song::LINES.into_iter().enumerate() {
+            let mut r = self.route_bits(i);
+            r[3] = false;
+            let off = !inc[k] || !r.iter().any(|x| *x) || self.fader_of(ch).is_some_and(|f| self.fader_mutes_channel(f));
+            s.gain(k, if off { 0.0 } else { song::loud(self.st.vol[ch]) });
+        }
     }
     fn fx_routes(&mut self) -> R {
         for i in 0..8 {
@@ -1326,11 +1457,13 @@ impl Engine {
                     self.guard(r);
                 }
                 self.sb_mon_sync();
+                self.song_sync();
             }
             Some(why) => {
                 let was = self.fx_live;
                 self.fx_live = false;
                 self.voice = None;
+                self.song_sync();
                 if self.dev.is_some() {
                     let r = self.fx_routes();
                     self.guard(r);
@@ -1375,6 +1508,7 @@ impl Engine {
             let b = Board::start(self.tx.clone());
             b.send(Cmd::Vol(self.st.sb.vol as f32 / 100.0));
             b.send(Cmd::Mon(self.sb_mon()));
+            b.send(Cmd::Fx(self.sb_fx()));
             for (i, s) in self.st.sb.slots.iter().enumerate() {
                 b.send(Cmd::Gain(i, s.gain as f32 / 100.0));
                 if !s.file.is_empty() {
@@ -1387,12 +1521,26 @@ impl Engine {
         self.board.as_ref().unwrap()
     }
     /// وقت مغيّر الصوت قناة السامبل ما توصل للسماعات، فنحتاج نسخة لك
-    fn sb_mon(&self) -> bool {
-        self.fx_live && self.sample_route()[0]
+    fn sb_mon(&self) -> Vec<&'static str> {
+        if !(self.fx_live && self.sample_route()[0]) {
+            return vec![];
+        }
+        // وقت «والأغاني بعد» قناة System تتغير مع صوتك، فالنسخة عليها تتغير مرتين. Chat ما تتغير، وما نستخدمها لو توصل لأصحابك
+        let r = self.route_bits(1);
+        if self.song_live && r[0] && !r[2] {
+            vec!["Chat", "System"]
+        } else {
+            vec!["System"]
+        }
+    }
+    /// الأصوات تطلع على اللي مختاره في مغيّر الصوت
+    fn sb_fx(&self) -> Option<Fx> {
+        self.fx_live.then(|| self.st.fx.clone())
     }
     fn sb_mon_sync(&self) {
         if let Some(b) = &self.board {
             b.send(Cmd::Mon(self.sb_mon()));
+            b.send(Cmd::Fx(self.sb_fx()));
         }
     }
     fn sb_boot(&mut self) {
@@ -1500,6 +1648,7 @@ impl Engine {
             return false;
         }
         self.sb_route_init();
+        self.sb_mon_sync();
         self.board().send(Cmd::Play(i));
         true
     }
@@ -2095,12 +2244,22 @@ impl Engine {
                 }
             }
             "fx" => self.fx_toggle(m["on"].as_bool().unwrap_or(false)),
+            "fxsongs" => {
+                self.st.fx_songs = m["v"].as_bool().unwrap_or(false);
+                self.song_err.clear();
+                self.song_retry = None;
+                self.song_sync();
+            }
             "fxset" => {
                 if let Ok(f) = serde_json::from_value::<Fx>(m["v"].clone()) {
                     self.st.fx = f.clamped();
                     if let Some(v) = &self.voice {
                         v.set(&self.st.fx);
                     }
+                    if let Some(v) = &self.song {
+                        v.set(&self.st.fx);
+                    }
+                    self.sb_mon_sync();
                     self.save_at = Some(Instant::now() + Duration::from_millis(900));
                 }
             }

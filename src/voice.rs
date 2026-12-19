@@ -54,6 +54,9 @@ extern "C" {
     fn wx_ps_set(p: *mut c_void, semis: f32, formant: f32, base: f32, sr: f32);
     fn wx_ps_process(p: *mut c_void, i: *const f32, o: *mut f32, n: i32);
     fn wx_ps_latency(p: *mut c_void) -> i32;
+    fn wx_ps_new2(block: i32, interval: i32) -> *mut c_void;
+    fn wx_ps_set2(p: *mut c_void, semis: f32, formant: f32, sr: f32);
+    fn wx_ps_process2(p: *mut c_void, l: *const f32, r: *const f32, ol: *mut f32, or: *mut f32, n: i32);
 }
 struct Shifter(*mut c_void);
 unsafe impl Send for Shifter {}
@@ -175,6 +178,7 @@ pub struct Chain {
     ps: Shifter,
     blk: i32,
     bypass: bool,
+    flat: bool, // بدون طبقة أبد (الأغاني تتغير طبقتها برا)
     tmp: Vec<f32>,
     fx: Fx,
     // روبوت
@@ -207,6 +211,7 @@ impl Chain {
             ps: Chain::shifter(sr, block),
             blk: block,
             bypass: false,
+            flat: false,
             tmp: Vec::new(),
             fx: Fx::default(),
             ph: 0.0,
@@ -241,7 +246,7 @@ impl Chain {
             self.blk = want;
         }
         // بدون تغيير طبقة: نتجاوزها عشان ما يتأخر الصوت على الفاضي
-        let bypass = f.pitch.abs() < 0.05 && f.formant.abs() < 0.05;
+        let bypass = self.flat || (f.pitch.abs() < 0.05 && f.formant.abs() < 0.05);
         if self.bypass && !bypass {
             unsafe { wx_ps_reset(self.ps.0) };
         }
@@ -350,6 +355,83 @@ impl Chain {
     }
 }
 
+/// نفس المؤثرات على أغنية (يمين ويسار)
+pub struct Stereo {
+    sr: f32,
+    ps: Shifter,
+    blk: i32,
+    bypass: bool,
+    speech: bool, // تسجيل كلام: نفس حسبة المايك بالضبط
+    l: Chain,
+    r: Chain,
+    tl: Vec<f32>,
+    tr: Vec<f32>,
+}
+impl Stereo {
+    const HQ: i32 = 5760;
+    const FAST: i32 = 3840;
+    fn shifter(sr: f32, block: i32) -> Shifter {
+        let b = (block as f32 * sr / 48000.0) as i32;
+        Shifter(unsafe { wx_ps_new2(b, b / 4) })
+    }
+    pub fn new(sr: f32) -> Stereo {
+        let mk = || {
+            let mut c = Chain::new(sr);
+            c.flat = true;
+            c
+        };
+        Stereo { sr, ps: Stereo::shifter(sr, Stereo::FAST), blk: Stereo::FAST, bypass: true, speech: false, l: mk(), r: mk(), tl: vec![], tr: vec![] }
+    }
+    /// لأصوات الساوند بورد: الصوت يطلع مثل لو تكلمت فيه من المايك
+    pub fn speech(sr: f32, f: &Fx) -> Stereo {
+        let mut s = Stereo { speech: true, ..Stereo::new(sr) };
+        s.set(f);
+        s
+    }
+    /// كم يتأخر الصوت وهو يمر من هنا (بالعينات)
+    pub fn latency(&self) -> usize {
+        if self.bypass {
+            0
+        } else {
+            unsafe { wx_ps_latency(self.ps.0) as usize }
+        }
+    }
+    pub fn set(&mut self, f: &Fx) {
+        let mut f = f.clone().clamped();
+        let want = if self.speech { BLOCK_HQ } else if f.hq { Stereo::HQ } else { Stereo::FAST };
+        if want != self.blk {
+            self.ps = Stereo::shifter(self.sr, want);
+            self.blk = want;
+        }
+        let bypass = f.pitch.abs() < 0.05 && f.formant.abs() < 0.05;
+        if self.bypass && !bypass {
+            unsafe { wx_ps_reset(self.ps.0) };
+        }
+        self.bypass = bypass;
+        if self.speech {
+            unsafe { wx_ps_set(self.ps.0, f.pitch, f.formant, 0.0, self.sr) };
+        } else {
+            unsafe { wx_ps_set2(self.ps.0, f.pitch, f.formant, self.sr) };
+            // الأغنية أصلا عالية، فما نرفعها فوق حدها
+            f.gain = f.gain.min(0.0);
+        }
+        self.l.set(&f);
+        self.r.set(&f);
+    }
+    pub fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
+        let n = l.len();
+        if !self.bypass {
+            self.tl.resize(n, 0.0);
+            self.tr.resize(n, 0.0);
+            unsafe { wx_ps_process2(self.ps.0, l.as_ptr(), r.as_ptr(), self.tl.as_mut_ptr(), self.tr.as_mut_ptr(), n as i32) };
+            l.copy_from_slice(&self.tl[..n]);
+            r.copy_from_slice(&self.tr[..n]);
+        }
+        self.l.process(l);
+        self.r.process(r);
+    }
+}
+
 // ---------- الصوت في ويندوز ----------
 use windows::core::{Interface, GUID, PCWSTR};
 use windows::Win32::Devices::FunctionDiscovery::{PKEY_DeviceInterface_FriendlyName, PKEY_Device_DeviceDesc, PKEY_Device_FriendlyName};
@@ -412,14 +494,11 @@ unsafe fn prop(st: &windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore,
     st.GetValue(k).map(|v| v.to_string()).unwrap_or_default()
 }
 
-/// يدور على جهاز "Sample" حق الـ GoXLR (حتى لو كان مطفي في ويندوز)
-unsafe fn find(en: &IMMDeviceEnumerator, flow: EDataFlow) -> Res<Option<Ep>> {
-    find_by(en, flow, "Sample")
-}
 /// أي قناة من قنوات الـ GoXLR بالاسم، بس لو كانت شغالة
 pub unsafe fn active(en: &IMMDeviceEnumerator, flow: EDataFlow, want: &str) -> Option<IMMDevice> {
     find_by(en, flow, want).ok().flatten().filter(|e| e.state == DEVICE_STATE_ACTIVE).map(|e| e.dev)
 }
+/// يدور على قناة من قنوات الـ GoXLR (حتى لو كانت مطفية في ويندوز)
 unsafe fn find_by(en: &IMMDeviceEnumerator, flow: EDataFlow, want: &str) -> Res<Option<Ep>> {
     let col = en.EnumAudioEndpoints(flow, DEVICE_STATE(DEVICE_STATE_ACTIVE.0 | DEVICE_STATE_DISABLED.0)).at("enum")?;
     let n = col.GetCount().at("count")?;
@@ -447,8 +526,8 @@ unsafe fn find_by(en: &IMMDeviceEnumerator, flow: EDataFlow, want: &str) -> Res<
     Ok(best)
 }
 
-/// تشغيل جهاز صوت مطفي في ويندوز (نفس اللي يسويه زر Enable في إعدادات الصوت)
-unsafe fn enable(id: PCWSTR) -> Res {
+/// إعدادات الصوت حقت ويندوز: f ياخذ جدول الدوال
+unsafe fn policy(f: impl FnOnce(*mut c_void, *const usize) -> windows::core::HRESULT) -> Res {
     let clsid = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
     let iid = GUID::from_u128(0xf8679f50_850a_41cf_9c72_430f290290c8);
     let unk: windows::core::IUnknown = CoCreateInstance(&clsid, None, CLSCTX_ALL).at("policy")?;
@@ -458,28 +537,50 @@ unsafe fn enable(id: PCWSTR) -> Res {
         return Err("policy0".into());
     }
     let vt = *(p as *const *const usize);
-    let set: extern "system" fn(*mut c_void, PCWSTR, i32) -> windows::core::HRESULT = std::mem::transmute(*vt.add(14));
     let rel: extern "system" fn(*mut c_void) -> u32 = std::mem::transmute(*vt.add(2));
-    let hr = set(p, id, 1);
+    let hr = f(p, vt);
     rel(p);
     hr.ok().at("visible")
+}
+type PolicyFn = extern "system" fn(*mut c_void, PCWSTR, i32) -> windows::core::HRESULT;
+/// تشغيل جهاز صوت مطفي في ويندوز (نفس اللي يسويه زر Enable في إعدادات الصوت)
+unsafe fn enable(id: PCWSTR) -> Res {
+    policy(|p, vt| std::mem::transmute::<usize, PolicyFn>(*vt.add(14))(p, id, 1))
+}
+/// الأجهزة الافتراضية في ويندوز
+unsafe fn defaults(en: &IMMDeviceEnumerator) -> Vec<(EDataFlow, ERole, String)> {
+    let mut v = vec![];
+    for f in [eRender, eCapture] {
+        for r in [eConsole, eMultimedia, eCommunications] {
+            if let Ok(id) = en.GetDefaultAudioEndpoint(f, r).and_then(|d| d.GetId()) {
+                v.push((f, r, id.to_string().unwrap_or_default()));
+                CoTaskMemFree(Some(id.0 as *const c_void));
+            }
+        }
+    }
+    v
 }
 
 /// يتأكد إن قنوات "Sample" المطلوبة شغالة (تسجيل، تشغيل)، ويشغلها لو كانت مطفية
 pub unsafe fn ensure(en: &IMMDeviceEnumerator, stop: &AtomicBool) -> Res<(IMMDevice, IMMDevice)> {
-    let mut v = ensure_of(en, stop, &[eCapture, eRender])?;
+    let mut v = ensure_of(en, stop, &[(eCapture, "Sample"), (eRender, "Sample")])?;
     let r = v.pop().ok_or("nosample")?;
     let c = v.pop().ok_or("nosample")?;
     Ok((c, r))
 }
 /// قناة التشغيل بس (الساوند بورد ما يحتاج التسجيل)
 pub unsafe fn ensure_out(en: &IMMDeviceEnumerator, stop: &AtomicBool) -> Res<IMMDevice> {
-    ensure_of(en, stop, &[eRender])?.pop().ok_or("nosample".into())
+    ensure_of(en, stop, &[(eRender, "Sample")])?.pop().ok_or("nosample".into())
 }
-unsafe fn ensure_of(en: &IMMDeviceEnumerator, stop: &AtomicBool, flows: &[EDataFlow]) -> Res<Vec<IMMDevice>> {
+/// أي قناة تشغيل بالاسم
+pub unsafe fn ensure_named(en: &IMMDeviceEnumerator, stop: &AtomicBool, want: &str) -> Res<IMMDevice> {
+    ensure_of(en, stop, &[(eRender, want)])?.pop().ok_or("nosample".into())
+}
+unsafe fn ensure_of(en: &IMMDeviceEnumerator, stop: &AtomicBool, flows: &[(EDataFlow, &str)]) -> Res<Vec<IMMDevice>> {
     let mut turned = false;
-    for &flow in flows {
-        match find(en, flow)? {
+    let was = defaults(en);
+    for &(flow, want) in flows {
+        match find_by(en, flow, want)? {
             None => return Err("nosample".into()),
             Some(ep) if ep.state != DEVICE_STATE_ACTIVE => {
                 let id = ep.dev.GetId().at("id")?;
@@ -494,8 +595,8 @@ unsafe fn ensure_of(en: &IMMDeviceEnumerator, stop: &AtomicBool, flows: &[EDataF
     let until = Instant::now() + Duration::from_secs(if turned { 6 } else { 0 });
     loop {
         let mut got = vec![];
-        for &flow in flows {
-            if let Some(e) = find(en, flow)?.filter(|e| e.state == DEVICE_STATE_ACTIVE) {
+        for &(flow, want) in flows {
+            if let Some(e) = find_by(en, flow, want)?.filter(|e| e.state == DEVICE_STATE_ACTIVE) {
                 if flow == eCapture {
                     VOD.store(!e.named, Ordering::SeqCst);
                 }
@@ -504,6 +605,17 @@ unsafe fn ensure_of(en: &IMMDeviceEnumerator, stop: &AtomicBool, flows: &[EDataF
         }
         if got.len() == flows.len() {
             if turned {
+                // ويندوز يخلي القناة الجديدة هي الافتراضية، فنرجّع اللي كان الشخص مختاره
+                for _ in 0..4 {
+                    std::thread::sleep(Duration::from_millis(200));
+                    let now = defaults(en);
+                    for (f, r, id) in &was {
+                        if now.iter().any(|x| x.0 == *f && x.1 == *r && x.2 != *id) {
+                            let id = windows::core::HSTRING::from(id.as_str());
+                            let _ = policy(|p, vt| std::mem::transmute::<usize, PolicyFn>(*vt.add(13))(p, PCWSTR(id.as_ptr()), r.0));
+                        }
+                    }
+                }
                 // أول مرة: الصوت كامل على الجهازين عشان مستوى صوتك ما يتغير
                 for d in &got {
                     if let Ok(v) = d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
@@ -574,7 +686,7 @@ impl Drop for Voice {
     }
 }
 
-struct Ev(HANDLE);
+pub struct Ev(pub HANDLE);
 impl Drop for Ev {
     fn drop(&mut self) {
         unsafe {
@@ -802,6 +914,12 @@ pub fn channels() {
             match find_by(&en, flow, want) {
                 Ok(Some(e)) => println!("{want}: named={} state={} {}", e.named, e.state.0, e.dev.GetId().map(|p| p.to_string().unwrap_or_default()).unwrap_or_default()),
                 _ => println!("{want}: none"),
+            }
+        }
+        for (f, n) in [(eRender, "play"), (eCapture, "rec")] {
+            for r in [eConsole, eMultimedia, eCommunications] {
+                let x = en.GetDefaultAudioEndpoint(f, r).and_then(|d| d.OpenPropertyStore(STGM_READ)).map(|s| prop(&s, &PKEY_Device_FriendlyName));
+                println!("default {n} {}: {}", r.0, x.unwrap_or_default());
             }
         }
     }
