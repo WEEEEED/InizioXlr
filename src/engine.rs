@@ -865,11 +865,11 @@ impl Engine {
         }
         self.st.full.fix();
         let n = self.st.sb.slots.len();
-        if n < SB_MAX {
-            self.st.sb.slots.resize(SB_MAX, Slot::default());
-            self.sb_len.resize(SB_MAX, 0.0);
+        if n < SB_PADS {
+            self.st.sb.slots.resize(SB_PADS, Slot::default());
+            self.sb_len.resize(SB_PADS, 0.0);
             if let Some(b) = &self.board {
-                for i in n..SB_MAX {
+                for i in n..SB_PADS {
                     b.send(Cmd::Gain(i, 1.0));
                 }
             }
@@ -1400,7 +1400,6 @@ impl Engine {
         if self.st.sb.slots.is_empty() {
             self.st.sb.slots.push(Slot::default());
         }
-        self.st.sb.slots.truncate(SB_MAX);
         self.sb_len = vec![0.0; self.st.sb.slots.len()];
         if self.st.sb.slots.iter().any(|s| !s.file.is_empty()) {
             self.board();
@@ -2184,15 +2183,14 @@ impl Engine {
                     b.send(Cmd::Vol(self.st.sb.vol as f32 / 100.0));
                 }
             }
+            // الخانات بدون حد
             "sbadd" => {
-                if self.st.sb.slots.len() < SB_MAX {
-                    self.st.sb.slots.push(Slot::default());
-                    self.sb_len.resize(self.st.sb.slots.len(), 0.0);
-                    if let Some(b) = &self.board {
-                        b.send(Cmd::Gain(self.st.sb.slots.len() - 1, 1.0));
-                    }
-                    self.keys_update();
+                self.st.sb.slots.push(Slot::default());
+                self.sb_len.resize(self.st.sb.slots.len(), 0.0);
+                if let Some(b) = &self.board {
+                    b.send(Cmd::Gain(self.st.sb.slots.len() - 1, 1.0));
                 }
+                self.keys_update();
             }
             "sbdel" => {
                 if self.st.sb.slots.len() > 1 {

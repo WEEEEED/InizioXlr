@@ -960,12 +960,17 @@ impl Ui {
         let mut v = v;
         let key = |a: String| self.cfg.hotkeys.get(&a).cloned().unwrap_or_default();
         let (ww, hh) = if kind == "recq" {
-            let n = v["slots"].as_array().map(|a| a.len()).unwrap_or(0).max(1);
             if let Some(a) = v["slots"].as_array_mut() {
                 for s in a.iter_mut() {
                     s["key"] = json!(key(format!("sb:{}", s["i"].as_u64().unwrap_or(0))));
                 }
+                // خانات كثيرة: السؤال يعرض بس اللي لها زر (غيرها ما تنختار من هنا)، وما يكبر عن الشاشة
+                if a.len() > 15 {
+                    a.retain(|s| s["key"].as_str().is_some_and(|k| !k.is_empty()));
+                }
+                a.truncate(30);
             }
+            let n = v["slots"].as_array().map(|a| a.len()).unwrap_or(0).max(1);
             (560.0, 118.0 + n.div_ceil(5) as f64 * 52.0)
         } else {
             (340.0, 92.0)
