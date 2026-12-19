@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.9.2",
+    "ar": ["المكسر الصغير: أصوات الساوند بورد والتسجيلات صارت توصل دايم لك وللشات والستريم، بدون ما تفعّل أي مربع. عشان كذا انشال عمود السامبل من صفحة التوجيه", "المكسر الكبير: عمود السامبل موجود واختياراتك مثل ما هي"],
+    "en": ["GoXLR Mini: Soundboard sounds and recordings now always reach you, chat and stream, with no square to tick. So the Samples column is gone from the Routing page", "Full-size GoXLR: the Samples column is still there and your choices stay as they are"]
+  },
+  {
     "v": "1.9.1",
     "ar": ["المكسر الصغير: خانة البرامج تحت صار فيها الشات والميوزك والسيستم بس", "المكسر الكبير: كل الخانات موجودة مثل ما هي"],
     "en": ["GoXLR Mini: the apps box at the bottom now has only Chat, Music and System", "Full-size GoXLR: every channel is still there, as before"]
