@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.9.8",
+    "ar": ["أيقونة ديسكورد فوق صارت تدخلك على شات المكسر على طول"],
+    "en": ["The Discord icon at the top now takes you straight to the mixer's channel"]
+  },
+  {
     "v": "1.9.7",
     "ar": ["مغيّر الصوت: زر «والأغاني بعد» ما عاد يطفى لحاله، لا لما تشغّل أغنية ولا لما تشغّل المغيّر أو تبدّل الصوت. ويشتغل على طول بدون ما تغيّر شي في التوجيه", "زر جديد فوق يوقف الأنميشن ويخلي البرنامج ياخذ رام أقل", "أيقونة ديسكورد فوق توديك لسيرفرنا، ولونها من لون الثيم اللي حاطه"],
     "en": ["Voice Changer: \"Songs too\" no longer turns itself off, not when a song starts, not when you start the voice changer or switch voices. It works right away, with nothing to change in Routing", "A new button at the top stops the animations and makes the app use less memory", "A Discord icon at the top takes you to our server, in the colour of your theme"]

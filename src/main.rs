@@ -797,7 +797,7 @@ impl Ui {
             "open" => match st("u").as_str() {
                 "data" => sys::open(&sys::data().display().to_string()),
                 "sound" => sys::open("ms-settings:sound"),
-                "discord" => sys::open("https://discord.gg/PxrNg2kQB2"),
+                "discord" => sys::open("https://discord.gg/2UjerGvpnC"),
                 _ => {}
             },
             "win" => match st("a").as_str() {
