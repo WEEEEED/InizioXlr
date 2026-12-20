@@ -2198,6 +2198,12 @@ impl Engine {
                 break;
             }
             let v = vols[f];
+            // الكبير: فيدر قناة مكتومة نزّلناه لتحت. وهو يوصل ويستقر (4 ثم 0 مثلاً) ما نحسبها صوت جديد، والصوت المحفوظ
+            // يبقى عشان يرجع له لما ينفك الكتم. كان يتبدل بالصفر فما يرجع السن مكانه
+            if self.down & (1 << self.st.faders[f].ch) != 0 {
+                self.seen[f] = Some(v);
+                continue;
+            }
             if let Some((a, t)) = self.aim[f] {
                 if v.abs_diff(a) <= 5 {
                     self.aim[f] = None;

@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.10.3",
+    "ar": ["المكسر الكبير: السن يرجع لمكانه لما تفك الكتم، كان يعلق تحت أحياناً"],
+    "en": ["Full-size GoXLR: the fader goes back to its place when you unmute, it sometimes stayed at the bottom"]
+  },
+  {
     "v": "1.10.2",
     "ar": ["المكسر الكبير: لما تكتم قناة السن حقها ينزل لتحت لحاله، ويرجع مكانه لما تفك الكتم. وزر كتم المايك ينزّل سن المايك بعد", "رسالة جديدة: اقتراحاتكم في الخاص"],
     "en": ["Full-size GoXLR: when you mute a channel its fader slides down by itself, and goes back up when you unmute. The mic mute button brings the mic fader down too", "A new message: send your suggestions in a DM"]
