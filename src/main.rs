@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod apps;
 mod engine;
+mod ending;
 mod full;
 mod goxlr;
 mod micprof;
@@ -408,6 +409,7 @@ fn app(hidden: bool, updated: bool) {
         let (tx, px, t, s) = (tx.clone(), px.clone(), cfg.takeover, cfg.step);
         std::thread::spawn(move || engine::run(rx, tx, px, t, s))
     };
+    ending::watch(tx.clone());
     let w = WindowBuilder::new()
         .with_title(names::NAME)
         .with_inner_size(LogicalSize::new(1240.0, 800.0))

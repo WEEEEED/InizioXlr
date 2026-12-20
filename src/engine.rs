@@ -22,6 +22,8 @@ pub enum Msg {
     Song(u32, Result<song::Way, String>),
     /// خبر من الساوند بورد أو التسجيل
     Sb(SbEv),
+    /// الكمبيوتر يطفي: نحفظ الحين
+    Save,
     Quit,
 }
 
@@ -87,6 +89,8 @@ pub struct Engine {
     press_t: [Option<Instant>; 32],
     hold_done: [bool; 32],
     seen: [Option<u8>; 4],
+    /// من متى الفيدرات الأربعة تقول إنها تحت كلها مرة وحدة
+    zero_t: Option<Instant>,
     bleep_on: bool,
     mic_test: bool,
     visible: bool,
@@ -214,6 +218,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         press_t: [None; 32],
         hold_done: [false; 32],
         seen: [None; 4],
+        zero_t: None,
         bleep_on: false,
         mic_test: false,
         visible: true,
@@ -298,6 +303,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
                 e.save();
                 break;
             }
+            Ok(Msg::Save) => e.save(),
             Ok(Msg::Ui(v)) => e.ui(v),
             Ok(Msg::Input) => {
                 if e.dev.is_some() {
@@ -382,6 +388,10 @@ fn sample_own(r: [bool; 6], ran193: bool) -> [bool; 6] {
 /// قناة السامبل ما توصل لأي مخرج
 fn sb_lost(r: &[bool; 6], two: bool) -> bool {
     !(r[0] || r[1] || r[2] || r[4] || (r[5] && two))
+}
+/// الفيدرات الأربعة تقول إنها تحت كلها: الجهاز لسا ما قرأها أو هو ينطفي
+fn faders_unread(v: [u8; 4]) -> bool {
+    v == [0; 4]
 }
 fn rival_up() -> bool {
     // المكسر الوهمي ما يشاركنا فيه أحد، فما نقفل برنامج الشخص وقت التجربة
@@ -568,15 +578,20 @@ impl Engine {
         if !mini {
             self.full_boot();
         }
-        // الميني فيدراته مو مموترة: موقع الفيدر الحقيقي هو الصوت اللي تسمعه، فناخذه بدل القيمة المحفوظة
+        // الميني فيدراته مو مموترة: موقع الفيدر الحقيقي هو الصوت اللي تسمعه، فناخذه بدل القيمة المحفوظة. بس الجهاز أول ما
+        // يشتغل مع الكمبيوتر يقول إن الأربعة تحت قبل ما يقرأها، وكانت القنوات تنزل كلها: هذي ما نصدقها، ويبقى آخر صوت
+        // حفظناه لين يقول الجهاز موقعها الصحيح أو يتحرك فيدر
+        self.zero_t = None;
         if let Some(d) = self.dev.as_mut() {
             if let Ok((p, v, _)) = d.buttons() {
                 self.pressed = p;
-                self.seen = [Some(v[0]), Some(v[1]), Some(v[2]), Some(v[3])];
-                if mini {
-                    for f in 0..4 {
-                        let ch = self.st.faders[f].ch;
-                        self.st.vol[ch] = v[f];
+                if !faders_unread(v) {
+                    self.seen = [Some(v[0]), Some(v[1]), Some(v[2]), Some(v[3])];
+                    if mini {
+                        for f in 0..4 {
+                            let ch = self.st.faders[f].ch;
+                            self.st.vol[ch] = v[f];
+                        }
                     }
                 }
             }
@@ -2106,7 +2121,34 @@ impl Engine {
             Err(e) => return self.lost(&e),
         };
         let mut changed = false;
+        // الأربعة تحت مرة وحدة: الجهاز ينطفي مع الكمبيوتر، فما ننزل الأصوات ونحفظها كذا. لو بقت كذا ثانيتين فهي صدق
+        let unread = self.mini && faders_unread(vols);
+        let mut hold = false;
+        if unread && self.seen == [None; 4] {
+            // ولا مرة قال موقعها: نستنى
+            hold = true;
+        } else if unread && self.seen.iter().any(|s| s.is_some_and(|x| x > 0)) {
+            hold = self.zero_t.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(2);
+        } else {
+            self.zero_t = None;
+        }
+        // لسا ما قال الجهاز موقعها من أول ما اتصلنا: أول موقع صحيح يقوله هو الصوت
+        if self.mini && !faders_unread(vols) && self.seen == [None; 4] {
+            for f in 0..4 {
+                let ch = self.st.faders[f].ch;
+                self.seen[f] = Some(vols[f]);
+                if !self.song_has(ch) && self.st.vol[ch] != vols[f] {
+                    self.st.vol[ch] = vols[f];
+                    let r = self.dev().and_then(|d| d.set_volume(ch, vols[f]));
+                    self.guard(r);
+                    changed = true;
+                }
+            }
+        }
         for f in 0..4 {
+            if hold {
+                break;
+            }
             let v = vols[f];
             if let Some((a, t)) = self.aim[f] {
                 if v.abs_diff(a) <= 5 {

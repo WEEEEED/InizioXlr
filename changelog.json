@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.10.1",
+    "ar": ["لو طفّيت الكمبيوتر، المكسر يرجع على آخر شي سويته", "لما يشتغل البرنامج ما تنزل القنوات لحالها: تبقى على أصواتك أو على مكان الفيدرات"],
+    "en": ["If you turn off your PC, the mixer comes back just as you left it", "When the app starts, the channels no longer drop by themselves: they stay at your levels or where your faders are"]
+  },
+  {
     "v": "1.10.0",
     "ar": ["مغيّر الصوت: «والأغاني بعد» يشتغل حتى لو فيه لعبة أو برنامج على Game. اللعبة تبقى على صوتها وتوجيهها، والأغاني تتغيّر وتطلع معها أو من قناة فاضية"],
     "en": ["Voice Changer: \"Songs too\" now works even with a game or program playing on Game. The game keeps its own volume and routing, and the songs change and come out beside it or from a free channel"]
