@@ -19,7 +19,7 @@ pub enum Msg {
     /// خبر من خيط مغيّر الصوت: None = اشتغل، Some(سبب) = وقف
     Fx(u32, Option<String>),
     /// نفس الشي من خيط الأغاني
-    Song(u32, Option<String>),
+    Song(u32, Result<song::Way, String>),
     /// خبر من الساوند بورد أو التسجيل
     Sb(SbEv),
     Quit,
@@ -111,6 +111,10 @@ pub struct Engine {
     song: Option<Songs>,
     song_id: u32,
     song_live: bool,
+    song_way: song::Way,
+    song_want: u8,
+    song_game: Option<Instant>, // آخر مرة أخذت فيها لعبة قناتها منا
+    song_vol: u8, // مستوى القناة اللي تطلع منها، لو كانت لنا لحالنا
     song_retry: Option<Instant>,
     song_tries: u32,
     song_since: Option<Instant>,
@@ -232,6 +236,10 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         song: None,
         song_id: 0,
         song_live: false,
+        song_way: Default::default(),
+        song_want: 255,
+        song_game: None,
+        song_vol: 255,
         song_retry: None,
         song_tries: 0,
         song_since: None,
@@ -1227,12 +1235,14 @@ impl Engine {
         let mut r = match i {
             0 => [false; 6],
             7 => self.route_bits(0),
-            _ if self.song_live && (i == song::OUT_ROW || song::LINES.iter().any(|l| l.0 == i)) => {
-                let (out, inc) = self.song_plan();
-                match song::LINES.iter().position(|l| l.0 == i) {
-                    None => out,
-                    Some(k) if inc[k] => [false; 6],
-                    _ => self.route_bits(i),
+            _ if self.song_live && song::OUTS.iter().any(|l| l.0 == i) => {
+                let (out, inc) = self.song_now().plan(&self.song_way);
+                if song::OUTS[self.song_way.out].0 == i {
+                    if self.song_way.shared { self.route_bits(i) } else { out }
+                } else if song::LINES.iter().position(|l| l.0 == i).is_some_and(|k| inc[k]) {
+                    [false; 6]
+                } else {
+                    self.route_bits(i)
                 }
             }
             _ => self.route_bits(i),
@@ -1258,7 +1268,7 @@ impl Engine {
         if i == 0 && self.fx_live {
             self.send_route(7)?;
         }
-        if self.song_live && (i == 0 || i == song::OUT_ROW || song::LINES.iter().any(|l| l.0 == i)) {
+        if self.song_live && (i == 0 || song::OUTS.iter().any(|l| l.0 == i)) {
             self.song_routes()?;
         }
         Ok(())
@@ -1354,38 +1364,48 @@ impl Engine {
         if want {
             self.song_retry = None;
             self.song_id = self.song_id.wrapping_add(1);
-            self.song = Some(Songs::start(self.song_id, self.st.fx.clone(), self.tx.clone()));
+            self.song = Some(Songs::start(self.song_id, self.st.fx.clone(), self.song_now().ways(self.song_game.is_some_and(|t| t.elapsed() < Duration::from_secs(60))), self.tx.clone()));
         } else {
             self.song_end();
         }
     }
     /// الأغاني المتغيرة طالعة من هذي القناة الحين، فصوتها وكتمها نتركهم لين تخلص
     fn song_has(&self, ch: usize) -> bool {
-        self.song_live && ch == GAME
+        self.song_live && !self.song_way.shared && ch == song::OUTS[self.song_way.out].1
     }
     fn song_end(&mut self) {
         let was = std::mem::replace(&mut self.song_live, false);
         if was && self.dev.is_some() {
+            let ch = song::OUTS[self.song_way.out].1;
             let r = self.song_routes().and_then(|_| {
-                let v = self.st.vol[GAME];
-                self.send_vol(GAME, v)?;
-                let m = self.fader_of(GAME).map(|f| self.fader_mutes_channel(f)).unwrap_or(false);
-                self.dev()?.set_muted(GAME, m)
+                if self.song_way.shared {
+                    return Ok(());
+                }
+                let v = self.st.vol[ch];
+                self.send_vol(ch, v)?;
+                let m = self.fader_of(ch).map(|f| self.fader_mutes_channel(f)).unwrap_or(false);
+                self.dev()?.set_muted(ch, m)
             });
             self.guard(r);
         }
         self.song = None;
     }
-    fn song_msg(&mut self, id: u32, r: Option<String>) {
+    fn song_msg(&mut self, id: u32, r: Result<song::Way, String>) {
         if id != self.song_id || self.song.is_none() {
             return;
         }
         match r {
-            None => {
-                let r = self.dev().and_then(|d| d.set_volume(GAME, 255).and_then(|_| d.set_muted(GAME, false)));
-                self.guard(r);
-                if self.dev.is_none() {
-                    return;
+            Ok(way) => {
+                self.song_way = way;
+                self.song_vol = self.song_level();
+                self.song_want = self.song_vol;
+                if !way.shared {
+                    let ch = song::OUTS[way.out].1;
+                    let r = self.song_out().and_then(|_| self.dev()?.set_muted(ch, false));
+                    self.guard(r);
+                    if self.dev.is_none() {
+                        return;
+                    }
                 }
                 self.song_live = true;
                 self.song_since = Some(Instant::now());
@@ -1394,9 +1414,17 @@ impl Engine {
                 let r = self.song_routes();
                 self.guard(r);
             }
-            Some(why) => {
+            Err(why) => {
                 let was = self.song_live;
                 self.song_end();
+                if was && why == song::BUSY {
+                    // فتح برنامج على القناة اللي نطلع منها: ندوّر غيرها على طول
+                    if self.song_way.out == 0 {
+                        self.song_game = Some(Instant::now());
+                    }
+                    self.song_retry = Some(Instant::now());
+                    return;
+                }
                 if self.song_since.take().is_some_and(|t| t.elapsed() > Duration::from_secs(10)) {
                     self.song_tries = 0;
                 }
@@ -1411,24 +1439,58 @@ impl Engine {
         }
         self.push_state();
     }
-    /// (وين تطلع الأغنية المتغيرة، وأي قناة داخلة فيها). القناة اللي علاماتها غير تبقى على صوتها الأصلي
-    fn song_plan(&self) -> ([bool; 6], [bool; song::LINES.len()]) {
-        let rows = song::LINES.map(|(i, ch, _)| {
+    /// العلامات والمستويات الحين. القناة اللي علاماتها غير تبقى على صوتها الأصلي
+    fn song_now(&self) -> song::Now {
+        let row = |(i, ch, _): (usize, usize, &str)| {
             let mut r = self.route_bits(i);
             r[3] = false;
             if self.fader_of(ch).is_some_and(|f| self.fader_mutes_channel(f)) { [false; 6] } else { r }
-        });
-        song::plan(rows, self.mic_test)
+        };
+        song::Now { rows: song::LINES.map(row), vols: song::LINES.map(|l| self.st.vol[l.1]), outs: song::OUTS.map(row), ovols: song::OUTS.map(|l| self.st.vol[l.1]), hear: self.mic_test }
+    }
+    /// مستوى القناة اللي نطلع منها لحالنا: Game كاملة، وغيرها على مستوى الأغنية نفسها، عشان لو طلع منها تنبيه ما يصير عالي
+    fn song_level(&self) -> u8 {
+        let on = self.song_way.lines();
+        if self.song_way.out == 0 { 255 } else { (0..song::LINES.len()).filter(|&k| on[k]).map(|k| self.st.vol[song::LINES[k].1]).max().unwrap_or(255) }
+    }
+    fn song_out(&mut self) -> R {
+        let (ch, v) = (song::OUTS[self.song_way.out].1, self.song_vol);
+        if !self.mini && ch != GAME {
+            if let Some(f) = self.fader_of(ch) {
+                self.aim[f] = Some((v, Instant::now()));
+            }
+        }
+        self.dev()?.set_volume(ch, v)
     }
     fn song_routes(&mut self) -> R {
-        for i in song::LINES.iter().map(|l| l.0).chain([song::OUT_ROW]) {
-            self.send_route(i)?;
+        for l in song::OUTS.iter().rev() {
+            self.send_route(l.0)?;
         }
         Ok(())
     }
-    fn song_gain(&self) {
-        let Some(s) = self.song.as_ref().filter(|_| self.song_live) else { return };
-        let (_, inc) = self.song_plan();
+    fn song_gain(&mut self) {
+        if self.song.is_none() || !self.song_live {
+            return;
+        }
+        let now = self.song_now();
+        if !now.holds(&self.song_way) {
+            // غيّر التوجيه أو المستوى وما عادت تنفع مع البرنامج اللي عليها
+            self.song_end();
+            self.song_retry = Some(Instant::now());
+            return;
+        }
+        if !self.song_way.shared {
+            let v = self.song_level();
+            if v != self.song_want {
+                self.song_want = v;
+                self.song_vol = v;
+                let r = self.song_out();
+                self.guard(r);
+            }
+        }
+        let (_, inc) = now.plan(&self.song_way);
+        let Some(s) = self.song.as_ref() else { return };
+        s.out(if self.song_way.shared { self.st.vol[song::OUTS[self.song_way.out].1] } else { self.song_vol });
         for (k, (i, ch, _)) in song::LINES.into_iter().enumerate() {
             let mut r = self.route_bits(i);
             r[3] = false;
@@ -2061,10 +2123,20 @@ impl Engine {
                 if self.seen[f].is_some() {
                     let ch = self.st.faders[f].ch;
                     if self.song_has(ch) {
-                        // الأغاني المتغيرة طالعة منها وهي كاملة، فمستواها اللي حطه الشخص يبقى محفوظ لين تخلص
-                        if v != 255 && self.mini {
-                            let r = self.dev().and_then(|d| d.set_volume(GAME, 255));
-                            self.guard(r);
+                        // الأغاني المتغيرة طالعة منها، فمستواها اللي حطه الشخص يبقى محفوظ لين تخلص
+                        if v != self.song_vol {
+                            if ch != GAME && self.st.vol[ch] != v {
+                                self.st.vol[ch] = v;
+                                changed = true;
+                            }
+                            if self.mini {
+                                let sv = self.song_vol;
+                                let r = self.dev().and_then(|d| d.set_volume(ch, sv));
+                                self.guard(r);
+                            } else if ch != GAME {
+                                // في الكبير الفيدر بيده، فنعوض الأغنية بدل ما نعانده
+                                self.song_vol = v;
+                            }
                         }
                     } else if self.st.vol[ch] != v {
                         self.st.vol[ch] = v;

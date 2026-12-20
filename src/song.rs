@@ -1,7 +1,8 @@
-// الأغاني مع مغيّر الصوت: يلقط اللي يشتغل في قنوات Music و System، يغيّره مثل صوتك، ويطلّعه من قناة Game
-// (وهي فاضية)، والقناة الأصلية تسكت عشان محد يسمع الثنتين مع بعض. كل واحد يسمع على حسب علامات التوجيه حقت القناة.
+// الأغاني مع مغيّر الصوت: يلقط اللي يشتغل في قنوات Music و System، يغيّره مثل صوتك، ويطلّعه من قناة Game،
+// والقناة الأصلية تسكت عشان محد يسمع الثنتين مع بعض. كل واحد يسمع على حسب علامات التوجيه حقت القناة.
+// ولو فيه لعبة أو برنامج على Game يبقى على حاله، والأغاني تطلع معه أو من قناة ثانية فاضية (شوف ways).
 use crate::engine::Msg;
-use crate::state::{MUSIC, SYSTEM};
+use crate::state::{GAME, MUSIC, SYSTEM};
 use crate::voice::{active, ensure_named, At, Ev, Fx, Res, Stereo};
 use std::collections::VecDeque;
 use std::ffi::c_void;
@@ -18,9 +19,68 @@ use windows::Win32::System::Threading::{AvSetMmThreadCharacteristicsW, CreateEve
 
 /// (مكانها في التوجيه، القناة، اسمها في ويندوز)
 pub const LINES: [(usize, usize, &str); 2] = [(2, MUSIC, "Music"), (6, SYSTEM, "System")];
-/// القناة اللي تطلع منها الأغنية المتغيرة
-pub const OUT: &str = "Game";
-pub const OUT_ROW: usize = 3;
+/// القنوات اللي ممكن تطلع منها الأغنية المتغيرة
+pub const OUTS: [(usize, usize, &str); 3] = [(3, GAME, "Game"), LINES[1], LINES[0]];
+
+/// من وين تطلع الأغنية المتغيرة
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct Way {
+    pub out: usize,
+    /// مع البرامج اللي عليها: صوت القناة وتوجيهها ما نلمسهم، وإلا فهي لنا لحالنا
+    pub shared: bool,
+    /// كم نعلّي الأغنية عشان تطلع بمستواها الأصلي من قناة أوطى منها
+    pub boost: f32,
+}
+impl Way {
+    /// القنوات اللي تتغير: كلها إلا اللي نطلع منها
+    pub fn lines(&self) -> [bool; LINES.len()] {
+        LINES.map(|l| l.1 != OUTS[self.out].1)
+    }
+}
+/// أكثر شي نعلّيها
+const BOOST: f32 = 8.0;
+
+/// إعدادات الشخص الحين: علامات القنوات (المكتومة بدون علامات) ومستوياتها، بترتيب LINES و OUTS
+pub struct Now {
+    pub rows: [[bool; 6]; LINES.len()],
+    pub vols: [u8; LINES.len()],
+    pub outs: [[bool; 6]; OUTS.len()],
+    pub ovols: [u8; OUTS.len()],
+    pub hear: bool,
+}
+impl Now {
+    /// وين تطلع، وأي قناة تدخل فيها
+    pub fn plan(&self, w: &Way) -> ([bool; 6], [bool; LINES.len()]) {
+        let on = w.lines();
+        let (out, inc) = plan(std::array::from_fn(|k| if on[k] { self.rows[k] } else { [false; 6] }), self.hear);
+        (out, std::array::from_fn(|k| on[k] && inc[k]))
+    }
+    /// تقدر تطلع مع برامج القناة؟ لازم يسمعونها نفس الناس، وإلا توصل اللعبة لأحد ما تبيه يسمعها. ترجع كم نعلّيها
+    pub fn share(&self, out: usize) -> Option<f32> {
+        let (to, inc) = self.plan(&Way { out, ..Default::default() });
+        if !to.contains(&true) {
+            return Some(1.0);
+        }
+        let top = (0..LINES.len()).filter(|&k| inc[k] && self.rows[k].contains(&true)).map(|k| loud(self.vols[k])).fold(0f32, f32::max);
+        let own = loud(self.ovols[out]);
+        (to == self.outs[out]).then(|| if top <= own { 1.0 } else { top / own.max(1e-6) })
+    }
+    /// لسا تنفع بعد ما غيّر الشخص شي؟
+    pub fn holds(&self, w: &Way) -> bool {
+        !w.shared || self.share(w.out).is_some_and(|b| b <= (w.boost * 1.5).max(4.0))
+    }
+    /// كل الطرق بالترتيب. اللي مو مشتركة تنفع بس لو ما عليها برنامج ثاني.
+    /// `game`: قبل شوي كان فيه لعبة على Game، فنخليها آخر شي عشان ما ننقل الأغنية كل ما سكتت اللعبة ورجعت
+    pub fn ways(&self, game: bool) -> Vec<Way> {
+        let free = |out| Some(Way { out, shared: false, boost: 1.0 });
+        let with = |out, max: f32| self.share(out).filter(|b| *b <= max).map(|boost| Way { out, shared: true, boost });
+        let mut w: Vec<Way> = [free(0), with(0, 2.0), free(1), free(2), with(0, BOOST), with(1, BOOST)].into_iter().flatten().collect();
+        if game {
+            w.rotate_left(1);
+        }
+        w
+    }
+}
 
 /// (المستوى، كم ينزل الصوت بالديسيبل): مقيوسة من الجهاز نفسه، عشان الأغنية المتغيرة تطلع بنفس علوّها الأصلي
 const LOUD: [(u8, f32); 18] = [(16, -77.9), (24, -71.9), (32, -65.8), (48, -57.1), (64, -49.9), (80, -43.2), (96, -37.1), (112, -31.8), (128, -26.9), (144, -22.8), (160, -19.4), (176, -16.0), (192, -12.8), (208, -9.6), (224, -6.2), (240, -3.0), (250, -0.94), (255, 0.0)];
@@ -47,7 +107,7 @@ pub fn plan(rows: [[bool; 6]; LINES.len()], hear: bool) -> ([bool; 6], [bool; LI
     (out, inc)
 }
 
-/// كم ننتظر قبل ما نحاول مرة ثانية. فيه برنامج على Game: نشيك عليه كل شوي لين يوقف
+/// كم ننتظر قبل ما نحاول مرة ثانية. القنوات كلها مشغولة: نشيك كل شوي لين تفضى وحدة
 pub fn again(tries: u32, why: &str) -> Duration {
     Duration::from_millis(if why == BUSY { 1500 } else { [300, 700, 1500, 3000, 5000][tries.clamp(1, 5) as usize - 1] })
 }
@@ -55,28 +115,42 @@ pub fn again(tries: u32, why: &str) -> Duration {
 pub fn tell(tries: u32, why: &str) -> bool {
     why == BUSY || tries >= 4
 }
-/// فيه برنامج ثاني صوته على Game
+/// فيه برنامج ثاني صوته على القناة
 pub const BUSY: &str = "busy";
-/// البرامج اللي طلع منها صوت على Game. اللي يسجّل القناة بس (مثل برامج البث) يبان شغال وهو ساكت دايم، فما نحسبه
-static HEARD: Mutex<Vec<u32>> = Mutex::new(vec![]);
-unsafe fn others(d: &IMMDevice) -> bool {
+/// البرامج اللي طلع منها صوت على كل قناة، وكم مرة لقيناه. اللي يسجّل القناة بس (مثل برامج البث) يبان شغال وهو ساكت دايم، فما نحسبه
+static HEARD: Mutex<Vec<(usize, u32, u32)>> = Mutex::new(vec![]);
+/// كم مرة نلقى صوته لين نعتبره ماخذ القناة: في Game على طول، وغيرها بعد ثانيتين، عشان تنبيه قصير ما يقطع الأغنية
+const POLL: Duration = Duration::from_millis(150);
+const DING: u32 = 14;
+/// `first`: قبل ما نبدأ، وقتها أي صوت يكفي
+unsafe fn others(d: &IMMDevice, out: usize, first: bool) -> bool {
     let Ok(l) = d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None).and_then(|m| m.GetSessionEnumerator()) else { return false };
     let me = std::process::id();
-    (0..l.GetCount().unwrap_or(0)).any(|k| {
-        let Ok(s) = l.GetSession(k).and_then(|s| s.cast::<IAudioSessionControl2>()) else { return false };
+    let mut heard = HEARD.lock().unwrap_or_else(|e| e.into_inner());
+    let mut on = vec![];
+    let mut busy = false;
+    for k in 0..l.GetCount().unwrap_or(0) {
+        let Ok(s) = l.GetSession(k).and_then(|s| s.cast::<IAudioSessionControl2>()) else { continue };
         let pid = s.GetProcessId().unwrap_or(0);
         if pid == 0 || pid == me || s.IsSystemSoundsSession() == S_OK || !s.GetState().is_ok_and(|x| x == AudioSessionStateActive) {
-            return false;
+            continue;
         }
-        let mut heard = HEARD.lock().unwrap_or_else(|e| e.into_inner());
-        if !heard.contains(&pid) && s.cast::<IAudioMeterInformation>().and_then(|m| m.GetPeakValue()).is_ok_and(|p| p > 0.00001) {
-            heard.push(pid);
-        }
-        heard.contains(&pid)
-    })
+        on.push(pid);
+        let now = s.cast::<IAudioMeterInformation>().and_then(|m| m.GetPeakValue()).is_ok_and(|p| p > 0.00001);
+        let i = heard.iter().position(|h| h.0 == out && h.1 == pid).unwrap_or_else(|| {
+            heard.push((out, pid, 0));
+            heard.len() - 1
+        });
+        heard[i].2 = heard[i].2.saturating_add(now as u32);
+        busy |= heard[i].2 >= if out == 0 { 1 } else { DING } || (first && now);
+    }
+    // سكت وقفل صوته: التنبيه الجاي ينحسب من جديد
+    heard.retain(|h| h.0 != out || out == 0 || on.contains(&h.1));
+    busy
 }
 
-type Gains = [AtomicU32; LINES.len()];
+/// مستوى كل قناة، وآخر شي كم نعلّي الناتج
+type Gains = [AtomicU32; LINES.len() + 1];
 pub struct Songs {
     stop: Arc<AtomicBool>,
     fx: Arc<Mutex<(Fx, u32)>>,
@@ -84,7 +158,7 @@ pub struct Songs {
     th: Option<std::thread::JoinHandle<()>>,
 }
 impl Songs {
-    pub fn start(id: u32, fx: Fx, tx: Sender<Msg>) -> Songs {
+    pub fn start(id: u32, fx: Fx, ways: Vec<Way>, tx: Sender<Msg>) -> Songs {
         let stop = Arc::new(AtomicBool::new(false));
         let shared = Arc::new(Mutex::new((fx, 1u32)));
         let gain: Arc<Gains> = Arc::default();
@@ -92,13 +166,13 @@ impl Songs {
         let th = std::thread::Builder::new()
             .name("songs".into())
             .spawn(move || {
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { stream(id, &s2, &f2, &g2, &tx) }));
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { stream(id, &s2, &f2, &g2, &ways, &tx) }));
                 let why = match r {
                     Ok(Ok(())) => String::new(),
                     Ok(Err(e)) => e,
                     Err(_) => "crash".into(),
                 };
-                let _ = tx.send(Msg::Song(id, Some(why)));
+                let _ = tx.send(Msg::Song(id, Err(why)));
             })
             .ok();
         Songs { stop, fx: shared, gain, th }
@@ -111,6 +185,10 @@ impl Songs {
     }
     pub fn gain(&self, i: usize, v: f32) {
         self.gain[i].store(v.to_bits(), Ordering::Relaxed);
+    }
+    /// مستوى القناة اللي نطلع منها: نعوضه عشان الأغنية تطلع بمستواها هي
+    pub fn out(&self, v: u8) {
+        self.gain[LINES.len()].store((1.0 / loud(v).max(1e-6)).to_bits(), Ordering::Relaxed);
     }
 }
 impl Drop for Songs {
@@ -194,13 +272,34 @@ impl Line {
     }
 }
 
-unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, gain: &Gains, tx: &Sender<Msg>) -> Res {
+unsafe fn place(en: &IMMDeviceEnumerator, out: usize) -> Option<IMMDevice> {
+    // تجربة على مخرج ثاني بدل Game (نسخة المطور بس)
+    #[cfg(debug_assertions)]
+    if let Some(n) = std::env::var("WXLR_SONGGAME").ok().filter(|_| out == 0) {
+        return crate::voice::by_name(en, &n);
+    }
+    active(en, eRender, OUTS[out].2)
+}
+
+unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, gain: &Gains, ways: &[Way], tx: &Sender<Msg>) -> Res {
     let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).at("mmdev")?;
-    let out = ensure_named(&en, stop, OUT)?;
-    if others(&out) {
-        return Err(BUSY.into());
+    let mut pick = None;
+    for w in ways {
+        // أول وحدة هي الأساس، والباقي ننتقل لها لو كانت موجودة وشغالة
+        let d = match w.out {
+            0 if place(&en, 0).is_none() => ensure_named(&en, stop, OUTS[0].2)?,
+            o => match place(&en, o) {
+                Some(d) => d,
+                None => continue,
+            },
+        };
+        if w.shared || !others(&d, w.out, true) {
+            pick = Some((*w, d));
+            break;
+        }
     }
+    let Some((way, out)) = pick else { return Err(BUSY.into()) };
     let rc: IAudioClient = out.Activate(CLSCTX_ALL, None).at("sact")?;
     let (b, rch, sr) = shape(&rc, None)?;
     let ev = Ev(CreateEventW(None, false, false, None).at("event")?);
@@ -214,7 +313,7 @@ unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, gain: &G
     let ovol: Option<IAudioEndpointVolume> = out.Activate(CLSCTX_ALL, None).ok();
 
     let mut lines = vec![];
-    for i in 0..LINES.len() {
+    for i in (0..LINES.len()).filter(|&i| way.lines()[i]) {
         lines.extend(line(&en, i, sr)?);
     }
     if lines.is_empty() {
@@ -227,28 +326,32 @@ unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, gain: &G
     ren.GetBuffer((per * 2) as u32).at("spre")?;
     ren.ReleaseBuffer((per * 2) as u32, AUDCLNT_BUFFERFLAGS_SILENT.0 as u32).at("spre2")?;
     rc.Start().at("sstart")?;
-    // لو اشتغل برنامج على Game نرجّع له قناته على طول. خيط لحاله عشان ما يقطّع الأغنية
+    // لو اشتغل برنامج على القناة وهي لنا لحالنا نرجّعها له على طول وندوّر غيرها. خيط لحاله عشان ما يقطّع الأغنية
     let over = Arc::new(AtomicBool::new(false));
     let taken = Arc::new(AtomicBool::new(false));
     let _bye = Over(over.clone());
     let t2 = taken.clone();
-    let _ = std::thread::Builder::new().name("songs-game".into()).spawn(move || unsafe {
+    let watch = move || unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let Ok(en) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else { return };
-        let Some(d) = active(&en, eRender, OUT) else { return };
+        let Some(d) = place(&en, way.out) else { return };
         while !over.load(Ordering::SeqCst) {
-            if others(&d) {
+            if others(&d, way.out, false) {
                 taken.store(true, Ordering::SeqCst);
                 return;
             }
-            std::thread::sleep(Duration::from_millis(150));
+            std::thread::sleep(POLL);
         }
-    });
-    let _ = tx.send(Msg::Song(id, None));
+    };
+    if !way.shared {
+        let _ = std::thread::Builder::new().name("songs-out".into()).spawn(watch);
+    }
+    let _ = tx.send(Msg::Song(id, Ok(way)));
 
     let (mut l, mut r) = (vec![0f32; size as usize], vec![0f32; size as usize]);
     let (mut last, mut seen) = (Instant::now(), None::<Instant>);
     let mut quiet = usize::MAX / 2; // كم مر والكل ساكت
+    let (mut up, mut lim) = (1f32, 1f32); // كم نعلّي الناتج، وكم ننزله لو زاد عن الحد
     let ease = 1.0 - (-1.0 / (0.02 * sr as f32)).exp();
     #[cfg(debug_assertions)]
     let (log, mut dbg) = (std::env::var("WXLR_SONGLOG").ok(), (Instant::now(), 0f32, 0f32, 0u32, 0usize));
@@ -325,6 +428,8 @@ unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, gain: &G
         if !idle {
             fx.process(&mut l[..n], &mut r[..n]);
         }
+        let want = f32::from_bits(gain[LINES.len()].load(Ordering::Relaxed)).clamp(1.0, if way.shared { way.boost.max(4.0) * 1.5 } else { 1e5 });
+        boost(&mut l[..n], &mut r[..n], want, ease, &mut up, &mut lim);
         #[cfg(debug_assertions)]
         if let Some(p) = &log {
             dbg.1 = dbg.1.max(top);
@@ -333,10 +438,16 @@ unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, gain: &G
             if dbg.0.elapsed() > Duration::from_secs(1) {
                 use std::io::Write;
                 if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
-                    let _ = writeln!(f, "in {:.1}dB out {:.1}dB gaps {} left {} n {n} per {per} gain {:?} win {:?}", 20.0 * dbg.1.max(1e-6).log10(), 20.0 * dbg.2.max(1e-6).log10(), dbg.3, dbg.4, lines.iter().map(|x| x.g).collect::<Vec<_>>(), lines.iter().map(|x| x.win).collect::<Vec<_>>());
+                    let _ = writeln!(f, "{}{} up {up:.2} lim {lim:.2} in {:.1}dB out {:.1}dB gaps {} left {} n {n} per {per} gain {:?} win {:?}", OUTS[way.out].2, if way.shared { "+" } else { "" }, 20.0 * dbg.1.max(1e-6).log10(), 20.0 * dbg.2.max(1e-6).log10(), dbg.3, dbg.4, lines.iter().map(|x| x.g).collect::<Vec<_>>(), lines.iter().map(|x| x.win).collect::<Vec<_>>());
                 }
                 dbg = (Instant::now(), 0.0, 0.0, 0, 0);
             }
+        }
+        // تجربة بدون صوت (نسخة المطور بس)
+        #[cfg(debug_assertions)]
+        if std::env::var_os("WXLR_MUTE").is_some() {
+            l[..n].fill(0.0);
+            r[..n].fill(0.0);
         }
         let p = ren.GetBuffer(n as u32).at("sget")?;
         let o = std::slice::from_raw_parts_mut(p as *mut f32, n * rch);
@@ -358,6 +469,29 @@ unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, gain: &G
     Ok(())
 }
 
+/// يعلّي الناتج لمستواه الأصلي، وينزله لحظة لو زاد عن الحد عشان ما يخربش
+fn boost(l: &mut [f32], r: &mut [f32], want: f32, ease: f32, up: &mut f32, lim: &mut f32) {
+    let n = l.len().max(1);
+    if (want - 1.0).abs() < 1e-3 && (*up - 1.0).abs() < 1e-3 && *lim > 0.999 {
+        return;
+    }
+    let mut top = 0f32;
+    for (a, b) in l.iter_mut().zip(r.iter_mut()) {
+        *up += (want - *up) * ease;
+        *a *= *up;
+        *b *= *up;
+        top = top.max(a.abs()).max(b.abs());
+    }
+    let need = if top > 0.97 { 0.97 / top } else { 1.0 };
+    let from = *lim;
+    *lim = if need < from { need } else { from + (need - from) * (n as f32 / 9600.0).min(1.0) };
+    for (k, (a, b)) in l.iter_mut().zip(r.iter_mut()).enumerate() {
+        let g = from + (*lim - from) * ((k + 1) as f32 / n as f32 * 4.0).min(1.0);
+        *a = (*a * g).clamp(-0.99, 0.99);
+        *b = (*b * g).clamp(-0.99, 0.99);
+    }
+}
+
 /// يقيس مستوى الصوت اللي يعطيه الجهاز لكل رقم: نغمة في قناة Game توصل للسامبلر بس، ومحد يسمعها
 #[cfg(debug_assertions)]
 pub fn curve() {
@@ -372,7 +506,7 @@ pub fn curve() {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).unwrap();
         let st = AtomicBool::new(false);
-        let out = ensure_named(&en, &st, OUT).unwrap();
+        let out = ensure_named(&en, &st, OUTS[0].2).unwrap();
         let (cdev, _) = crate::voice::ensure(&en, &st).unwrap();
         let rc: IAudioClient = out.Activate(CLSCTX_ALL, None).unwrap();
         let (b, rch, sr) = shape(&rc, None).unwrap();
@@ -468,11 +602,65 @@ mod tests {
         assert_eq!(plan([quiet, OFF], true).0, [true, true, true, false, false, false]);
     }
     #[test]
+    fn a_game_stays_as_it_is() {
+        let usual = [true, true, false, false, true, false];
+        let chat = [true, true, true, false, true, false];
+        let now = |music, system, game, v: [u8; 3]| Now { rows: [music, system], vols: [v[0], v[1]], outs: [game, system, music], ovols: [v[2], v[1], v[0]], hear: false };
+        let list = |n: &Now| n.ways(false).iter().map(|w| (OUTS[w.out].2, w.shared)).collect::<Vec<_>>();
+        // العادي: نفس العلامات، فتطلع مع اللعبة والثنتين يتغيرون
+        let n = now(usual, usual, usual, [200, 200, 255]);
+        assert_eq!(list(&n)[..2], [("Game", false), ("Game", true)]);
+        assert_eq!(n.ways(false)[1].lines(), [true, true]);
+        // Music توصل للشات واللعبة لا: ما نطلع مع اللعبة عشان ما يسمعونها، ندوّر قناة فاضية
+        let n = now(chat, usual, usual, [200, 200, 255]);
+        assert_eq!(list(&n), [("Game", false), ("System", false), ("Music", false)]);
+        assert_eq!(n.ways(false)[1].lines(), [true, false]);
+        assert_eq!(n.plan(&n.ways(false)[1]), (chat, [true, false]));
+        assert_eq!(n.plan(&n.ways(false)[2]), (usual, [false, true]));
+        // Game ما لها علامات: البرنامج اللي عليها يبقى ساكت
+        assert!(!list(&now(usual, usual, OFF, [200, 200, 255])).contains(&("Game", true)));
+        // Game واطية: القناة الفاضية أول، وبعدها نعلّي الأغنية
+        let n = now(usual, usual, usual, [200, 200, 144]);
+        assert_eq!(list(&n), [("Game", false), ("System", false), ("Music", false), ("Game", true), ("System", true)]);
+        assert!(n.holds(&n.ways(false)[3]));
+        // اللعبة تسكت وترجع: ما نرجع لقناتها كل شوي
+        assert_eq!(n.ways(true).last(), n.ways(false).first());
+        // واطية مرة: ما نطلع معها
+        assert!(!list(&now(usual, usual, usual, [255, 200, 64])).contains(&("Game", true)));
+        // غيّر العلامات وهي شغالة: ندوّر غيرها
+        let w = now(usual, usual, usual, [200, 200, 255]).ways(false)[1];
+        assert!(now(usual, usual, usual, [120, 255, 240]).holds(&w));
+        assert!(!now(chat, usual, usual, [200, 200, 255]).holds(&w));
+        assert!(!now(usual, usual, usual, [200, 200, 64]).holds(&w));
+        // كتم كل شي: ما فيه شي ينسمع، فنبقى
+        assert!(now(OFF, OFF, usual, [200, 200, 255]).holds(&w));
+    }
+    #[test]
+    fn boost_never_clips() {
+        let (mut up, mut lim) = (1f32, 1f32);
+        let (mut top, mut ph) = (0f32, 0f32);
+        for b in 0..200 {
+            let mut l: Vec<f32> = (0..480).map(|_| { ph += 0.0576; ph.sin() * if b < 100 { 0.5 } else { 0.05 } }).collect();
+            let mut r = l.clone();
+            boost(&mut l, &mut r, 4.0, 0.001, &mut up, &mut lim);
+            top = l.iter().fold(0f32, |a, v| a.max(v.abs()));
+            assert!(top < 1.0);
+            if b == 99 {
+                assert!(top > 0.9 && lim < 0.6);
+            }
+        }
+        // الواطي يطلع بمستواه: 4 أضعاف
+        assert!((top - 0.2).abs() < 0.01 && lim > 0.99, "{top} {lim}");
+        let (mut l, mut r) = (vec![0.3f32; 480], vec![0.3f32; 480]);
+        boost(&mut l, &mut r, 1.0, 0.001, &mut 1.0, &mut 1.0);
+        assert_eq!(l, vec![0.3f32; 480]);
+    }
+    #[test]
     fn tries_again_by_itself() {
         // أول مرة ما تضبط: يعيد بسرعة وبدون ما يقول شي
         assert!(again(1, "linit") < Duration::from_secs(1) && !tell(1, "linit"));
         assert!(again(99, "linit") == Duration::from_secs(5) && tell(4, "linit"));
-        // فيه برنامج على Game: يقول له من البداية، ويشيك كل شوي
+        // كل القنوات مشغولة: يقول له من البداية، ويشيك كل شوي
         assert!(tell(1, BUSY) && again(50, BUSY) < Duration::from_secs(2));
     }
     #[test]

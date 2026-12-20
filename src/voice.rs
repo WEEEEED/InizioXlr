@@ -498,6 +498,11 @@ unsafe fn prop(st: &windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore,
 pub unsafe fn active(en: &IMMDeviceEnumerator, flow: EDataFlow, want: &str) -> Option<IMMDevice> {
     find_by(en, flow, want).ok().flatten().filter(|e| e.state == DEVICE_STATE_ACTIVE).map(|e| e.dev)
 }
+#[cfg(debug_assertions)]
+pub unsafe fn by_name(en: &IMMDeviceEnumerator, want: &str) -> Option<IMMDevice> {
+    let col = en.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE).ok()?;
+    (0..col.GetCount().ok()?).filter_map(|i| col.Item(i).ok()).find(|d| d.OpenPropertyStore(STGM_READ).is_ok_and(|s| prop(&s, &PKEY_Device_FriendlyName).contains(want)))
+}
 /// يدور على قناة من قنوات الـ GoXLR (حتى لو كانت مطفية في ويندوز)
 unsafe fn find_by(en: &IMMDeviceEnumerator, flow: EDataFlow, want: &str) -> Res<Option<Ep>> {
     let col = en.EnumAudioEndpoints(flow, DEVICE_STATE(DEVICE_STATE_ACTIVE.0 | DEVICE_STATE_DISABLED.0)).at("enum")?;
@@ -759,6 +764,8 @@ unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, peak: &A
     let mut dbg = (Instant::now(), 0u32, 0usize, u32::MAX, 0u32, 0f32, 0f32, 0u32, std::time::Duration::ZERO);
     #[cfg(debug_assertions)]
     let dlog = std::env::var("WXLR_FXLOG").ok();
+    #[cfg(debug_assertions)]
+    let mute = std::env::var_os("WXLR_MUTE").is_some();
     let mut mono: Vec<f32> = Vec::with_capacity(8192);
     let mut last = Instant::now();
     let res = loop {
@@ -865,6 +872,8 @@ unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, peak: &A
                         let o = std::slice::from_raw_parts_mut(p as *mut f32, n as usize * rch);
                         for i in 0..n as usize {
                             let v = if i < lead { 0.0 } else { mono[i - lead] };
+                            #[cfg(debug_assertions)]
+                            let v = if mute { 0.0 } else { v };
                             for c in 0..rch {
                                 o[i * rch + c] = v;
                             }

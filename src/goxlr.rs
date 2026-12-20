@@ -371,6 +371,10 @@ mod fake {
                     for f in 0..4 {
                         if self.ch[f] == sub {
                             self.goal[f] = b[0];
+                            // الميني ما فيه محرك
+                            if std::env::var_os("WXLR_FAKE_MINI").is_some() {
+                                self.at[f] = b[0];
+                            }
                         }
                     }
                 }
