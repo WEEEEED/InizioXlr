@@ -172,6 +172,7 @@ const L = {
     reconnect: 'أعد الاتصال', reapply: 'أعد إرسال الإعدادات', datadir: 'مجلد الإعدادات', sound: 'إعدادات الصوت', quit: 'سكّر InizioXlr', ver: 'الإصدار',
     st: { search: 'يدور على الجهاز', official: 'فيه مكسر ثاني شغال', closing: 'يسكر المكسر الثاني', driver: 'تعريف GoXLR مو موجود', nodevice: 'الجهاز مو موصول', error: 'تعذر الاتصال', lost: 'انقطع الاتصال', ok: 'متصل' },
     close_off: 'سكّره', retry: 'حاول مرة ثانية',
+    note_t: 'عندك اقتراح؟', note_1: 'أي أحد عنده اقتراح يكتبه لي بالخاص على طول في الدسكورد، حسابي:', note_2: 'لا ترسل طلب صداقة، لأن الأصدقاء عندي 200 شخص.', note_ok: 'تمام',
     upd_b: 'تحديث', upd_t: 'فيه تحديث جديد', upd_n: 'ينزل ويفتح لحاله في ثواني، وإعداداتك تبقى مثل ما هي.', upd_go: 'حدّث الحين', upd_dl: 'ينزّل التحديث', upd_re: 'يفتح النسخة الجديدة', upd_ok: 'تحدّث البرنامج، استمتع بالجديد', upd_none: 'عندك آخر نسخة', upd_chk: 'شيك على تحديث', upd_net: 'ما نزل التحديث. تأكد من النت وجرّب مرة ثانية.', upd_write: 'ما قدرنا نبدّل ملف البرنامج. سكّره وثبّته من جديد من صفحته.',
     bn: {
       official: ['فيه مكسر ثاني ماسك الجهاز', 'سكّره عشان InizioXlr يتحكم بالجهاز'],
@@ -261,6 +262,7 @@ const L = {
     reconnect: 'Reconnect', reapply: 'Resend settings', datadir: 'Settings folder', sound: 'Sound settings', quit: 'Quit InizioXlr', ver: 'Version',
     st: { search: 'Looking for the device', official: 'Another mixer app is running', closing: 'Closing the other mixer app', driver: 'GoXLR driver missing', nodevice: 'Device not plugged in', error: 'Could not connect', lost: 'Connection lost', ok: 'Connected' },
     close_off: 'Close it', retry: 'Try again',
+    note_t: 'Got a suggestion?', note_1: 'Anyone with a suggestion, send it to me in a DM on Discord right away. My account:', note_2: "Please don't send a friend request, I already have 200 friends.", note_ok: 'OK',
     upd_b: 'Update', upd_t: 'A new update is here', upd_n: 'It downloads and opens by itself in seconds, and your settings stay as they are.', upd_go: 'Update now', upd_dl: 'Downloading the update', upd_re: 'Opening the new version', upd_ok: 'Updated, enjoy what is new', upd_none: 'You have the newest version', upd_chk: 'Check for updates', upd_net: 'The update did not download. Check your connection and try again.', upd_write: 'The app file could not be replaced. Quit the app and install it again from its page.',
     bn: {
       official: ['Another mixer app holds the device', 'Close it so InizioXlr can take control'],
@@ -2268,7 +2270,7 @@ window.INIT = i => {
   if (!PAGES[page]) page = 'mixer';
   applyCfg(); shell();
   const go2 = () => {
-    booted = true; status();
+    booted = true; status(); setTimeout(noteOpen, 400);
     if (S) { skey = structKey(); render(true); }
     $('#splash').classList.add('out'); $('#app').classList.add('in');
     setTimeout(() => tabi(true), 50);
@@ -2310,6 +2312,20 @@ window.HK = bad => { BAD = bad || []; if (booted && S && (page === 'settings' ||
 window.W = m => { document.body.classList.toggle('max', !!m); const b = $('#mxb'); if (b) b.innerHTML = ic(m ? 'restore' : 'max'); };
 window.PROFILES = p => { P = p; if (S && booted) render(false, page !== 'settings'); };
 window.TOAST = (k, warn) => toast(t(k), warn);
+
+// ---------- رسالة من المطور: تطلع مرة وحدة بنص البرنامج، بلغته. الاسم في قطعة من اليسار لليمين عشان نقطته ما تنقلب ----------
+const NOTE = 'dm-suggest-1';
+function noteOpen() {
+  if (!C || C.note === NOTE || $('#note')) return;
+  // بعد شاشة البداية، وما تطلع فوق نافذة ثانية
+  if (!booted || $('#ask') || $('#mpd') || $('#upd')) { setTimeout(noteOpen, 900); return; }
+  const a = el(`<div id="note" tabindex="-1"><div class="dlg"><div class="dh">${ic('chat')}<b>${esc(t('note_t'))}</b></div><p>${esc(t('note_1'))} <bdi dir="ltr" class="nm">o702.</bdi></p><p>${esc(t('note_2'))}</p><div class="db"><span class="sp"></span><button class="btn sm pri yes">${esc(t('note_ok'))}</button></div></div></div>`);
+  document.body.appendChild(a); a.offsetWidth; a.classList.add('in');
+  const done = () => { C.note = NOTE; post({ t: 'cfg', k: 'note', v: NOTE }); a.classList.remove('in'); setTimeout(() => a.remove(), 220); };
+  $('.yes', a).onclick = done;
+  a.onkeydown = e => { if (e.key === 'Escape' || e.key === 'Enter') done(); };
+  a.focus({ preventScroll: true });
+}
 
 // ---------- التحديثات ----------
 let NEW = null, UPS = null, updNo = ''; // النسخة الجديدة، وين وصل تنزيلها، والنسخة اللي قال لها "بعدين"

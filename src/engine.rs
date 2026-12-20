@@ -139,6 +139,8 @@ pub struct Engine {
     // المكسر الكبير
     mini: bool,
     aim: [Option<(u8, Instant)>; 4], // الفيدرات تتحرك لحالها، فنتجاهل مواقعها لين توصل
+    /// الكبير: القنوات المكتومة اللي نزّلنا فيدرها لتحت، رقم القناة = رقم البت. صوتها المحفوظ يرجع لما تنفك
+    down: u16,
     dials: [i8; 4],
     clr: bool,                         // زر المسح مضغوط: الزر الجاي ينمسح صوته
     rec_pad: Option<(usize, Instant)>, // تسجيل على زر ماسكه
@@ -263,6 +265,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         keys_sent: None,
         mini: true,
         aim: [None; 4],
+        down: 0,
         dials: [0; 4],
         clr: false,
         rec_pad: None,
@@ -650,6 +653,12 @@ impl Engine {
             self.dev()?.set_muted(ch, m)?;
         }
         self.mic_state()?;
+        self.down = 0;
+        for f in 0..4 {
+            if self.fader_down(f) {
+                self.down |= 1 << self.st.faders[f].ch;
+            }
+        }
         for ch in vol_order(old.as_ref(), &self.st.vol) {
             let v = self.st.vol[ch];
             self.send_vol(ch, v)?;
@@ -689,12 +698,49 @@ impl Engine {
         if self.song_has(ch) {
             return Ok(());
         }
+        // مكتومة وفيدرها تحت: الصوت يبقى محفوظ ويرجع لما تنفك
+        let v = if self.down & (1 << ch) != 0 { 0 } else { v };
         if !self.mini {
             if let Some(f) = self.fader_of(ch) {
                 self.aim[f] = Some((v, Instant::now()));
             }
         }
         self.dev()?.set_volume(ch, v)
+    }
+    /// الكبير: فيدر قناة مكتومة عن الكل (أو المايك بزر الكتم) ينزل لتحت. اللي يكتم عن مخرج واحد بس يبقى مكانه
+    fn fader_down(&self, f: usize) -> bool {
+        let ch = self.st.faders[f].ch;
+        !self.mini && !self.song_has(ch) && (self.fader_mutes_channel(f) || (ch == MIC && self.cough_mutes_mic()))
+    }
+    /// الصوت اللي الفيدر لازم يكون عليه الحين
+    fn want(&self, ch: usize) -> u8 {
+        if self.down & (1 << ch) != 0 { 0 } else { self.st.vol[ch] }
+    }
+    /// الكبير: ينزل فيدرات القنوات اللي انكتمت ويرجع اللي انفكت لصوتها المحفوظ
+    fn motors(&mut self) -> R {
+        if self.mini {
+            self.down = 0;
+            return Ok(());
+        }
+        let mut should = 0u16;
+        for f in 0..4 {
+            if self.fader_down(f) {
+                should |= 1 << self.st.faders[f].ch;
+            }
+        }
+        for ch in 0..11 {
+            let bit = 1u16 << ch;
+            if (should ^ self.down) & bit == 0 {
+                continue;
+            }
+            self.down ^= bit;
+            let v = self.want(ch);
+            if let Some(f) = self.fader_of(ch) {
+                self.aim[f] = Some((v, Instant::now()));
+            }
+            self.dev()?.set_volume(ch, v)?;
+        }
+        Ok(())
     }
 
     // ---------- الإضاءة ----------
@@ -884,7 +930,9 @@ impl Engine {
     }
     fn buttons(&mut self) -> R {
         let b = self.button_states();
-        self.dev()?.set_buttons(&b)
+        self.dev()?.set_buttons(&b)?;
+        // كل تغيير في الكتم يمر من هنا
+        self.motors()
     }
     fn colours(&mut self) -> R {
         let m = self.colour_map();
@@ -2621,8 +2669,8 @@ impl Engine {
                 self.dev()?.set_fader(g, old)?;
                 if !self.mini {
                     let now = Instant::now();
-                    self.aim[f] = Some((self.st.vol[ch], now));
-                    self.aim[g] = Some((self.st.vol[old], now));
+                    self.aim[f] = Some((self.want(ch), now));
+                    self.aim[g] = Some((self.want(old), now));
                 }
             }
             self.seen[g] = None;

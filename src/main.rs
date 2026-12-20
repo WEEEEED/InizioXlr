@@ -83,6 +83,8 @@ pub struct Cfg {
     pub ui3: bool,
     pub ui4: bool,
     pub ui5: bool,
+    /// آخر رسالة من المطور شافها (رقمها)
+    pub note: String,
 }
 /// أزرار الساوند بورد الافتراضية
 fn sb_keys() -> [(&'static str, &'static str); 7] {
@@ -97,7 +99,7 @@ impl Default for Cfg {
         for (a, k) in sb_keys() {
             hk.insert(a.to_string(), k.to_string());
         }
-        Cfg { theme: "dark".into(), anim: true, lang: "ar".into(), autostart: true, takeover: true, tray: true, osd: true, step: 5, accent: "#59b1b6".into(), skin: String::new(), skin_acc: String::new(), hotkeys: hk, seen_intro: false, ui2: false, ui3: false, ui4: false, ui5: false }
+        Cfg { theme: "dark".into(), anim: true, lang: "ar".into(), autostart: true, takeover: true, tray: true, osd: true, step: 5, accent: "#59b1b6".into(), skin: String::new(), skin_acc: String::new(), hotkeys: hk, seen_intro: false, ui2: false, ui3: false, ui4: false, ui5: false, note: String::new() }
     }
 }
 /// لون النافذة قبل ما ترسم الصفحة

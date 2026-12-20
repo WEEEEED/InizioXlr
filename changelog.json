@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.10.2",
+    "ar": ["المكسر الكبير: لما تكتم قناة السن حقها ينزل لتحت لحاله، ويرجع مكانه لما تفك الكتم. وزر كتم المايك ينزّل سن المايك بعد", "رسالة جديدة: اقتراحاتكم في الخاص"],
+    "en": ["Full-size GoXLR: when you mute a channel its fader slides down by itself, and goes back up when you unmute. The mic mute button brings the mic fader down too", "A new message: send your suggestions in a DM"]
+  },
+  {
     "v": "1.10.1",
     "ar": ["لو طفّيت الكمبيوتر، المكسر يرجع على آخر شي سويته", "لما يشتغل البرنامج ما تنزل القنوات لحالها: تبقى على أصواتك أو على مكان الفيدرات"],
     "en": ["If you turn off your PC, the mixer comes back just as you left it", "When the app starts, the channels no longer drop by themselves: they stay at your levels or where your faders are"]
