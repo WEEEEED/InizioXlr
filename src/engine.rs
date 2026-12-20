@@ -1654,6 +1654,31 @@ impl Engine {
         self.pads();
         self.mark();
     }
+    /// يسحب الصوت من خانة لخانة: ينتقل ومعه اسمه ومستواه وقصّه، والخانتين يتبادلون لو الثانية فيها صوت. الأزرار تبقى للخانات
+    fn sb_swap(&mut self, i: usize, j: usize) {
+        let n = self.st.sb.slots.len();
+        if i == j || i >= n || j >= n {
+            return;
+        }
+        self.st.sb.slots.swap(i, j);
+        self.sb_len.resize(n, 0.0);
+        self.sb_len.swap(i, j);
+        for p in &mut self.sb_play {
+            *p = if *p == i { j } else if *p == j { i } else { *p };
+        }
+        if let Some(b) = &self.board {
+            b.send(Cmd::Swap(i, j));
+            for k in [i, j] {
+                let s = &self.st.sb.slots[k];
+                b.send(Cmd::Gain(k, s.gain as f32 / 100.0));
+                b.send(Cmd::Trim(k, s.a, s.b));
+            }
+        }
+        self.keys_update();
+        self.pads();
+        self.mark();
+        self.push_state();
+    }
     fn sb_start(&mut self, i: usize) -> bool {
         if self.st.sb.slots.get(i).is_none_or(|s| s.file.is_empty()) {
             return false;
@@ -2322,6 +2347,7 @@ impl Engine {
             }
             "sbfile" => self.sb_set(u("i"), s("file"), s("name").chars().take(40).collect()),
             "sbclear" => self.sb_set(u("i"), String::new(), String::new()),
+            "sbswap" => self.sb_swap(u("i"), u("to")),
             "sbname" => {
                 if let Some(x) = self.st.sb.slots.get_mut(u("i")) {
                     x.name = s("v").trim().chars().take(40).collect();

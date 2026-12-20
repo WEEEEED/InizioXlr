@@ -86,6 +86,7 @@ const I = {
   play: '<path d="M7.5 4.8v14.4L19 12z"/>',
   stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>',
   back: '<path d="M4 4v5h5"/><path d="M4.6 9A8.5 8.5 0 1 1 3.5 13.5"/><path d="M12 8v4.5l3 1.8"/>',
+  grip: '<path d="M9 5.5h.01M15 5.5h.01M9 12h.01M15 12h.01M9 18.5h.01M15 18.5h.01" stroke-width="3"/>',
   cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/>',
   sb: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><path d="M15 14.2v6.1l5.2-3z"/>',
   tune: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'
@@ -139,7 +140,7 @@ const L = {
     sb_empty: 'فاضي', sb_pick: 'اختار ملف صوت', sb_drop: 'اختار ملف أو اسحبه هنا', sb_add: 'خانة جديدة', sb_del: 'احذف آخر خانة', sb_clear: 'شيل الصوت',
     sb_stopall: 'وقّف الكل', sb_play: 'شغّل', sb_stop: 'وقّف', sb_vol: 'صوت الأزرار', sb_load: 'يجهز...', sb_bad: 'ما قدرت أقرأ هذا الملف', sb_s: 'ث',
     sb_keyset: 'اضغط عشان تغيّر الزر', sb_recn: 'تسجيل', later: 'بعدين',
-    sb_trim: 'قص الصوت', trim_n: 'اسحب الطرفين عشان تختار من وين يبدأ الصوت ووين يوقف', trim_all: 'الصوت كله', trim_file: 'وين الملف',
+    sb_mv: 'اسحبه لأي خانة', sb_trim: 'قص الصوت', trim_n: 'اسحب الطرفين عشان تختار من وين يبدأ الصوت ووين يوقف', trim_all: 'الصوت كله', trim_file: 'وين الملف',
     sb_dir: 'مجلد الأصوات', sb_dir_n: 'أصواتك والتسجيلات الجديدة تنحفظ هنا', sb_open: 'افتح', sb_change: 'غيّر', sb_default: 'الأصلي',
     sb_dirok: 'انتقلت الأصوات للمجلد الجديد', sb_dirbad: 'ما قدرت أستخدم هذا المجلد', sb_dirbusy: 'خل التسجيل يخلص أول',
     rec_go: 'سجّل', rec_stop: 'وقّف', rec_save: 'يحفظ...', rec_key: 'زر التسجيل', rec_src: 'وش يسجّل',
@@ -228,7 +229,7 @@ const L = {
     sb_empty: 'Empty', sb_pick: 'Choose a sound file', sb_drop: 'Choose a file or drop it here', sb_add: 'New slot', sb_del: 'Remove last slot', sb_clear: 'Remove sound',
     sb_stopall: 'Stop all', sb_play: 'Play', sb_stop: 'Stop', sb_vol: 'Button volume', sb_load: 'Loading...', sb_bad: "Couldn't read this file", sb_s: 's',
     sb_keyset: 'Click to change the key', sb_recn: 'Recording', later: 'Later',
-    sb_trim: 'Trim sound', trim_n: 'Drag the two edges to choose where the sound starts and where it ends', trim_all: 'Whole sound', trim_file: 'Show file',
+    sb_mv: 'Drag it to any slot', sb_trim: 'Trim sound', trim_n: 'Drag the two edges to choose where the sound starts and where it ends', trim_all: 'Whole sound', trim_file: 'Show file',
     sb_dir: 'Sounds folder', sb_dir_n: 'Your sounds and new recordings are kept here', sb_open: 'Open', sb_change: 'Change', sb_default: 'Default',
     sb_dirok: 'Sounds moved to the new folder', sb_dirbad: "Couldn't use this folder", sb_dirbusy: 'Wait for the recording to finish first',
     rec_go: 'Record', rec_stop: 'Stop', rec_save: 'Saving...', rec_key: 'Record key', rec_src: 'What it records',
@@ -1790,6 +1791,57 @@ function keyChip(action) {
 // وين وصل في قائمة الخانات، عشان ما ترجع لفوق كل ما تغيّر شي
 // sbEnd: كم خانة كانت وقت الضغط على «خانة جديدة»، وينزل لآخرها يوم توصل الجديدة
 let sbTop = 0, sbEnd = 0;
+// سحب صوت أو تسجيل لأي خانة. from: خانته (أو -1 للتسجيل اللي ما له خانة)، skip: أماكن ما تبدأ السحب، drop: وين انفلت
+let sbDrag = false;
+function dragSlot(n, from, name, skip, drop) {
+  n.addEventListener('pointerdown', e => {
+    if (e.button || sbDrag || skip && e.target.closest(skip) || e.target === document.activeElement && e.target.tagName === 'INPUT') return;
+    const list = $('.sbs'); let g = null, over = null, sc = 0, y = 0;
+    const aim = o => { if (o === over) return; if (over) over.classList.remove('ov'); over = o; if (o) o.classList.add('ov'); };
+    const key = k => { if (k.key === 'Escape') { k.stopPropagation(); end(false); } };
+    const look = (px, py) => { const o = document.elementFromPoint(px, py), r = o && o.closest('.sbr'); aim(r && list.contains(r) && +r.dataset.i !== from ? r : null); };
+    // قريب من طرف القائمة: تتحرك لحالها عشان توصل للخانات البعيدة
+    const roll = () => {
+      const b = list.getBoundingClientRect(), d = y < b.top + 30 ? y - b.top - 30 : y > b.bottom - 30 ? y - b.bottom + 30 : 0;
+      if (d) { list.scrollTop += clamp(d / 4, -11, 11); look(g._x, y); }
+      sc = requestAnimationFrame(roll);
+    };
+    const end = ok => {
+      n.removeEventListener('pointermove', move); for (const x of ['pointerup', 'pointercancel', 'lostpointercapture']) n.removeEventListener(x, x === 'pointerup' ? up : off);
+      window.removeEventListener('keydown', key, true); cancelAnimationFrame(sc);
+      const to = ok && over ? +over.dataset.i : -1;
+      aim(null); document.body.classList.remove('sbdrag'); sbDrag = false; n.classList.remove('src');
+      if (!g) return;
+      g.remove();
+      // الفلتة ما تنحسب ضغطة على الزر اللي بدأ منه السحب
+      const no = c => { c.stopPropagation(); c.preventDefault(); }; window.addEventListener('click', no, true); setTimeout(() => window.removeEventListener('click', no, true));
+      if (to >= 0) drop(to);
+    };
+    const move = m => {
+      if (!g) {
+        if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 6) return;
+        cap(n, m); if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
+        getSelection().removeAllRanges();
+        g = el(`<div class="sbg">${ic('wave')}<span dir="auto">${esc(name())}</span></div>`); document.body.appendChild(g);
+        document.body.classList.add('sbdrag'); sbDrag = true; n.classList.add('src'); sc = requestAnimationFrame(roll);
+      }
+      m.preventDefault(); y = m.clientY; g._x = m.clientX;
+      g.style.transform = `translate(${m.clientX + 12}px,${m.clientY - 17}px)`;
+      look(m.clientX, m.clientY);
+    };
+    const up = u => { if (g) move(u); end(true); }, off = () => end(false);
+    n.addEventListener('pointermove', move); n.addEventListener('pointerup', up);
+    n.addEventListener('pointercancel', off); n.addEventListener('lostpointercapture', off);
+    window.addEventListener('keydown', key, true);
+  });
+}
+// يبان على طول، والبرنامج يأكده بعدها
+function sbSwap(i, j) {
+  const w = a => { if (a) [a[i], a[j]] = [a[j], a[i]]; };
+  w(S.sb.slots); w(S.sb_len); S.sb_play = (S.sb_play || []).map(p => p === i ? j : p === j ? i : p);
+  post({ t: 'sbswap', i, to: j }); skey = structKey(); render(false, true);
+  const r = $(`.sbr[data-i="${j}"]`); if (r) { r.classList.add('got'); setTimeout(() => r.classList.remove('got'), 700); }
+}
 function pSb() {
   const root = el('<div class="pg sbp"></div>');
   const row = el('<div class="sbrow"></div>');
@@ -1799,7 +1851,7 @@ function pSb() {
   pb.classList.toggle('big', big);
   if (big) $('.sbft', pb).before(el(`<p class="pn pdn">${esc(t('pads_n'))}</p>`));
   S.sb.slots.forEach((z, i) => {
-    const r = el(`<div class="sbr" data-i="${i}"><button class="pl"></button><div class="nm"><input maxlength="40" spellcheck="false"><small></small></div><div class="gn"><output></output></div><div class="tb"><button class="tbx trim" title="${esc(t('sb_trim'))}">${ic('cut')}</button><button class="tbx pick" title="${esc(t('sb_pick'))}">${ic('folder')}</button><button class="tbx clr" title="${esc(t('sb_clear'))}">${ic('close')}</button></div></div>`);
+    const r = el(`<div class="sbr" data-i="${i}"><button class="pl"></button><div class="nm"><input maxlength="40" spellcheck="false"><small></small></div><div class="gn"><output></output></div><div class="tb"><button class="tbx grip" title="${esc(t('sb_mv'))}">${ic('grip')}</button><button class="tbx trim" title="${esc(t('sb_trim'))}">${ic('cut')}</button><button class="tbx pick" title="${esc(t('sb_pick'))}">${ic('folder')}</button><button class="tbx clr" title="${esc(t('sb_clear'))}">${ic('close')}</button></div></div>`);
     r.prepend(keyChip('sb:' + i));
     // أزرار الجهاز 12 بس، والخانات اللي بعدها تشتغل من الكيبورد والبرنامج
     if (big && i < 12) { r.classList.add('pd'); r.prepend(el(`<b class="pdl" title="${esc(T().pads[i % 4])}">${'ABC'[i >> 2]}${i % 4 + 1}</b>`)); bind(() => r.classList.toggle('bnk', S.full.bank === i >> 2)); }
@@ -1812,6 +1864,7 @@ function pSb() {
     $('.pick', r).onclick = () => post({ t: 'sbpick', i });
     $('.clr', r).onclick = () => post({ t: 'sbclear', i });
     $('.trim', r).onclick = () => trimDlg(i);
+    if (z.file) dragSlot(r, i, () => slotName(S.sb.slots[i] || z, i), '.gn,.key,.tbx:not(.grip)', to => sbSwap(i, to));
     $('.gn', r).prepend(slider({ min: 0, max: 200, step: 5, get: () => (S.sb.slots[i] || {}).gain ?? 100, set: v => { S.sb.slots[i].gain = v; later('sbg' + i, { t: 'sbgain', i, v }); }, out: v => gout.textContent = v + '%' }));
     bind(() => {
       const on = (S.sb_play || []).includes(i), len = (S.sb_len || [])[i] || 0, has = !!z.file, zz = S.sb.slots[i] || z, cut = has && len > 0 && !!(zz.a || zz.b);
@@ -1876,7 +1929,7 @@ function pSb() {
   const last = $('.rlast', rb);
   bind(() => {
     const p = S.pend, er = S.sb_err || '';
-    const h = p ? `<div class="lr"><span class="dot"></span><b>${esc(t('rec_last'))}</b><em>${esc(secs(p.secs))}</em></div><div class="lb2"><button class="btn sm pri put" data-popsrc>${ic('down')}${esc(t('rec_put'))}</button><button class="btn sm drp">${ic('trash')}${esc(t('rec_drop'))}</button></div>`
+    const h = p ? `<div class="lr">${ic('grip')}<span class="dot"></span><b>${esc(t('rec_last'))}</b><em>${esc(secs(p.secs))}</em></div><div class="lb2"><button class="btn sm pri put" data-popsrc>${ic('down')}${esc(t('rec_put'))}</button><button class="btn sm drp">${ic('trash')}${esc(t('rec_drop'))}</button></div>`
       : er.startsWith('rec_') ? `<div class="lr err">${ic('alert')}<b>${esc((T().rec_err || {})[er.slice(4)] || t('rec_fail'))}</b></div>` : `<p class="pn">${esc(t('rec_n'))}</p>`;
     if (last.dataset.h === h) return;
     last.dataset.h = h; last.innerHTML = h;
@@ -1884,6 +1937,7 @@ function pSb() {
     if (put) put.onclick = e => menu(e.currentTarget, S.sb.slots.map((z, i) => ({ v: i, l: (C.hotkeys['sb:' + i] ? keyTxt(C.hotkeys['sb:' + i]) + '   ' : '') + (slotName(z, i) || t('sb_empty')) })), v => post({ t: 'recput', i: +v }));
     const drp = $('.drp', last);
     if (drp) drp.onclick = () => post({ t: 'recdrop' });
+    if (p) { const lr = $('.lr', last); lr.title = t('sb_mv'); dragSlot(lr, -1, () => t('rec_last'), '', i => post({ t: 'recput', i })); }
   });
   row.append(pb, rb);
   root.appendChild(row);
@@ -2347,6 +2401,7 @@ function mock(m) {
   else if (m.t === 'recdrop') { S.ask = false; S.pend = null; ST(S); }
   else if (m.t === 'sbplay') { const i = S.sb_play.indexOf(m.i); if (i >= 0) S.sb_play.splice(i, 1); else S.sb_play.push(m.i); ST(S); }
   else if (m.t === 'sbtrim') { S.sb.slots[m.i].a = m.a; S.sb.slots[m.i].b = m.b; ST(S); }
+  else if (m.t === 'sbclear') { Object.assign(S.sb.slots[m.i], { name: '', file: '', a: 0, b: 0 }); ST(S); }
   else if (m.t === 'sbadd') { S.sb.slots.push({ name: '', file: '', gain: 100 }); ST(S); }
   else if (m.t === 'sbdel') { S.sb.slots.pop(); ST(S); }
 }

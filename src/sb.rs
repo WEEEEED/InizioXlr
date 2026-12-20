@@ -194,12 +194,14 @@ pub enum Cmd {
     /// القص: من، إلى (ملي ثانية، 0 = للآخر)
     Trim(usize, u32, u32),
     Wave(usize),
+    /// خانتين يتبادلون (وحدة منهم فاضية = نقل)، واللي شغال يكمل
+    Swap(usize, usize),
     /// مغيّر الصوت شغال: الأصوات تطلع على الصوت المختار فيه (بدونه = مثل ما هي)
     Fx(Option<Fx>),
     Vol(f32),
     /// نسخة لسماعاتك من أول قناة شغالة في القائمة (فاضية = بدون)
     Mon(Vec<&'static str>),
-    Loaded(usize, u64, Result<Arc<Clip>, String>),
+    Loaded(u64, Result<Arc<Clip>, String>),
     Quit,
 }
 
@@ -446,12 +448,14 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                 let (me, g) = (me.clone(), gen);
                 std::thread::spawn(move || {
                     let r = decode(&p).map(Arc::new);
-                    let _ = me.send(Cmd::Loaded(i, g, r));
+                    let _ = me.send(Cmd::Loaded(g, r));
                 });
             }
-            Some(Cmd::Loaded(i, g, r)) => {
-                if let Some(s) = slots.get_mut(i) {
-                    if s.gen == g {
+            Some(Cmd::Loaded(g, r)) => {
+                // بالرقم مو بالخانة: ممكن انتقل وهو يتحمّل
+                if let Some(i) = slots.iter().position(|s| s.gen == g) {
+                    let s = &mut slots[i];
+                    {
                         s.loading = false;
                         match r {
                             Ok(c) => {
@@ -513,6 +517,21 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                     match &s.clip {
                         Some(c) => send(SbEv::Wave(i, c.wave())),
                         None => s.wave = s.loading,
+                    }
+                }
+            }
+            Some(Cmd::Swap(i, j)) => {
+                if slots.len() <= i.max(j) {
+                    slots.resize_with(i.max(j) + 1, || Slot { gain: 1.0, ..Default::default() });
+                }
+                slots.swap(i, j);
+                for p in outs.iter_mut().flat_map(|o| &mut o.plays) {
+                    p.slot = if p.slot == i { j } else if p.slot == j { i } else { p.slot };
+                }
+                // طول كل واحد في مكانه الجديد، لو كان واحد منهم توه متحمّل
+                for k in [i, j] {
+                    if let Some(c) = &slots[k].clip {
+                        send(SbEv::Loaded(k, Ok(c.secs())));
                     }
                 }
             }
@@ -998,6 +1017,43 @@ mod tests {
         assert_eq!(c.range(500, 9000), (RATE as usize / 2, n));
         assert_eq!(c.range(1500, 500), (0, n));
         assert_eq!(c.range(5000, 0), (0, n));
+    }
+
+    /// ينتقل وهو يتحمّل، ويتبادل مع خانة فيها صوت: كل طول في مكانه
+    #[test]
+    fn swap_slots() {
+        let d = std::env::temp_dir().join(format!("xlr-swap-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let file = |n: &str, secs: usize| {
+            let p = d.join(n);
+            write_wav(&p, &vec![900i16; RATE as usize * 2 * secs], RATE).unwrap();
+            p
+        };
+        let (one, two) = (file("1.wav", 1), file("2.wav", 2));
+        let (tx, rx) = channel::<Msg>();
+        let b = Board::start(tx);
+        let mut len = [0.0f32; 4];
+        let mut wait = |want: [f32; 4]| {
+            let end = Instant::now() + Duration::from_secs(10);
+            while Instant::now() < end {
+                if let Ok(Msg::Sb(SbEv::Loaded(i, Ok(s)))) = rx.recv_timeout(Duration::from_millis(50)) {
+                    len[i] = s;
+                }
+                if want.iter().zip(&len).all(|(w, l)| *w == 0.0 || (w - l).abs() < 0.05) {
+                    return;
+                }
+            }
+            panic!("{len:?} instead of {want:?}");
+        };
+        b.send(Cmd::Load(0, one));
+        b.send(Cmd::Swap(0, 3));
+        wait([0.0, 0.0, 0.0, 1.0]);
+        b.send(Cmd::Load(1, two));
+        wait([0.0, 2.0, 0.0, 1.0]);
+        b.send(Cmd::Swap(3, 1));
+        wait([0.0, 1.0, 0.0, 2.0]);
+        drop(b);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

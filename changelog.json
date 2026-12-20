@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.9.9",
+    "ar": ["الساوند بورد: اسحب أي تسجيل أو صوت وحطه في أي خانة تبيها، وينتقل معه اسمه وعلوّه وقصّه. ولو الخانة فيها صوت يتبادلون الأماكن"],
+    "en": ["Soundboard: drag any recording or sound to any slot you want, and its name, level and trim go with it. If the slot already has a sound, the two change places"]
+  },
+  {
     "v": "1.9.8",
     "ar": ["أيقونة ديسكورد فوق صارت تدخلك على شات المكسر على طول"],
     "en": ["The Discord icon at the top now takes you straight to the mixer's channel"]
