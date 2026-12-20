@@ -57,6 +57,7 @@ const I = {
   usb: '<path d="M12 2v15M12 17a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 6l4-4 4 4M7 10v2l5 3M17 9v3l-5 3"/>',
   palette: '<circle cx="13.5" cy="6.5" r="1.4"/><circle cx="17.5" cy="10.5" r="1.4"/><circle cx="8.5" cy="7.5" r="1.4"/><circle cx="6.5" cy="12.5" r="1.4"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"/>',
   spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
+  discord: '<path fill="currentColor" stroke="none" d="M19.73 4.87a18.2 18.2 0 0 0-4.6-1.44c-.21.4-.4.8-.58 1.21-1.69-.25-3.4-.25-5.1 0-.18-.41-.37-.82-.59-1.2-1.6.27-3.14.75-4.6 1.43A19.04 19.04 0 0 0 .96 17.7a18.43 18.43 0 0 0 5.63 2.87c.46-.62.86-1.28 1.2-1.98-.65-.25-1.29-.55-1.9-.92.17-.12.32-.24.47-.37 3.58 1.7 7.7 1.7 11.28 0l.46.37c-.6.36-1.25.67-1.9.92.35.7.75 1.35 1.2 1.98 2.03-.63 3.94-1.6 5.64-2.87.47-4.87-.78-9.09-3.3-12.83ZM8.3 15.12c-1.1 0-2-1.02-2-2.27 0-1.24.88-2.26 2-2.26s2.02 1.02 2 2.26c0 1.25-.89 2.27-2 2.27Zm7.4 0c-1.1 0-2-1.02-2-2.27 0-1.24.88-2.26 2-2.26s2.02 1.02 2 2.26c0 1.25-.88 2.27-2 2.27Z"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   power: '<path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0"/>',
   bleep: '<path d="M2 12h3l2.5-6 4 12 3-9 2 3h5.5"/>',
@@ -132,7 +133,7 @@ const L = {
     keys: 'الاختصارات', keys_n: 'تشتغل من أي مكان حتى وأنت داخل اللعبة', rec: 'اضغط زر أو زر ماوس', none: 'بدون', badkey: 'مستخدم من برنامج ثاني', need_mod: 'لازم معه Ctrl أو Alt أو Shift',
     up: 'ارفع', dn: 'نزّل', mute_a: 'كتم',
     fx: 'مغيّر الصوت', fx_wait: 'يشغّل...', fx_live_n: 'صوتك يطلع متغير للستريم والشات والسماعات', fx_off_n: 'صوتك الأصلي يطلع عادي، اختار صوت عشان يشتغل', fx_wait_n: 'يجهز قناة Sample في الجهاز',
-    songs: 'والأغاني بعد', songs_n: 'اللي شغّال في Music و System يتغيّر مع صوتك، لك ولكل اللي توصله لهم من التوجيه', songs_live: 'صوتك والأغاني يطلعون متغيرين مع بعض', songs_busy: 'شيل علامات Game من التوجيه أول، لأن الأغنية المتغيرة تطلع منها', songs_err: 'ما ضبط تغيير الأغاني، جرب مرة ثانية',
+    discord: 'سيرفرنا في ديسكورد', songs: 'والأغاني بعد', songs_n: 'اللي شغّال في Music و System يتغيّر مع صوتك، لك ولكل اللي توصله لهم من التوجيه', songs_live: 'صوتك والأغاني يطلعون متغيرين مع بعض', songs_busy: 'فيه برنامج صوته على Game. انقله لقناة ثانية من صفحة الميكسر، لأن الأغاني المتغيرة تطلع من Game', songs_err: 'الأغاني ما تغيرت للحين، يحاول مرة ثانية لحاله',
     fx_err: { nosample: 'ما لقيت قنوات صوت المكسر في ويندوز. شبك الجهاز من جديد، ولو ما ضبط ثبّت تعريف GoXLR', enable: 'ويندوز ما شغّل قناة Sample. افتح إعدادات الصوت وشغّلها من قائمة التسجيل والتشغيل', stall: 'وقف الصوت فجأة، جرب مرة ثانية', fail: 'ما اشتغل، جرب مرة ثانية' },
     bx_pads: 'الأزرار', bx_rec: 'التسجيل', sb_key: 'الزر', sb_sound: 'الصوت', sb_gain: 'علوّه',
     sb_empty: 'فاضي', sb_pick: 'اختار ملف صوت', sb_drop: 'اختار ملف أو اسحبه هنا', sb_add: 'خانة جديدة', sb_del: 'احذف آخر خانة', sb_clear: 'شيل الصوت',
@@ -221,7 +222,7 @@ const L = {
     keys: 'Hotkeys', keys_n: 'Work from anywhere, even inside a game', rec: 'Press keys or a mouse button', none: 'None', badkey: 'Taken by another app', need_mod: 'Needs Ctrl, Alt or Shift',
     up: 'Raise', dn: 'Lower', mute_a: 'Mute',
     fx: 'Voice changer', fx_wait: 'Starting...', fx_live_n: 'Your changed voice goes to stream, chat and headphones', fx_off_n: 'Your normal voice goes out. Pick a voice to start', fx_wait_n: 'Getting the Sample channel ready',
-    songs: 'Songs too', songs_n: 'Whatever plays on Music and System changes with your voice, for you and for everyone you send it to in Routing', songs_live: 'Your changed voice and the songs go out together', songs_busy: 'Clear the Game squares in Routing first, the changed song comes out of Game', songs_err: 'Could not change the songs, try again',
+    discord: 'Our Discord server', songs: 'Songs too', songs_n: 'Whatever plays on Music and System changes with your voice, for you and for everyone you send it to in Routing', songs_live: 'Your changed voice and the songs go out together', songs_busy: 'A program is playing on Game. Move it to another channel on the Mixer page, because the changed songs come out of Game', songs_err: 'The songs are not changed yet, trying again by itself',
     fx_err: { nosample: 'Windows does not show the GoXLR sound channels. Plug the device in again, and if that does not help install the GoXLR driver', enable: 'Windows did not turn on the Sample channel. Turn it on in the sound settings, under playback and recording', stall: 'The sound stopped, try again', fail: 'Did not start, try again' },
     bx_pads: 'Buttons', bx_rec: 'Record', sb_key: 'Key', sb_sound: 'Sound', sb_gain: 'Level',
     sb_empty: 'Empty', sb_pick: 'Choose a sound file', sb_drop: 'Choose a file or drop it here', sb_add: 'New slot', sb_del: 'Remove last slot', sb_clear: 'Remove sound',
@@ -331,7 +332,7 @@ let profSel = '';
 
 function bind(f) { binds.push(f); }
 // حركات البرنامج: نحرك صورة الجهاز مع الجهاز
-setInterval(() => { if (S && S.anim && S.anim.mode >= 10) { const sv = $('.dv svg'); if (sv && sv._draw) sv._draw(); } }, 50);
+setInterval(() => { if (C.anim && S && S.anim && S.anim.mode >= 10) { const sv = $('.dv svg'); if (sv && sv._draw) sv._draw(); } }, 50);
 const cap = (x, e) => { try { x.setPointerCapture(e.pointerId); } catch (_) { } };
 function sync() { if (!S) return; for (const f of binds) try { f(); } catch (e) { console.error(e); } }
 let sq = 0;
@@ -469,7 +470,7 @@ function lightBase() {
   const b = S.bright !== false ? boostHex : x => x;
   const L = { f: S.faders.map(f => ({ top: b(f.top), bottom: b(f.bottom), on: b(f.on), off: b(f.off) })), bleep: [b(S.bleep.on), b(S.bleep.off)], cough: [b(S.cough.con), b(S.cough.coff)], accent: b(S.accent[0]), global: b(S.global[0]) };
   const m = S.anim.mode;
-  if (m < 10) return L;
+  if (m < 10 || !C.anim) return L;
   const x = (performance.now() - SOFT0) / 1000 * (0.25 + (S.anim.speed ?? 50) / 100 * 1.75);
   const H = (h, s = 1) => hsv2hex(((h % 360) + 360) % 360, s, 1);
   const each = f => { L.f.forEach(o => { for (const k in o) o[k] = f(o[k]); }); L.bleep = L.bleep.map(f); L.cough = L.cough.map(f); L.accent = f(L.accent); L.global = f(L.global); };
@@ -498,6 +499,8 @@ const tabOf = p => p;
 function shell() {
   const top = $('#top');
   top.innerHTML = `<div class="logo"><div class="wm"><b>Inizio</b><em>X</em><b>LR</b></div></div>
+    <button class="skb anb" title="${esc(t('anim_n'))}">${ic('spark')}<span>${esc(t('anim'))}</span><i></i></button>
+    <button class="dsb" title="${esc(t('discord'))}">${ic('discord')}</button>
     <div class="drag"></div>
     <button class="updb" hidden>${ic('import')}<span>${esc(t('upd_b'))}</span></button>
     <div class="tsw lng" title="${esc(t('lang'))}">${ic('globe')}<button data-l="ar">${L.ar.lang_ar}</button><button data-l="en">${L.en.lang_en}</button></div>
@@ -508,6 +511,8 @@ function shell() {
   $$('[data-l]', top).forEach(b => b.onclick = () => setLang(b.dataset.l));
   $$('[data-th]', top).forEach(b => b.onclick = e => setTheme(b.dataset.th, e));
   $('.skb', top).onclick = e => skinPop(e.currentTarget);
+  $('.anb', top).onclick = () => setAnim(!C.anim);
+  $('.dsb', top).onclick = () => post({ t: 'open', u: 'discord' });
   $('.updb', top).onclick = () => updOpen(true);
   top.onmousedown = e => { if (e.button === 0 && !e.target.closest('button,.tsw')) post({ t: 'win', a: 'drag' }); };
   top.ondblclick = e => { if (!e.target.closest('button,.tsw')) post({ t: 'win', a: 'max' }); };
@@ -520,6 +525,7 @@ function shell() {
   topState(); deckBtn(); status(); hint(); tabi(true); updPaint();
 }
 function topState() {
+  $$('#top .anb').forEach(b => b.classList.toggle('on', !!C.anim));
   $$('#top [data-l]').forEach(b => b.classList.toggle('on', b.dataset.l === (C.lang === 'en' ? 'en' : 'ar')));
   $$('#top [data-th]').forEach(b => b.classList.toggle('on', b.dataset.th === (C.theme === 'light' ? 'light' : 'dark')));
 }
@@ -592,6 +598,8 @@ function skinPaint() {
   }
   if (key !== skKey) { skKey = key; skinMotion(); }
 }
+// بدون أنميشن: كل شي واقف، حتى اللي يتحرك في الخلفية وإضاءة الصورة
+function setAnim(v) { setCfg('anim', !!v); applyCfg(); skinMotion(); sync(); }
 function skinMotion() { const k = skin(); SKINS.motion(k && k.id, $('#bgf'), !!k && C.anim && skVis && skFoc); }
 window.VIS = v => { skVis = !!v; skFoc = true; skinMotion(); };
 window.addEventListener('blur', () => { skFoc = false; skinMotion(); });
@@ -1655,7 +1663,7 @@ function pFx() {
     const on = !!S.fx_on, live = on && !!S.fx_live, err = S.fx_err;
     hero.classList.toggle('on', on); hero.classList.toggle('live', live); hero.classList.toggle('err', !!err);
     st.textContent = err ? '' : live ? (T().pv[S.fx.preset] || '') : on ? t('fx_wait') : t('off');
-    nt.textContent = err ? (T().fx_err[err] || T().fx_err.fail) : S.song_err ? t(S.song_err === 'busy' ? 'songs_busy' : 'songs_err') : live ? t(S.song_live ? 'songs_live' : 'fx_live_n') : on ? t('fx_wait_n') : t('fx_off_n');
+    nt.textContent = err ? (T().fx_err[err] || T().fx_err.fail) : live && S.fx_songs && S.song_err ? t(S.song_err === 'busy' ? 'songs_busy' : 'songs_err') : live ? t(S.song_live ? 'songs_live' : 'fx_live_n') : on ? t('fx_wait_n') : t('fx_off_n');
     mt.classList.toggle('on', !!S.mic_test); sg.classList.toggle('on', !!S.fx_songs);
   });
   lvs.push((db, fx) => { const p = clamp((fx + 60) / 60, 0, 1); bar.style.setProperty('--l', p); em.textContent = fx <= -71 ? '-∞' : fx.toFixed(0) + ' dB'; });
@@ -2124,7 +2132,7 @@ function pSettings() {
   look.appendChild(el(`<div class="sl">${esc(t('skins'))}</div>`));
   look.appendChild(skinGrid(204, 124));
   look.appendChild(opt(t('lang'), '', seg([['ar', 'العربية'], ['en', 'English']], () => C.lang, v => setLang(v))));
-  look.appendChild(opt(t('anim'), t('anim_n'), swt(() => C.anim, v => { setCfg('anim', v); applyCfg(); })));
+  look.appendChild(opt(t('anim'), t('anim_n'), swt(() => C.anim, setAnim)));
   const ac = el('<div class="accs"></div>');
   ACCENTS.forEach(a => {
     const b = el(`<button class="acc" style="background:${a};color:${a}"></button>`);

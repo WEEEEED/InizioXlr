@@ -34,7 +34,7 @@ use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use wry::{WebContext, WebView, WebViewBuilder};
+use wry::{MemoryUsageLevel, WebContext, WebView, WebViewBuilder, WebViewExtWindows};
 
 pub enum Ev {
     Ipc(String),
@@ -626,6 +626,12 @@ impl Ui {
         }
         false
     }
+    /// بدون أنميشن نخلي الواجهة تاخذ أقل رام
+    fn light(&self) {
+        if let Some(v) = &self.v {
+            let _ = v.set_memory_usage_level(if self.cfg.anim { MemoryUsageLevel::Normal } else { MemoryUsageLevel::Low });
+        }
+    }
     /// الجهاز والأزرار والساوند بورد في المحرك، ما يحتاجون الواجهة
     fn close_view(&mut self) {
         let _ = self.apps.send(apps::Cmd::On(false));
@@ -708,6 +714,7 @@ impl Ui {
         match m["t"].as_str().unwrap_or("") {
             "ready" => {
                 self.loaded = true;
+                self.light();
                 let (p, mp, last, last_mic) = state::list_official();
                 let i = json!({"cfg": self.cfg, "ver": env!("CARGO_PKG_VERSION"), "profiles": p, "mics": mp, "last": last, "last_mic": last_mic});
                 self.js(&format!("INIT({i})"));
@@ -743,6 +750,7 @@ impl Ui {
                     "takeover" | "step" => {
                         let _ = self.tx.send(Msg::Ui(json!({"t": "cfgdev", "takeover": self.cfg.takeover, "step": self.cfg.step})));
                     }
+                    "anim" => self.light(),
                     "theme" => {
                         let _ = self.w.set_background_color(Some(back(&self.cfg)));
                     }
@@ -789,6 +797,7 @@ impl Ui {
             "open" => match st("u").as_str() {
                 "data" => sys::open(&sys::data().display().to_string()),
                 "sound" => sys::open("ms-settings:sound"),
+                "discord" => sys::open("https://discord.gg/PxrNg2kQB2"),
                 _ => {}
             },
             "win" => match st("a").as_str() {

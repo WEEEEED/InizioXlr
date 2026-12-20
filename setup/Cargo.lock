@@ -995,7 +995,7 @@ dependencies = [
 
 [[package]]
 name = "inizioxlr-setup"
-version = "1.9.6"
+version = "1.9.7"
 dependencies = [
  "embed-resource",
  "serde_json",

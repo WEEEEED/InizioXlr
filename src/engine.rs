@@ -112,6 +112,8 @@ pub struct Engine {
     song_id: u32,
     song_live: bool,
     song_retry: Option<Instant>,
+    song_tries: u32,
+    song_since: Option<Instant>,
     song_err: String,
     // الساوند بورد
     board: Option<Board>,
@@ -231,6 +233,8 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         song_id: 0,
         song_live: false,
         song_retry: None,
+        song_tries: 0,
+        song_since: None,
         song_err: String::new(),
         board: None,
         rec: None,
@@ -619,7 +623,7 @@ impl Engine {
             if ch == MIC {
                 continue;
             }
-            let m = self.fader_of(ch).map(|f| self.fader_mutes_channel(f)).unwrap_or(false);
+            let m = !self.song_has(ch) && self.fader_of(ch).map(|f| self.fader_mutes_channel(f)).unwrap_or(false);
             self.dev()?.set_muted(ch, m)?;
         }
         self.mic_state()?;
@@ -659,7 +663,7 @@ impl Engine {
     /// صوت قناة: في الكبير الفيدر يتحرك لحاله، فنستنى يوصل قبل ما نصدق موقعه
     fn send_vol(&mut self, ch: usize, v: u8) -> R {
         // قناة الأغاني المتغيرة تبقى كاملة، والمستوى من قناة الأغنية نفسها
-        if self.song_live && ch == GAME {
+        if self.song_has(ch) {
             return Ok(());
         }
         if !self.mini {
@@ -1336,27 +1340,28 @@ impl Engine {
     }
 
     // ---------- الأغاني مع مغيّر الصوت ----------
-    /// يشغلها أو يوقفها على حسب الزر ومغيّر الصوت
+    /// يشغلها أو يوقفها على حسب الزر ومغيّر الصوت. الزر نفسه ما يغيّره إلا الشخص: لو صارت مشكلة نحاول مرة ثانية لحالنا
     fn song_sync(&mut self) {
         let want = self.st.fx_songs && self.fx_live && self.dev.is_some();
+        if !want {
+            self.song_retry = None;
+            self.song_tries = 0;
+            self.song_err.clear();
+        }
         if want == self.song.is_some() {
             return;
         }
         if want {
-            // قناة Game لازم تكون فاضية، لأن الأغنية المتغيرة تطلع منها
-            let r = self.st.route[song::OUT_ROW];
-            if r[0] || r[1] || r[2] || r[4] || (r[5] && self.feat.mix2) {
-                self.st.fx_songs = false;
-                self.song_err = "busy".into();
-                return;
-            }
-            self.song_err.clear();
+            self.song_retry = None;
             self.song_id = self.song_id.wrapping_add(1);
             self.song = Some(Songs::start(self.song_id, self.st.fx.clone(), self.tx.clone()));
         } else {
-            self.song_retry = None;
             self.song_end();
         }
+    }
+    /// الأغاني المتغيرة طالعة من هذي القناة الحين، فصوتها وكتمها نتركهم لين تخلص
+    fn song_has(&self, ch: usize) -> bool {
+        self.song_live && ch == GAME
     }
     fn song_end(&mut self) {
         let was = std::mem::replace(&mut self.song_live, false);
@@ -1383,6 +1388,8 @@ impl Engine {
                     return;
                 }
                 self.song_live = true;
+                self.song_since = Some(Instant::now());
+                self.song_err.clear();
                 self.song_gain();
                 let r = self.song_routes();
                 self.guard(r);
@@ -1390,12 +1397,16 @@ impl Engine {
             Some(why) => {
                 let was = self.song_live;
                 self.song_end();
-                if was {
-                    self.song_retry = Some(Instant::now() + Duration::from_secs(2));
-                } else {
-                    self.st.fx_songs = false;
-                    self.song_err = if why.is_empty() { "fail".into() } else { why };
+                if self.song_since.take().is_some_and(|t| t.elapsed() > Duration::from_secs(10)) {
+                    self.song_tries = 0;
                 }
+                self.song_tries = self.song_tries.saturating_add(1);
+                self.song_retry = Some(Instant::now() + song::again(self.song_tries, &why));
+                let err = if !song::tell(self.song_tries, &why) { String::new() } else if why.is_empty() { "fail".into() } else { why };
+                if err == self.song_err && !was {
+                    return;
+                }
+                self.song_err = err;
             }
         }
         self.push_state();
@@ -1864,7 +1875,7 @@ impl Engine {
         if !already {
             if ch == MIC {
                 self.mic_state()?;
-            } else {
+            } else if !self.song_has(ch) {
                 self.dev()?.set_muted(ch, true)?;
             }
         }
@@ -1885,7 +1896,7 @@ impl Engine {
         if was_full {
             if ch == MIC {
                 self.mic_state()?;
-            } else {
+            } else if !self.song_has(ch) {
                 self.dev()?.set_muted(ch, false)?;
                 if self.feat.out_fix && (ch == HEADPHONES || ch == LINEOUT) {
                     let v = self.st.vol[ch];
@@ -2024,7 +2035,13 @@ impl Engine {
             if self.seen[f] != Some(v) {
                 if self.seen[f].is_some() {
                     let ch = self.st.faders[f].ch;
-                    if self.st.vol[ch] != v {
+                    if self.song_has(ch) {
+                        // الأغاني المتغيرة طالعة منها وهي كاملة، فمستواها اللي حطه الشخص يبقى محفوظ لين تخلص
+                        if v != 255 && self.mini {
+                            let r = self.dev().and_then(|d| d.set_volume(GAME, 255));
+                            self.guard(r);
+                        }
+                    } else if self.st.vol[ch] != v {
                         self.st.vol[ch] = v;
                         changed = true;
                     }
@@ -2247,7 +2264,7 @@ impl Engine {
             "fxsongs" => {
                 self.st.fx_songs = m["v"].as_bool().unwrap_or(false);
                 self.song_err.clear();
-                self.song_retry = None;
+                self.song_tries = 0;
                 self.song_sync();
             }
             "fxset" => {

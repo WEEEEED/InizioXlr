@@ -97,7 +97,7 @@
     un(0, 0, 1, tones[0]); q.globalCompositeOperation = 'source-atop';
     un(h * .02, h * .035, .98, tones[1]); un(h * .05, h * .13, .95, tones[2]); un(h * .09, h * .3, .95, tones[3] || tones[2]);
     q.globalCompositeOperation = 'destination-out'; q.fillStyle = lin(q, 0, -h * .5, 0, h * .34, [[0, 'rgba(0,0,0,0)'], [.45, 'rgba(0,0,0,.35)'], [1, 'rgba(0,0,0,1)']]); q.fillRect(-cw, -h * .5, cw * 2, h * 2);
-    g.save(); g.globalAlpha = a; g.drawImage(cv, x - cw / 2, y - h - pad * .7, cw, ch); g.restore();
+    g.save(); g.globalAlpha = a; g.drawImage(cv, x - cw / 2, y - h - pad * .7, cw, ch); g.restore(); cv.width = cv.height = 1;
   }
   function ridge(g, W, yb, amp, seed, c, H, rough = 1) {
     const r = rng(seed), p = [...Array(6)].map(() => [r() * TAU, r()]);
@@ -349,7 +349,7 @@
     const D = VW * 8 / 11, c = s.acc, box = (x, y, bw, bh, a, f) => { g.fillStyle = f || 'rgba(4,5,9,.55)'; g.fillRect(x, y, bw, bh); g.strokeStyle = A(c, a); g.lineWidth = 3; g.strokeRect(x, y, bw, bh); };
     for (let i = 0; i < 4; i++) { const x = D - 57 + i * 38; g.fillStyle = A(c, .9); for (let j = 0; j < 9; j++) if (j > [1, 3, 4, 5][i]) { g.fillRect(x - 11, 66 + j * 15, 5, 9); g.fillRect(x + 6, 66 + j * 15, 5, 9); } g.fillStyle = '#c9ced4'; g.fillRect(x - 9, 66 + [1, 3, 4, 5][i] * 15 - 13, 18, 26); g.strokeStyle = c; g.lineWidth = 3; g.strokeRect(x - 13, T - 62, 26, 17); }
     const y0 = T + 62, bh = VH - y0 - 50; g.strokeStyle = c; g.lineWidth = 4; g.strokeRect(14, T + 34, VW - 28, VH - T - 60); [[70, 270], [370, 380], [780, 270]].forEach(([x, bw], i) => { box(x, y0, bw, bh, .4); g.fillStyle = A(c, i ? .3 : .95); g.fillRect(x + 24, y0 + 26, bw - 48, 26); g.fillStyle = A(c, .22); for (let j = 1; j < 5; j++) g.fillRect(x + 24, y0 + 26 + j * 42, bw - 48, 26); });
-    const u = cv.toDataURL('image/webp', .9); memo.set(key, u); return u;
+    const u = cv.toDataURL('image/webp', .9); cv.width = cv.height = 1; memo.set(key, u); return u;
   }
 
   // ---------- حركة خفيفة: بتلات، شرار، ثلج، مطر، نجوم ----------
@@ -374,7 +374,7 @@
   }
   function motion(id, cv, on) {
     cancelAnimationFrame(raf); raf = 0; const s = BY[id];
-    if (!s || !on) { cv.width = cv.width; return; }
+    cv.style.display = s && on ? '' : 'none'; if (!s || !on) { cv.width = cv.height = 1; live = null; ps = []; return; }
     const fresh = !live || live.s !== s || Math.abs(live.W - innerWidth) > 60; size(cv, innerWidth, innerHeight); if (fresh) seed(s, innerWidth, innerHeight);
     live = { s, cv, W: innerWidth }; last = performance.now(); raf = requestAnimationFrame(tick);
   }

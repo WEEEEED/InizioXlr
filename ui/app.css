@@ -40,6 +40,9 @@ svg{display:block}
 .wm{font-weight:600;font-size:17px;letter-spacing:.32em;direction:ltr;display:flex;align-items:baseline;text-transform:uppercase;color:#8f9997;margin-right:-.32em}
 .wm b{font-weight:600}.wm em{font-style:normal;color:var(--acc);font-weight:700}
 body.light .wm{color:#5d6866}
+.dsb{display:grid;place-items:center;width:34px;height:26px;border-radius:var(--r);color:var(--acct);transition:background var(--t1),color var(--t1)}
+.dsb .ic{width:20px;height:20px;transition:transform var(--t2) var(--e)}
+.dsb:hover{background:var(--hi)}.dsb:hover .ic{transform:scale(1.12)}
 .tsw{display:flex;align-items:center;height:24px;gap:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .tsw>.ic{width:14px;height:14px;color:var(--tx3);margin:0 6px}
 .tsw button{height:100%;padding:0 10px;font-size:11px;color:var(--tx3);font-weight:600;letter-spacing:.04em;transition:color var(--t1),background var(--t1)}
@@ -611,6 +614,10 @@ body.skin #sb{box-shadow:0 -2px 14px -6px var(--acc)}
 .skb{display:flex;align-items:center;gap:6px;height:24px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r);font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--tx2);transition:color var(--t1),border-color var(--t1)}
 .skb .ic{width:14px;height:14px;color:var(--acc)}
 .skb:hover{color:var(--tx);border-color:var(--acc)}
+.anb i{width:24px;height:12px;border-radius:6px;background:var(--line2);position:relative;flex:none;transition:background var(--t2)}
+.anb i::after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:8px;height:8px;border-radius:50%;background:#e6ebe9;transition:inset-inline-start .2s var(--e)}
+.anb.on i{background:var(--acc)}.anb.on i::after{inset-inline-start:14px;background:var(--on)}
+.anb:not(.on) .ic{color:var(--tx3)}
 .skp{position:fixed;width:min(880px,calc(100vw - 20px));max-height:calc(100vh - 60px);overflow:auto;padding:14px 16px 16px;border-radius:var(--r);background:var(--panel);border:1px solid var(--line2);box-shadow:var(--sh);pointer-events:auto;animation:menu .22s var(--e)}
 .skp.out{animation:menuo .12s var(--e) forwards}
 .skh{display:flex;align-items:center;gap:12px;margin-bottom:12px}

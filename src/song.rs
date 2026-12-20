@@ -9,8 +9,9 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::WAIT_OBJECT_0;
-use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+use windows::core::Interface;
+use windows::Win32::Foundation::{S_OK, WAIT_OBJECT_0};
+use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Threading::{AvSetMmThreadCharacteristicsW, CreateEventW, WaitForSingleObject};
@@ -44,6 +45,35 @@ pub fn plan(rows: [[bool; 6]; LINES.len()], hear: bool) -> ([bool; 6], [bool; LI
         out[0] = true;
     }
     (out, inc)
+}
+
+/// كم ننتظر قبل ما نحاول مرة ثانية. فيه برنامج على Game: نشيك عليه كل شوي لين يوقف
+pub fn again(tries: u32, why: &str) -> Duration {
+    Duration::from_millis(if why == BUSY { 1500 } else { [300, 700, 1500, 3000, 5000][tries.clamp(1, 5) as usize - 1] })
+}
+/// نقول له لو ما ضبط بعد كم مرة، مو من أول مرة
+pub fn tell(tries: u32, why: &str) -> bool {
+    why == BUSY || tries >= 4
+}
+/// فيه برنامج ثاني صوته على Game
+pub const BUSY: &str = "busy";
+/// البرامج اللي طلع منها صوت على Game. اللي يسجّل القناة بس (مثل برامج البث) يبان شغال وهو ساكت دايم، فما نحسبه
+static HEARD: Mutex<Vec<u32>> = Mutex::new(vec![]);
+unsafe fn others(d: &IMMDevice) -> bool {
+    let Ok(l) = d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None).and_then(|m| m.GetSessionEnumerator()) else { return false };
+    let me = std::process::id();
+    (0..l.GetCount().unwrap_or(0)).any(|k| {
+        let Ok(s) = l.GetSession(k).and_then(|s| s.cast::<IAudioSessionControl2>()) else { return false };
+        let pid = s.GetProcessId().unwrap_or(0);
+        if pid == 0 || pid == me || s.IsSystemSoundsSession() == S_OK || !s.GetState().is_ok_and(|x| x == AudioSessionStateActive) {
+            return false;
+        }
+        let mut heard = HEARD.lock().unwrap_or_else(|e| e.into_inner());
+        if !heard.contains(&pid) && s.cast::<IAudioMeterInformation>().and_then(|m| m.GetPeakValue()).is_ok_and(|p| p > 0.00001) {
+            heard.push(pid);
+        }
+        heard.contains(&pid)
+    })
 }
 
 type Gains = [AtomicU32; LINES.len()];
@@ -92,6 +122,12 @@ impl Drop for Songs {
     }
 }
 
+struct Over(Arc<AtomicBool>);
+impl Drop for Over {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
 struct Line {
     i: usize,
     cc: IAudioClient,
@@ -162,6 +198,9 @@ unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, gain: &G
     let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).at("mmdev")?;
     let out = ensure_named(&en, stop, OUT)?;
+    if others(&out) {
+        return Err(BUSY.into());
+    }
     let rc: IAudioClient = out.Activate(CLSCTX_ALL, None).at("sact")?;
     let (b, rch, sr) = shape(&rc, None)?;
     let ev = Ev(CreateEventW(None, false, false, None).at("event")?);
@@ -188,6 +227,23 @@ unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, gain: &G
     ren.GetBuffer((per * 2) as u32).at("spre")?;
     ren.ReleaseBuffer((per * 2) as u32, AUDCLNT_BUFFERFLAGS_SILENT.0 as u32).at("spre2")?;
     rc.Start().at("sstart")?;
+    // لو اشتغل برنامج على Game نرجّع له قناته على طول. خيط لحاله عشان ما يقطّع الأغنية
+    let over = Arc::new(AtomicBool::new(false));
+    let taken = Arc::new(AtomicBool::new(false));
+    let _bye = Over(over.clone());
+    let t2 = taken.clone();
+    let _ = std::thread::Builder::new().name("songs-game".into()).spawn(move || unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let Ok(en) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else { return };
+        let Some(d) = active(&en, eRender, OUT) else { return };
+        while !over.load(Ordering::SeqCst) {
+            if others(&d) {
+                taken.store(true, Ordering::SeqCst);
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(150));
+        }
+    });
     let _ = tx.send(Msg::Song(id, None));
 
     let (mut l, mut r) = (vec![0f32; size as usize], vec![0f32; size as usize]);
@@ -197,6 +253,9 @@ unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, gain: &G
     #[cfg(debug_assertions)]
     let (log, mut dbg) = (std::env::var("WXLR_SONGLOG").ok(), (Instant::now(), 0f32, 0f32, 0u32, 0usize));
     while !stop.load(Ordering::SeqCst) {
+        if t2.load(Ordering::SeqCst) {
+            return Err(BUSY.into());
+        }
         if WaitForSingleObject(ev.0, 200) != WAIT_OBJECT_0 {
             if last.elapsed() > Duration::from_secs(3) {
                 return Err("stall".into());
@@ -407,6 +466,14 @@ mod tests {
         // يسمع نفسه: يسمع الأغنية بعد حتى لو ما وصّلها للسماعات
         let quiet = [false, true, true, false, false, false];
         assert_eq!(plan([quiet, OFF], true).0, [true, true, true, false, false, false]);
+    }
+    #[test]
+    fn tries_again_by_itself() {
+        // أول مرة ما تضبط: يعيد بسرعة وبدون ما يقول شي
+        assert!(again(1, "linit") < Duration::from_secs(1) && !tell(1, "linit"));
+        assert!(again(99, "linit") == Duration::from_secs(5) && tell(4, "linit"));
+        // فيه برنامج على Game: يقول له من البداية، ويشيك كل شوي
+        assert!(tell(1, BUSY) && again(50, BUSY) < Duration::from_secs(2));
     }
     #[test]
     fn loudness() {
