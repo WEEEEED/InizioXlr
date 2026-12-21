@@ -220,23 +220,67 @@ unsafe fn exe(pid: u32) -> String {
     let p = String::from_utf16_lossy(&b[..n as usize]).to_lowercase();
     p.rsplit('\\').next().unwrap_or("").to_string()
 }
-unsafe fn ears(en: &IMMDeviceEnumerator) -> Vec<IAudioMeterInformation> {
+/// برنامج مكالمات على غير قناة Chat
+struct Far {
+    own: IAudioMeterInformation,
+    line: IAudioMeterInformation,
+    rest: Vec<IAudioMeterInformation>, // البرامج الثانية على نفس القناة
+}
+/// كم من اللي نسمعه صوت البرنامج نفسه. البرنامج اللي يلتقط صوت القناة (مشاركة صوت، بلوقن «صوت صافي») يطلع في ويندوز كأنه
+/// يشغّل عليها، ومقياسه نسخة من القناة كلها: الأغنية نفسها كانت تنحسب كلام
+fn voice(own: f32, line: f32, rest: f32) -> f32 {
+    if rest > 0.001 && (line - own).abs() <= line * 0.02 { 0.0 } else { own }
+}
+#[derive(Default)]
+struct Ears {
+    chat: Option<IAudioMeterInformation>,
+    far: Vec<Far>,
+}
+impl Ears {
+    unsafe fn peak(&self) -> f32 {
+        let p = |m: &IAudioMeterInformation| m.GetPeakValue().unwrap_or(0.0);
+        let far = self.far.iter().map(|f| voice(p(&f.own), p(&f.line), f.rest.iter().map(p).fold(0.0, f32::max)));
+        far.fold(self.chat.as_ref().map_or(0.0, p), f32::max)
+    }
+}
+/// البرامج اللي على القناة: اسمها، وهل صوتها شغّال الحين، ومقياسها
+unsafe fn on_line(d: &IMMDevice) -> Vec<(String, bool, IAudioMeterInformation)> {
     let mut v = vec![];
-    if let Some(m) = line_dev(en, "Chat").and_then(|d| d.Activate(CLSCTX_ALL, None).ok()) {
-        v.push(m);
+    let Some(l) = d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None).ok().and_then(|m| m.GetSessionEnumerator().ok()) else { return v };
+    for k in 0..l.GetCount().unwrap_or(0) {
+        let Ok(s) = l.GetSession(k).and_then(|s| s.cast::<IAudioSessionControl2>()) else { continue };
+        let st = s.GetState().unwrap_or(AudioSessionStateExpired);
+        let pid = s.GetProcessId().unwrap_or(0);
+        if st == AudioSessionStateExpired {
+            continue;
+        }
+        let Ok(m) = s.cast::<IAudioMeterInformation>() else { continue };
+        let name = if pid == 0 || s.IsSystemSoundsSession() == S_OK { String::new() } else { exe(pid) };
+        v.push((name, st == AudioSessionStateActive, m));
+    }
+    v
+}
+fn calls(e: &str) -> bool {
+    TALK.iter().any(|t| e.starts_with(t) || e.contains(&format!("{t}.")))
+}
+unsafe fn ears(en: &IMMDeviceEnumerator) -> Ears {
+    let mut v = Ears::default();
+    let mut here = vec![];
+    if let Some(d) = line_dev(en, "Chat") {
+        v.chat = d.Activate(CLSCTX_ALL, None).ok();
+        // اللي معه يطلعون من Chat: أي شي ثاني لنفس البرنامج مو كلامهم
+        here = on_line(&d).into_iter().filter(|x| x.1 && calls(&x.0)).map(|x| x.0).collect();
     }
     for n in ["System", "Game", "Music"] {
-        let Some(l) = line_dev(en, n).and_then(|d| d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None).ok()).and_then(|m| m.GetSessionEnumerator().ok()) else { continue };
-        for k in 0..l.GetCount().unwrap_or(0) {
-            let Ok(s) = l.GetSession(k).and_then(|s| s.cast::<IAudioSessionControl2>()) else { continue };
-            let pid = s.GetProcessId().unwrap_or(0);
-            if pid == 0 || s.IsSystemSoundsSession() == S_OK || s.GetState().is_ok_and(|x| x == AudioSessionStateExpired) {
+        let Some(d) = line_dev(en, n) else { continue };
+        let all = on_line(&d);
+        for (k, (e, _, own)) in all.iter().enumerate() {
+            if !calls(e) || here.contains(e) {
                 continue;
             }
-            let e = exe(pid);
-            if TALK.iter().any(|t| e.starts_with(t) || e.contains(&format!("{t}."))) {
-                v.extend(s.cast::<IAudioMeterInformation>());
-            }
+            let Ok(line) = d.Activate(CLSCTX_ALL, None) else { continue };
+            let rest = all.iter().enumerate().filter(|(i, x)| *i != k && x.0 != *e).map(|(_, x)| x.2.clone()).collect();
+            v.far.push(Far { own: own.clone(), line, rest });
         }
     }
     v
@@ -288,7 +332,7 @@ impl Drop for Duck {
 unsafe fn run(en: &IMMDeviceEnumerator, s: &Shared, tx: &Sender<Msg>) {
     let mut back = kept();
     let mut lines: [Option<Line>; 2] = [None, None];
-    let mut meters = vec![];
+    let mut meters = Ears::default();
     let mut fresh: Option<Instant> = None;
     let (mut me, mut them) = (Talk::new(), Ear::new());
     let (mut beat, mut beat_t) = (0u32, Instant::now());
@@ -331,7 +375,7 @@ unsafe fn run(en: &IMMDeviceEnumerator, s: &Shared, tx: &Sender<Msg>) {
             (beat, beat_t) = (b, now);
         }
         let mic = if beat_t.elapsed() < Duration::from_millis(500) { f32::from_bits(s.mic.load(Ordering::Relaxed)) } else { NONE };
-        let pk = meters.iter().map(|m| m.GetPeakValue().unwrap_or(0.0)).fold(0f32, f32::max);
+        let pk = meters.peak();
         let a = me.hear(mic, dt, low);
         let c = them.hear(if pk > 0.0 { 20.0 * pk.log10() } else { NONE }, dt, low);
         if (a && set.me) || (c && set.them) {
@@ -483,6 +527,40 @@ mod tests {
         // مروحة عند واحد من اللي معه: بعد شوي ما تنحسب
         low(|d, w| e.hear(d, DT, w), 25.0, |_| -38.0);
         assert_eq!(low(|d, w| e.hear(d, DT, w), 5.0, |_| -38.0).0, 0.0);
+    }
+    #[test]
+    fn the_song_itself_is_not_talk() {
+        // برنامج المكالمات يلتقط القناة: مقياسه هو مقياسها
+        assert_eq!(super::voice(0.5, 0.5, 0.5), 0.0);
+        assert_eq!(super::voice(0.62, 0.625, 0.4), 0.0);
+        // كلام فعلي على نفس القناة، مع الأغنية ولحاله
+        assert_eq!(super::voice(0.3, 0.55, 0.4), 0.3);
+        assert_eq!(super::voice(0.3, 0.3, 0.0), 0.3);
+        assert!(calls("discorddevelopment.exe") && calls("ms-teams.exe") && !calls("chrome.exe") && !calls(""));
+    }
+    /// يسمع القنوات الحقيقية 20 ثانية، قراءة بس: كم مرة ينحسب كلام
+    #[test]
+    #[ignore]
+    fn ears_now() {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).unwrap();
+            let (v, mut e) = (ears(&en), Ear::new());
+            let song: Vec<IAudioMeterInformation> = ["Music", "System"].iter().filter_map(|n| line_dev(&en, n)?.Activate(CLSCTX_ALL, None).ok()).collect();
+            let (mut n, mut talk, mut chat, mut other) = (0, 0, 0, [0; 2]);
+            let t = Instant::now();
+            while t.elapsed() < Duration::from_secs(20) {
+                let p = v.peak();
+                talk += e.hear(if p > 0.0 { 20.0 * p.log10() } else { NONE }, 0.031, false) as u32;
+                chat += v.chat.as_ref().is_some_and(|m| m.GetPeakValue().unwrap_or(0.0) > 0.003) as u32;
+                for (o, m) in other.iter_mut().zip(&song) {
+                    *o += (m.GetPeakValue().unwrap_or(0.0) > 0.003) as u32;
+                }
+                n += 1;
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            println!("of {n}: talk {talk}, sound on Chat {chat}, on Music and System {other:?}, call programs elsewhere {}", v.far.len());
+        }
     }
     /// قياس حقيقي من WXLR_DUCKLOG: WXLR_DUCKREAD=ملف
     #[test]

@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.11.2",
+    "ar": ["خفض الأغنية وقت الكلام: ما عاد يحسب الأغنية نفسها كلام، فتنخفض لما يتكلم اللي معك وترجع لما تسكتون"],
+    "en": ["Lower the song while talking: the song itself no longer counts as talk, so it goes low when the people with you talk and comes back when everyone is quiet"]
+  },
+  {
     "v": "1.11.1",
     "ar": ["المكسر ما عاد يختفي وقت التحديث: القديم يبقى مكانه لين يجهز الجديد، ولو ما اشتغل الجديد يرجع القديم لحاله", "برنامج التثبيت صار أخف"],
     "en": ["The app no longer goes missing during an update: the old one stays in place until the new one is ready, and comes back by itself if the new one doesn't start", "The installer is lighter"]
