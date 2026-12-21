@@ -179,13 +179,10 @@ pub fn render(base: &str, m: &Mic, full: bool) -> String {
     let good = base.contains("<dspTreeMicProfile") && base.contains("<setupTreeMicProfile");
     let mut x = if good { base.to_string() } else { NEW.to_string() };
     let d = "dspTreeMicProfile";
-    let has_comp = x.contains("MIC_COMP_ENABLE=");
     let mut put = |k: &str, v: String| set(&mut x, d, k, &v);
     put("MIC_DEESS_AMOUNT", m.deess.to_string());
-    // هذي مو من GoXLR App، فما تنكتب إلا لو طفى الكومبريسر
-    if has_comp || !m.comp.on {
-        put("MIC_COMP_ENABLE", (m.comp.on as u8).to_string());
-    }
+    // هذي مو من GoXLR App. تنكتب دايم: ملف ما فيه المفتاح يعني الكومبريسر طافي (من 1.10.4)
+    put("MIC_COMP_ENABLE", (m.comp.on as u8).to_string());
     put("MIC_COMP_THRESHOLD", m.comp.thr.to_string());
     put("MIC_COMP_RATIO", m.comp.ratio.to_string());
     put("MIC_COMP_ATTACK", m.comp.attack.to_string());
@@ -265,8 +262,8 @@ mod tests {
             assert!(apply(x, &mut m));
             m
         };
-        // ملف GoXLR App ما فيه المفتاح: شغال، وما نزيده عليه
-        assert!(back(OLD).comp.on && !render(OLD, &mic(), false).contains("MIC_COMP_ENABLE"));
+        // ملف GoXLR App ما فيه المفتاح: طافي. ولما نحفظ ينكتب فيه وش اختار الشخص
+        assert!(!back(OLD).comp.on && render(OLD, &mic(), false).contains("MIC_COMP_ENABLE=\"1\""));
         let x = render(OLD, &off, false);
         assert_eq!(back(&x), off);
         assert_eq!(render(&x, &off, false), x);

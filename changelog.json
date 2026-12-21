@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.10.4",
+    "ar": ["الكومبريسر في صفحة المايك صار طافي عند الكل، فما عاد يخفض صوتك لما يعلى. خانته باقية لو تبي تشغله"],
+    "en": ["The compressor on the Mic page is now off for everyone, so it no longer lowers your voice when it gets loud. Its box is still there if you want it on"]
+  },
+  {
     "v": "1.10.3",
     "ar": ["المكسر الكبير: السن يرجع لمكانه لما تفك الكتم، كان يعلق تحت أحياناً"],
     "en": ["Full-size GoXLR: the fader goes back to its place when you unmute, it sometimes stayed at the bottom"]

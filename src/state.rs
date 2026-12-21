@@ -120,7 +120,8 @@ pub struct Comp {
 }
 impl Default for Comp {
     fn default() -> Self {
-        Comp { on: true, thr: 0, ratio: 9, attack: 1, release: 9, makeup: 0 }
+        // طافي إلا لو شغّله الشخص بنفسه: يخفض الصوت لما يعلى، وصاحب البرنامج ما يبيه يشتغل لحاله (1.10.4)
+        Comp { on: false, thr: 0, ratio: 9, attack: 1, release: 9, makeup: 0 }
     }
 }
 
@@ -168,6 +169,7 @@ pub struct State {
     pub prof_ok: bool, // تأكدنا إن عنده بروفايل
     pub smp_ok: bool, // الصغير: مر على 1.9.3 اللي فعّل مربعات السامبل لحاله
     pub smp_own: bool, // الصغير: المربعات اللي فعّلها البرنامج انطفت، والباقي اختيار الشخص
+    pub comp_ok: bool, // مر على 1.10.4 اللي طفى الكومبريسر عند الكل
 }
 impl Default for State {
     fn default() -> Self {
@@ -196,6 +198,7 @@ impl Default for State {
             prof_ok: false,
             smp_ok: false,
             smp_own: false,
+            comp_ok: false,
             monitor: 0,
             source: String::new(),
             fx: crate::voice::Fx::default(),

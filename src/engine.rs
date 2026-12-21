@@ -2827,6 +2827,11 @@ impl Engine {
     /// اللي ما عنده بروفايل: ياخذ بروفايله من المكسر اللي كان يستخدمه، وإلا نسوي له واحد من ضبطه. اللي ضبط شي بنفسه يبقى عليه
     fn prof_boot(&mut self) {
         self.mics_read();
+        // 1.10.4: الكومبريسر كان شغال عند الكل ويخفض الصوت لما يعلى. ينطفي مرة وحدة، وخانته تبقى لمن يبي يشغله بنفسه
+        if !std::mem::replace(&mut self.st.comp_ok, true) {
+            self.st.mic.comp.on = false;
+            self.mark();
+        }
         let first = !std::mem::replace(&mut self.st.prof_ok, true);
         if first {
             self.mark();
