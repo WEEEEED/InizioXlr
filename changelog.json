@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.10.5",
+    "ar": ["زر الديسكورد فوق صار يفتح رابط سيرفرنا الجديد"],
+    "en": ["The Discord button at the top opens our server's new link"]
+  },
+  {
     "v": "1.10.4",
     "ar": ["الكومبريسر في صفحة المايك صار طافي عند الكل، فما عاد يخفض صوتك لما يعلى. خانته باقية لو تبي تشغله"],
     "en": ["The compressor on the Mic page is now off for everyone, so it no longer lowers your voice when it gets loud. Its box is still there if you want it on"]
