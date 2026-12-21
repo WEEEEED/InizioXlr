@@ -27,11 +27,15 @@ fn shaped(n: &Value) -> Value {
 
 pub fn watch(px: Proxy) {
     thread::spawn(move || {
-        clean();
+        clean(false);
         let mut told = String::new();
         // مع بداية ويندوز النت يتأخر شوي، فأول مرات السؤال قريبة من بعض
-        for wait in [2u64, 15, 45, 120].into_iter().chain(std::iter::repeat(2 * 3600)) {
+        for (i, wait) in [2u64, 15, 45, 120].into_iter().chain(std::iter::repeat(2 * 3600)).enumerate() {
             thread::sleep(Duration::from_secs(wait));
+            // هذي النسخة شغالة زين، فالقديمة ما عاد نحتاجها
+            if i == 1 {
+                clean(true);
+            }
             let Some(n) = net::newest() else { continue };
             if let Some(v) = n["version"].as_str().filter(|v| *v != told && net::newer(v, VER)) {
                 told = v.into();
@@ -65,30 +69,56 @@ pub fn go(px: Proxy, n: Value, quiet: bool) {
     });
 }
 
-/// ويندوز يخلي الملف الشغال يتغير اسمه: القديم ينحّى، والجديد يجي مكانه، ولو ما ضبط يرجع القديم
+/// الجديد يدخل مكان القديم بخطوة وحدة من ويندوز نفسه (ReplaceFile)، والقديم ما يتحرك من مكانه إلا والجديد جاهز. قبل
+/// كذا كان القديم ينحّى أول، ولو كان برنامج الحماية يفحص الجديد بنفس اللحظة يبقى المكان فاضي ويختفي البرنامج.
 fn swap(exe: &Path, body: &[u8]) -> Result<PathBuf, &'static str> {
     let id = std::process::id();
     let (new, old) = (exe.with_extension(format!("new-{id}")), exe.with_extension(format!("old-{id}")));
-    if fs::write(&new, body).is_err() {
+    if put(&new, body).is_err() || !fs::read(&new).is_ok_and(|b| b == body) {
         let _ = fs::remove_file(&new);
         return Err("write");
     }
-    if fs::rename(exe, &old).is_err() {
-        let _ = fs::remove_file(&new);
-        return Err("write");
-    }
-    for _ in 0..20 {
-        if fs::rename(&new, exe).is_ok() {
+    // الفحص يمسك الملف الجديد كم ثانية: ننتظره والقديم مكانه
+    for _ in 0..80 {
+        let done = replace(exe, &new, &old);
+        back(exe, &old);
+        if done {
             return Ok(old);
         }
-        thread::sleep(Duration::from_millis(150));
+        if !new.exists() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(250));
     }
-    let _ = fs::rename(&old, exe);
     let _ = fs::remove_file(&new);
     Err("write")
 }
 
-/// يشغّل الجديد. لو ما اشتغل يرجع القديم مكانه
+/// ينكتب على القرص فعلاً قبل ما نعتمد عليه، عشان لو انطفى الكمبيوتر ما يطلع فاضي
+fn put(to: &Path, body: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut f = fs::File::create(to)?;
+    f.write_all(body)?;
+    f.sync_all()
+}
+
+fn replace(exe: &Path, new: &Path, old: &Path) -> bool {
+    use windows::core::HSTRING;
+    use windows::Win32::Storage::FileSystem::{ReplaceFileW, REPLACE_FILE_FLAGS};
+    unsafe { ReplaceFileW(&HSTRING::from(exe), &HSTRING::from(new), &HSTRING::from(old), REPLACE_FILE_FLAGS(0), None, None).is_ok() }
+}
+
+/// لو المكان فاضي يرجع القديم له
+fn back(exe: &Path, old: &Path) {
+    for _ in 0..40 {
+        if exe.exists() || !old.exists() || fs::rename(old, exe).is_ok() {
+            return;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// يشغّل الجديد. لو ما اشتغل، أو طاح أول ما فتح، أو انحذف، يرجع القديم مكانه ويكمّل شغله
 pub fn start(old: &Path, hidden: bool) -> bool {
     let exe = me_new(old);
     let mut c = std::process::Command::new(&exe);
@@ -99,11 +129,20 @@ pub fn start(old: &Path, hidden: bool) -> bool {
     if let Some(d) = exe.parent() {
         c.current_dir(d);
     }
-    if c.spawn().is_ok() {
-        return true;
+    // الجديد ينتظر هذا يقفل، فلو طلع قبله فهو ما اشتغل
+    if let Ok(mut new) = c.spawn() {
+        let ok = (0..12).all(|_| {
+            thread::sleep(Duration::from_millis(100));
+            exe.exists() && matches!(new.try_wait(), Ok(None))
+        });
+        if ok {
+            return true;
+        }
+        let _ = new.kill();
+        let _ = new.wait();
     }
     let _ = fs::remove_file(&exe);
-    let _ = fs::rename(old, &exe);
+    back(&exe, old);
     false
 }
 
@@ -123,14 +162,14 @@ pub fn wait_old(tag: &str) {
 }
 
 /// يشيل اللي باقي من تحديث سابق، ويكتب رقم النسخة في قائمة برامج ويندوز
-fn clean() {
+fn clean(old: bool) {
     let exe = me();
     let (Some(dir), Some(stem)) = (exe.parent(), exe.file_stem().map(|s| s.to_string_lossy().to_lowercase())) else { return };
     for _ in 0..5 {
         let mut left = false;
         for e in fs::read_dir(dir).into_iter().flatten().flatten() {
             let n = e.file_name().to_string_lossy().to_lowercase();
-            if ours(&n, &stem) {
+            if ours(&n, &stem) && (old || n.contains(".new-")) {
                 left |= fs::remove_file(e.path()).is_err();
             }
         }
@@ -176,6 +215,33 @@ mod tests {
         for n in ["app.exe", "app.old-", "app.old-x1", "app.json", "other.old-12"] {
             assert!(!ours(n, "app"), "{n}");
         }
+        // برنامج الحماية ماسك الجديد: القديم يبقى مكانه طول الوقت، والتحديث يكمل أول ما يفكه
+        fs::remove_file(&old).unwrap();
+        let (new, seen) = (exe.with_extension(format!("new-{}", std::process::id())), std::sync::atomic::AtomicU32::new(0));
+        thread::scope(|t| {
+            use std::os::windows::fs::OpenOptionsExt;
+            use std::sync::atomic::Ordering::SeqCst;
+            t.spawn(|| {
+                let hold = loop {
+                    // يقرا بس، وما يخلي أحد ينقله
+                    if let Ok(f) = fs::OpenOptions::new().read(true).share_mode(1).open(&new) {
+                        break f;
+                    }
+                };
+                for _ in 0..100 {
+                    assert!(exe.exists() && fs::read_to_string(&exe).unwrap() == "new");
+                    seen.fetch_add(1, SeqCst);
+                    thread::sleep(Duration::from_millis(10));
+                }
+                drop(hold);
+            });
+            assert!(swap(&exe, &vec![b'x'; 1 << 22]).is_ok());
+        });
+        assert_eq!((seen.into_inner(), fs::metadata(&exe).unwrap().len()), (100, 1 << 22));
+        // ما بقى إلا القديم: يرجع مكانه
+        fs::remove_file(&exe).unwrap();
+        back(&exe, &old);
+        assert_eq!(fs::read_to_string(&exe).unwrap(), "new");
         // مجلد ما ينكتب فيه: القديم يبقى مثل ما هو
         assert!(swap(&d.join("none").join("App.exe"), b"new").is_err());
         let _ = fs::remove_dir_all(&d);

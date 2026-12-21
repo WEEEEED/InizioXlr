@@ -1,23 +1,15 @@
-//! InizioXlr-Setup.exe: puts the app in %LOCALAPPDATA%\InizioXlr (the same place the Inizio launcher uses),
-//! makes its shortcuts, registers it in "Installed apps" and starts it. Run with --uninstall (that's what
-//! Windows does from "Installed apps") it removes everything again and gives the official app its place back.
-//! The app is inside this file, but a setup file can be old: the newest one comes from GitHub, and the one inside is
-//! for a PC that can't reach it.
+//! The installer: the app's own file, downloaded under the name InizioXlr-Setup.exe. It puts itself (or the newest one
+//! from GitHub, since a downloaded file can be old) in %LOCALAPPDATA%\InizioXlr, the same place the Inizio launcher uses,
+//! makes its shortcuts, registers it in "Installed apps" and starts it. Run with --uninstall (that's what Windows does
+//! from "Installed apps") it removes everything again and gives the official app its place back.
+//! One file for all three: a setup with a whole program packed inside, and a second copy of it for removing, is how bad
+//! software comes, and antivirus programs took ours for that.
 //! WXLR_SETUP_ROOT keeps everything inside a test folder and never touches the real app.
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
-#[path = "../../src/names.rs"]
-mod names;
-#[path = "../../src/net.rs"]
-mod net;
-
-use names::{Places, NAME, RUN};
+use crate::names::{self, Places, NAME, RUN};
+use crate::net;
 use serde_json::{json, Value};
-use std::borrow::Cow;
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
 use std::time::Duration;
 use std::{env, fs, thread};
 use tao::dpi::{LogicalSize, PhysicalPosition};
@@ -35,16 +27,11 @@ use winreg::enums::{HKEY_CLASSES_ROOT, HKEY_CURRENT_USER};
 use winreg::RegKey;
 use wry::{WebContext, WebViewBuilder};
 
-const APP: &[u8] = include_bytes!("../../target/release/inizioxlr.exe");
 const PAGE: &str = include_str!("setup.html");
-const ICON: &[u8] = include_bytes!("../../assets/app.png");
-const VER: &str = env!("XLR_VER");
-const NO_WINDOW: u32 = 0x0800_0000;
+const ICON: &[u8] = include_bytes!("../assets/app.png");
+const VER: &str = env!("CARGO_PKG_VERSION");
 const DRIVER: &str = r"CLSID\{024D0372-641F-4B7B-8140-F4DFE458C982}";
 const OFFICIAL: &str = r"C:\Program Files (x86)\TC-Helicon\GOXLR\GoXLR App.exe";
-
-/// The install folder to delete once this process has ended (it can't delete itself while it runs).
-static LATER: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 enum Ev {
     Js(String),
@@ -73,8 +60,12 @@ impl At {
     fn exe(&self) -> PathBuf {
         self.dir.join(format!("{NAME}.exe"))
     }
+    /// Until 1.11.0 a second copy of the setup removed the app.
     fn unexe(&self) -> PathBuf {
         self.dir.join("Uninstall.exe")
+    }
+    fn undo(&self) -> String {
+        format!("\"{}\" --uninstall", self.exe().display())
     }
     fn links(&self) -> [PathBuf; 2] {
         [&self.p.desk, &self.p.start].map(|d| d.join(format!("{NAME}.lnk")))
@@ -90,17 +81,34 @@ fn uninst() -> String {
     format!(r"{}\{NAME}", names::UNINST)
 }
 
+/// Made by Windows' own shell from in here: a hidden script does it too, but that is what bad software looks like to an
+/// antivirus program, and then it takes the app away.
 fn shortcut(lnk: &Path, exe: &Path) {
+    use windows::core::{Interface, HSTRING};
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
     if let Some(d) = lnk.parent() {
         let _ = fs::create_dir_all(d);
     }
-    let script = "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:WX_LNK);$s.TargetPath=$env:WX_EXE;$s.WorkingDirectory=Split-Path $env:WX_EXE;$s.IconLocation=$env:WX_EXE+',0';$s.Save()";
-    let _ = Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
-        .env("WX_LNK", lnk)
-        .env("WX_EXE", exe)
-        .creation_flags(NO_WINDOW)
-        .status();
+    let make = || -> windows::core::Result<()> {
+        unsafe {
+            let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+            l.SetPath(&HSTRING::from(exe))?;
+            l.SetWorkingDirectory(&HSTRING::from(exe.parent().unwrap_or(exe)))?;
+            l.SetIconLocation(&HSTRING::from(exe), 0)?;
+            l.cast::<IPersistFile>()?.Save(&HSTRING::from(lnk), true)
+        }
+    };
+    // the shell wants a thread of its own kind, whatever this one is
+    thread::scope(|s| {
+        s.spawn(|| unsafe {
+            let ready = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+            let _ = make();
+            if ready {
+                CoUninitialize();
+            }
+        });
+    });
 }
 
 fn put(to: &Path, data: &[u8]) -> Result<(), &'static str> {
@@ -116,9 +124,9 @@ fn put(to: &Path, data: &[u8]) -> Result<(), &'static str> {
     Err("busy")
 }
 
-/// The newest app and its version.
-fn newest(step: &dyn Fn(u32)) -> (Cow<'static, [u8]>, String) {
-    let inside = (Cow::Borrowed(APP), VER.to_string());
+/// The newest app and its version: this very file, unless GitHub has a newer one.
+fn newest(step: &dyn Fn(u32)) -> Option<(Vec<u8>, String)> {
+    let inside = env::current_exe().and_then(fs::read).ok().map(|b| (b, VER.to_string()));
     // a first try that fails is made once more: whoever installs shouldn't have to update straight after
     let Some(n) = net::newest().or_else(|| {
         thread::sleep(Duration::from_secs(2));
@@ -138,12 +146,12 @@ fn newest(step: &dyn Fn(u32)) -> (Cow<'static, [u8]>, String) {
             step(8 + p * 2);
         }
     });
-    got.map_or(inside, |b| (Cow::Owned(b), v))
+    got.map(|b| (b, v)).or(inside)
 }
 
 fn install(at: &At, desk: bool, lang: &str, step: &dyn Fn(u32)) -> Result<(), &'static str> {
     step(8);
-    let (app, ver) = newest(step);
+    let (app, ver) = newest(step).ok_or("write")?;
     if !at.test && !quit_app() {
         return Err("busy");
     }
@@ -151,12 +159,7 @@ fn install(at: &At, desk: bool, lang: &str, step: &dyn Fn(u32)) -> Result<(), &'
     fs::create_dir_all(&at.dir).map_err(|_| "write")?;
     put(&at.exe(), &app)?;
     step(55);
-    if let Ok(me) = env::current_exe() {
-        if me != at.unexe() {
-            let own = fs::read(&me).map_err(|_| "write")?;
-            put(&at.unexe(), &own)?;
-        }
-    }
+    let _ = fs::remove_file(at.unexe());
     step(70);
     let [d, s] = at.links();
     shortcut(&s, &at.exe());
@@ -185,7 +188,7 @@ fn install(at: &At, desk: bool, lang: &str, step: &dyn Fn(u32)) -> Result<(), &'
             let _ = k.set_value("Publisher", &"WEEEEED");
             let _ = k.set_value("DisplayIcon", &at.exe().display().to_string());
             let _ = k.set_value("InstallLocation", &at.dir.display().to_string());
-            let _ = k.set_value("UninstallString", &format!("\"{}\" --uninstall", at.unexe().display()));
+            let _ = k.set_value("UninstallString", &at.undo());
             let _ = k.set_value("URLInfoAbout", &format!("https://github.com/WEEEEED/{NAME}"));
             let _ = k.set_value("EstimatedSize", &size);
             let _ = k.set_value("NoModify", &1u32);
@@ -217,12 +220,12 @@ fn remove(at: &At, step: &dyn Fn(u32)) -> Result<(), &'static str> {
     let _ = fs::remove_dir_all(&at.data);
     step(70);
     let _ = fs::remove_file(at.exe());
-    let inside = env::current_exe().map(|e| e.starts_with(&at.dir)).unwrap_or(false);
-    if inside {
-        *LATER.lock().unwrap() = Some(at.dir.clone());
-    } else {
-        let _ = fs::remove_dir_all(&at.dir);
+    // a program can't delete itself while it runs, but it can move: from the temp folder Windows clears it away
+    if let Ok(me) = env::current_exe().and_then(|e| if e.starts_with(&at.dir) { Ok(e) } else { Err(std::io::ErrorKind::NotFound.into()) }) {
+        let _ = env::set_current_dir(env::temp_dir());
+        let _ = fs::rename(&me, env::temp_dir().join(format!("{NAME}-gone-{}.exe", std::process::id())));
     }
+    let _ = fs::remove_dir_all(&at.dir);
     if !at.test && Path::new(OFFICIAL).exists() {
         let _ = Command::new(OFFICIAL).spawn();
     }
@@ -280,7 +283,31 @@ fn b64(d: &[u8]) -> String {
     s
 }
 
-fn main() {
+/// What this start is for, when it isn't the app itself: `true` to remove it, `false` to install it.
+pub fn asked() -> Option<bool> {
+    if env::args().any(|a| a == "--uninstall") {
+        return Some(true);
+    }
+    // browsers add to the name: "InizioXlr-Setup (1).exe"
+    let me = env::current_exe().ok()?;
+    me.file_stem()?.to_string_lossy().to_lowercase().contains("setup").then_some(false)
+}
+
+/// A copy that came from an older setup is removed by itself from now on, and the second file for that goes.
+pub fn settle() {
+    let at = At::new();
+    if at.test || !at.unexe().exists() || env::current_exe().ok() != Some(at.exe()) {
+        return;
+    }
+    if let Ok(k) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(uninst(), winreg::enums::KEY_READ | winreg::enums::KEY_WRITE) {
+        if k.set_value("UninstallString", &at.undo()).is_err() {
+            return;
+        }
+    }
+    let _ = fs::remove_file(at.unexe());
+}
+
+pub fn open(remove: bool) {
     let at = At::new();
     let quiet = env::var_os("WXLR_QUIET").is_some();
     let el = EventLoopBuilder::<Ev>::with_user_event().build();
@@ -309,7 +336,7 @@ fn main() {
     }
     let driver = RegKey::predef(HKEY_CLASSES_ROOT).open_subkey(DRIVER).is_ok();
     let lang = if arabic() { "ar" } else { "en" };
-    let mode = if env::args().any(|a| a == "--uninstall") { "remove" } else { "install" };
+    let mode = if remove { "remove" } else { "install" };
     let boot = json!({ "lang": lang, "mode": mode, "installed": at.exe().exists(), "driver": driver, "ver": VER });
     let page = PAGE.replace("/*BOOT*/null", &boot.to_string()).replace("%ICON%", &format!("data:image/png;base64,{}", b64(ICON)));
     let px = el.create_proxy();
@@ -352,10 +379,6 @@ fn main() {
             }
             Event::UserEvent(Ev::Min) => w.set_minimized(true),
             Event::UserEvent(Ev::Close) | Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
-                // the folder this runs from goes once the process has ended
-                if let Some(d) = LATER.lock().unwrap().take() {
-                    let _ = Command::new("cmd.exe").raw_arg(format!("/d /c ping -n 4 127.0.0.1 >nul & rmdir /s /q \"{}\"", d.display())).creation_flags(NO_WINDOW).spawn();
-                }
                 *flow = ControlFlow::Exit;
             }
             _ => {}

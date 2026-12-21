@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.11.1",
+    "ar": ["المكسر ما عاد يختفي وقت التحديث: القديم يبقى مكانه لين يجهز الجديد، ولو ما اشتغل الجديد يرجع القديم لحاله", "برنامج التثبيت صار أخف"],
+    "en": ["The app no longer goes missing during an update: the old one stays in place until the new one is ready, and comes back by itself if the new one doesn't start", "The installer is lighter"]
+  },
+  {
     "v": "1.11.0",
     "ar": ["خيار جديد في صفحة التوجيه تحت: خفض الأغنية وقت الكلام. إذا تكلمت أنت أو أحد معك، في أي روم أو برنامج، الأغنية تصير خفيفة مرة وترجع لحالها إذا سكتوا. مطفي لين تشغّله، ولو طفيته يرجع كل شي مثل ما كان"],
     "en": ["New option at the bottom of the Routing page: lower the song while talking. When you or anyone with you talks, in any room or app, the song goes very low and comes back by itself when it is quiet. Off until you turn it on, and turning it off puts everything back as it was"]

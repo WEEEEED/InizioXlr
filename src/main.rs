@@ -11,6 +11,7 @@ mod names;
 mod net;
 mod prev;
 mod sb;
+mod setup;
 mod song;
 mod state;
 mod sys;
@@ -253,6 +254,8 @@ fn come_over() {
     if std::env::var_os("WXLR_DATA").is_some() {
         return;
     }
+    // نسخة ركّبها مثبّت قديم: الإزالة صارت من البرنامج نفسه
+    setup::settle();
     let old = names::old();
     if names::up(&old) && !names::quit(&old) {
         sys::kill(&format!("{old}.exe"));
@@ -275,6 +278,9 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     if a.first().map(String::as_str) == Some("--probe") {
         return probe();
+    }
+    if let Some(remove) = setup::asked() {
+        return setup::open(remove);
     }
     #[cfg(debug_assertions)]
     if a.first().map(String::as_str) == Some("--fxraw") {
