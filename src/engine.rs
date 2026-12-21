@@ -5,7 +5,7 @@ use crate::sb::{Back, Board, Cmd, Rec, SbEv};
 use crate::song::{self, Songs};
 use crate::state::*;
 use crate::voice::{Fx, Voice};
-use crate::{micprof, sys, tusb, Ev, Proxy};
+use crate::{duck, micprof, sys, tusb, Ev, Proxy};
 use serde_json::{json, Value};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
@@ -22,6 +22,8 @@ pub enum Msg {
     Song(u32, Result<song::Way, String>),
     /// خبر من الساوند بورد أو التسجيل
     Sb(SbEv),
+    /// الأغنية وطت (أو رجعت) لأن فيه أحد يتكلم
+    Duck(bool),
     /// الكمبيوتر يطفي: نحفظ الحين
     Save,
     Quit,
@@ -123,6 +125,9 @@ pub struct Engine {
     song_tries: u32,
     song_since: Option<Instant>,
     song_err: String,
+    // الأغنية توطى مع الكلام
+    duck: Option<duck::Duck>,
+    duck_low: bool,
     // الساوند بورد
     board: Option<Board>,
     rec: Option<Rec>,
@@ -251,6 +256,8 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         song_tries: 0,
         song_since: None,
         song_err: String::new(),
+        duck: None,
+        duck_low: false,
         board: None,
         rec: None,
         back: None,
@@ -285,6 +292,11 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
     e.prof_boot();
     e.push_state();
     e.sb_boot();
+    if e.st.duck.on {
+        e.duck_sync();
+    } else {
+        duck::mend();
+    }
     let mut next_connect = Instant::now();
     let mut last_poll = Instant::now();
     let mut last_level = Instant::now();
@@ -303,6 +315,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
                 e.back = None;
                 e.board = None;
                 e.fx_stop();
+                e.duck = None;
                 e.save();
                 break;
             }
@@ -323,6 +336,10 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
             Ok(Msg::Fx(id, r)) => e.fx_msg(id, r),
             Ok(Msg::Song(id, r)) => e.song_msg(id, r),
             Ok(Msg::Sb(ev)) => e.sb_msg(ev),
+            Ok(Msg::Duck(low)) => {
+                e.duck_low = low && e.duck.is_some();
+                e.js(format!("DK({})", e.duck_low));
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
@@ -358,7 +375,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
                 e.poll();
                 last_poll = Instant::now();
             }
-            if e.visible && last_level.elapsed() >= Duration::from_millis(33) {
+            if (e.visible || (e.duck.is_some() && e.st.duck.me)) && last_level.elapsed() >= Duration::from_millis(33) {
                 e.levels();
                 last_level = Instant::now();
             }
@@ -457,6 +474,7 @@ impl Engine {
         v["fx_err"] = json!(self.fx_err);
         v["song_live"] = json!(self.song_live);
         v["song_err"] = json!(self.song_err);
+        v["duck_low"] = json!(self.duck_low);
         v["sb_play"] = json!(self.sb_play);
         v["sb_len"] = json!(self.sb_len);
         v["sb_err"] = json!(self.sb_err);
@@ -1412,6 +1430,20 @@ impl Engine {
         self.sb_mon_sync();
     }
 
+    // ---------- الأغنية توطى مع الكلام ----------
+    fn duck_sync(&mut self) {
+        let s = self.st.duck.clone();
+        match &self.duck {
+            Some(d) if s.on => d.set(s),
+            None if s.on => self.duck = Some(duck::Duck::start(s, self.tx.clone())),
+            // يرجّع المستويات قبل ما يوقف
+            _ => {
+                self.duck = None;
+                self.duck_low = false;
+            }
+        }
+    }
+
     // ---------- الأغاني مع مغيّر الصوت ----------
     /// يشغلها أو يوقفها على حسب الزر ومغيّر الصوت. الزر نفسه ما يغيّره إلا الشخص: لو صارت مشكلة نحاول مرة ثانية لحالنا
     fn song_sync(&mut self) {
@@ -2338,6 +2370,12 @@ impl Engine {
         match d.mic_level() {
             Ok(l) => {
                 self.level = l;
+                if let Some(d) = &self.duck {
+                    d.mic(if self.mic_muted() { None } else { Some(l) });
+                }
+                if !self.visible {
+                    return;
+                }
                 let fx = self.voice.as_ref().filter(|_| self.fx_live).map(|v| v.peak_db()).unwrap_or(-72.0);
                 self.js(format!("LV({:.1},{:.1})", l, fx));
             }
@@ -2459,6 +2497,12 @@ impl Engine {
                 self.song_err.clear();
                 self.song_tries = 0;
                 self.song_sync();
+            }
+            "duck" => {
+                if let Ok(v) = serde_json::from_value::<duck::Set>(m["v"].clone()) {
+                    self.st.duck = v;
+                    self.duck_sync();
+                }
             }
             "fxset" => {
                 if let Ok(f) = serde_json::from_value::<Fx>(m["v"].clone()) {

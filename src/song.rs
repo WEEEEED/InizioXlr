@@ -366,7 +366,7 @@ unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, gain: &G
             continue;
         }
         last = Instant::now();
-        if seen.is_none_or(|t| t.elapsed() > Duration::from_millis(250)) {
+        if seen.is_none_or(|t| t.elapsed() > Duration::from_millis(40)) {
             seen = Some(Instant::now());
             let o = level(&ovol).max(0.0001);
             for x in &mut lines {

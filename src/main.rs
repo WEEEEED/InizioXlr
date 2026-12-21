@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod apps;
+mod duck;
 mod engine;
 mod ending;
 mod full;

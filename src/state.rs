@@ -162,6 +162,7 @@ pub struct State {
     pub source: String,
     pub fx: crate::voice::Fx,
     pub fx_songs: bool, // الأغاني تتغير مع الصوت
+    pub duck: crate::duck::Set, // الأغنية توطى مع الكلام
     pub sb: Sb,
     pub bright: bool, // كل لون بأقوى إضاءة في الجهاز
     pub full: crate::full::Full, // المكسر الكبير
@@ -203,6 +204,7 @@ impl Default for State {
             source: String::new(),
             fx: crate::voice::Fx::default(),
             fx_songs: false,
+            duck: Default::default(),
             sb: Sb::default(),
             bright: true,
             full: crate::full::Full::default(),

@@ -112,6 +112,7 @@ const L = {
     hp_mon: 'اللي تسمعه في السماعات', hp_mon_n: 'تقدر تسمع الستريم نفسه عشان تتأكد وش يسمعون', mon: ['مكسة السماعات', 'الستريم', 'شات مايك', '', 'لاين أوت'],
     route_n: 'المربع المضيء يعني الصوت رايح لهذا المخرج', route_x: 'ما ينفع', from: 'من', to: 'إلى',
     rt_title: 'التوجيه', rt_in: 'المداخل', rt_out: 'المخارج', rt_outs: ['السماعات', 'ميكس الستريم', 'شات مايك', 'السامبلر', 'لاين أوت', 'ميكس الستريم 2'],
+    dk: 'خفض الأغنية وقت الكلام', dk_n: 'إذا تكلمت أنت أو أحد معك، في أي روم أو برنامج، الأغنية تصير خفيفة مرة وترجع لحالها إذا سكتوا', dk_low: 'واطية الحين', dk_me: 'إذا تكلمت أنا', dk_them: 'إذا تكلم اللي معي', dk_ch: 'الأغنية على',
     kind: 'نوع المايك', kinds: ['دايناميك', 'كوندنسر 48V', 'جاك 3.5'], gain: 'الكسب', gain_n: 'تكلم عادي وخل الشريط يوصل للأصفر بدون الأحمر',
     gate: 'البوابة', gate_n: 'تسكت المايك لما ما تتكلم', thr: 'الحد', atten: 'القوة', attack: 'الفتح', release: 'القفل',
     comp: 'الكومبريسر', comp_n: 'يقرب صوتك العالي والواطي من بعض', ratio: 'النسبة', makeup: 'التعويض',
@@ -202,6 +203,7 @@ const L = {
     hp_mon: 'What you hear in headphones', hp_mon_n: 'Listen to the stream mix itself to check what viewers hear', mon: ['Headphone mix', 'Stream', 'Chat Mic', '', 'Line Out'],
     route_n: 'A lit square means the sound goes to that output', route_x: 'Not possible', from: 'From', to: 'To',
     rt_title: 'Routing', rt_in: 'Inputs', rt_out: 'Outputs', rt_outs: ['Headphones', 'Broadcast Stream Mix', 'Chat Mic', 'Sampler', 'Line Out', 'Stream Mix 2'],
+    dk: 'Lower the song while talking', dk_n: 'When you or anyone with you talks, in any room or app, the song goes very low and comes back by itself when it is quiet', dk_low: 'Lowered now', dk_me: 'When I talk', dk_them: 'When others talk', dk_ch: 'Song plays on',
     kind: 'Mic type', kinds: ['Dynamic', 'Condenser 48V', 'Jack 3.5'], gain: 'Gain', gain_n: 'Talk normally and reach yellow without red',
     gate: 'Gate', gate_n: 'Silences the mic when you are quiet', thr: 'Thresh', atten: 'Amount', attack: 'Attack', release: 'Release',
     comp: 'Compressor', comp_n: 'Brings loud and quiet parts closer', ratio: 'Ratio', makeup: 'Make-up',
@@ -1397,8 +1399,22 @@ function pRoute() {
     tb.appendChild(tr);
   });
   root.appendChild(card);
+  root.appendChild(duckBox());
   return root;
 }
+// الأغنية توطى مع الكلام
+const dkSend = () => later('duck', { t: 'duck', v: S.duck });
+function duckBox() {
+  const n = el(`<div class="panel lwp"><div class="lwh"><div class="lwt"><b>${esc(t('dk'))}</b><span class="lwl">${esc(t('dk_low'))}</span><p>${esc(t('dk_n'))}</p></div></div><div class="lwo"><div class="lwb"></div><div class="lwb ch"><small>${esc(t('dk_ch'))}</small></div></div></div>`);
+  const flip = k => { S.duck[k] = !S.duck[k]; if (k === 'on' && !S.duck.on) S.duck_low = false; dkSend(); sync(); if (k === 'on') n.scrollIntoView({ block: 'nearest', behavior: C.anim ? 'smooth' : 'auto' }); };
+  $('.lwh', n).prepend(swt(() => S.duck.on, () => flip('on')));
+  const btn = (k, label, icon) => { const b = el(`<button class="qb">${icon ? ic(icon) : ''}<span>${esc(label)}</span></button>`); b.onclick = () => flip(k); bind(() => b.classList.toggle('on', !!S.duck[k])); return b; };
+  $('.lwb', n).append(btn('me', t('dk_me'), 'mic'), btn('them', t('dk_them'), 'ear'));
+  $('.lwb.ch', n).append(btn('music', chName(7)), btn('system', chName(3)));
+  bind(() => { n.classList.toggle('on', !!S.duck.on); n.classList.toggle('low', !!(S.duck.on && S.duck_low)); });
+  return n;
+}
+window.DK = low => { if (!S) return; S.duck_low = low; sync(); };
 
 // ---------- المايك ----------
 // بروفايلات المايك: نفس ملفات GoXLR App
@@ -2379,6 +2395,7 @@ function mockState() {
     mp: { list: ['DEFAULT (2)', 'GoXLR mini - Condenser', 'GoXLR mini - Dynamic', 'GoXLR mini - Headset', 'Stream'], cur: 'DEFAULT (2)', dirty: false },
     monitor: 0, source: '', mic_test: false, bleep_on: false, pressed: 0, mix2: false,
     fx: { preset: 'monster', pitch: -9, formant: -6, robot: 0, mega: 0, grit: 25, echo: 0, echo_ms: 280, reverb: 22, gain: 1, hq: true }, fx_on: true, fx_live: true, fx_err: '',
+    duck: { on: /[#&]duck=1/.test(location.hash), me: true, them: true, music: true, system: false }, duck_low: /[#&]low=1/.test(location.hash),
     sb: { slots: [{ name: 'ضحكة', file: 'laugh.mp3', gain: 100 }, { name: '', file: 'rec-19a2.wav', gain: 120 }, { name: 'Airhorn', file: 'airhorn.mp3', gain: 80 }, { name: '', file: '', gain: 100 }, { name: '', file: '', gain: 100 }], vol: 80, src: 2, back: /[#&]back=1/.test(location.hash), back_s: +((/[#&]backs=(\d+)/.exec(location.hash) || [])[1] || 30) },
     full: { ready: true, ex: Array.from({ length: 18 }, () => ({ on: '', off: '', offs: 0 })), dial: [['', '', ''], ['', '', ''], ['', '', ''], ['', '', '']], scr: ['', '', '', ''], pick: ['', '', '', ''], cur: 3, fx_on: true, bank: 0,
       fx: [['Big Verb', [0, 0, 15, 0]], ['Comms Radio', [0, 0, 0, 0], 'mega'], ['HardTune Music', [0, 0, 7, 0], 'hard'], ['Kid Robot', [12, 17, 13, 12], 'robot'], ['PitchDn Echo', [-12, -10, 0, 21]], ['Tank', [0, 0, 18, 6], 'mega']].map(([name, knob, k], i) => ({ name, knob, pwide: i === 2 || i === 3 || i === 5, gstyle: 0, slap: false, mega: k === 'mega', robot: k === 'robot', hard: k === 'hard', src: 0 })) },
