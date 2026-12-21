@@ -69,8 +69,13 @@ fn dll_path() -> String {
 }
 
 pub fn api() -> Result<&'static Api, String> {
-    static A: OnceLock<Result<Api, String>> = OnceLock::new();
-    A.get_or_init(load).as_ref().map_err(|e| e.clone())
+    // ما نحفظ إلا النجاح: اللي يثبّت التعريف والبرنامج مفتوح يشتغل معه على طول
+    static A: OnceLock<Api> = OnceLock::new();
+    if let Some(a) = A.get() {
+        return Ok(a);
+    }
+    let a = load()?;
+    Ok(A.get_or_init(|| a))
 }
 
 fn load() -> Result<Api, String> {

@@ -112,6 +112,7 @@ pub struct Engine {
     voice: Option<Voice>,
     fx_id: u32,
     fx_retry: Option<Instant>,
+    fx_tries: u8, // كم محاولة باقية قبل ما نقول إنه ما اشتغل
     fx_err: String,
     // الأغاني مع مغيّر الصوت
     song: Option<Songs>,
@@ -130,6 +131,7 @@ pub struct Engine {
     duck_low: bool,
     // الساوند بورد
     board: Option<Board>,
+    sb_vol: f32, // آخر مستوى أرسلناه له
     rec: Option<Rec>,
     back: Option<Back>,
     back_t: Option<Instant>,
@@ -244,6 +246,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         voice: None,
         fx_id: 0,
         fx_retry: None,
+        fx_tries: 0,
         fx_err: String::new(),
         song: None,
         song_id: 0,
@@ -259,6 +262,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         duck: None,
         duck_low: false,
         board: None,
+        sb_vol: 0.0,
         rec: None,
         back: None,
         back_t: None,
@@ -409,6 +413,8 @@ fn sample_own(r: [bool; 6], ran193: bool) -> [bool; 6] {
 fn sb_lost(r: &[bool; 6], two: bool) -> bool {
     !(r[0] || r[1] || r[2] || r[4] || (r[5] && two))
 }
+/// بعد الانقطاع نحاول نرجّع مغيّر الصوت دقيقة، كل ثانيتين
+const FX_TRIES: u8 = 30;
 /// الفيدرات الأربعة تقول إنها تحت كلها: الجهاز لسا ما قرأها أو هو ينطفي
 fn faders_unread(v: [u8; 4]) -> bool {
     v == [0; 4]
@@ -626,8 +632,12 @@ impl Engine {
             return;
         }
         self.set_status(info);
-        if self.fx_on && self.voice.is_none() {
-            self.fx_start();
+        if self.fx_on {
+            // توه انوصل أو الكمبيوتر توه صحى: قنوات الصوت في ويندوز ممكن ترجع بعد الجهاز بشوي
+            self.fx_tries = FX_TRIES;
+            if self.voice.is_none() {
+                self.fx_start();
+            }
         }
         self.push_state();
     }
@@ -667,7 +677,7 @@ impl Engine {
             if ch == MIC {
                 continue;
             }
-            let m = !self.song_has(ch) && self.fader_of(ch).map(|f| self.fader_mutes_channel(f)).unwrap_or(false);
+            let m = !self.held(ch) && self.fader_of(ch).map(|f| self.fader_mutes_channel(f)).unwrap_or(false);
             self.dev()?.set_muted(ch, m)?;
         }
         self.mic_state()?;
@@ -717,7 +727,13 @@ impl Engine {
             return Ok(());
         }
         // مكتومة وفيدرها تحت: الصوت يبقى محفوظ ويرجع لما تنفك
-        let v = if self.down & (1 << ch) != 0 { 0 } else { v };
+        let v = if self.my_voice(ch) {
+            255
+        } else if self.down & (1 << ch) != 0 {
+            0
+        } else {
+            v
+        };
         if !self.mini {
             if let Some(f) = self.fader_of(ch) {
                 self.aim[f] = Some((v, Instant::now()));
@@ -728,11 +744,17 @@ impl Engine {
     /// الكبير: فيدر قناة مكتومة عن الكل (أو المايك بزر الكتم) ينزل لتحت. اللي يكتم عن مخرج واحد بس يبقى مكانه
     fn fader_down(&self, f: usize) -> bool {
         let ch = self.st.faders[f].ch;
-        !self.mini && !self.song_has(ch) && (self.fader_mutes_channel(f) || (ch == MIC && self.cough_mutes_mic()))
+        !self.mini && !self.held(ch) && (self.fader_mutes_channel(f) || (ch == MIC && self.cough_mutes_mic()))
     }
     /// الصوت اللي الفيدر لازم يكون عليه الحين
     fn want(&self, ch: usize) -> u8 {
-        if self.down & (1 << ch) != 0 { 0 } else { self.st.vol[ch] }
+        if self.my_voice(ch) {
+            255
+        } else if self.down & (1 << ch) != 0 {
+            0
+        } else {
+            self.st.vol[ch]
+        }
     }
     /// الكبير: ينزل فيدرات القنوات اللي انكتمت ويرجع اللي انفكت لصوتها المحفوظ
     fn motors(&mut self) -> R {
@@ -950,6 +972,7 @@ impl Engine {
         let b = self.button_states();
         self.dev()?.set_buttons(&b)?;
         // كل تغيير في الكتم يمر من هنا
+        self.sb_loud();
         self.motors()
     }
     fn colours(&mut self) -> R {
@@ -1468,6 +1491,14 @@ impl Engine {
     fn song_has(&self, ch: usize) -> bool {
         self.song_live && !self.song_way.shared && ch == song::OUTS[self.song_way.out].1
     }
+    /// صوت الشخص المتغير طالع من قناة السامبل: تبقى كاملة ومفتوحة، وفيدرها وكتمها للساوند بورد بس
+    fn my_voice(&self, ch: usize) -> bool {
+        self.fx_live && ch == SAMPLE
+    }
+    /// قناة نستخدمها الحين لشي ثاني، فالكتم والمستوى ما يوصلون لها
+    fn held(&self, ch: usize) -> bool {
+        self.song_has(ch) || self.my_voice(ch)
+    }
     fn song_end(&mut self) {
         let was = std::mem::replace(&mut self.song_live, false);
         if was && self.dev.is_some() {
@@ -1597,16 +1628,18 @@ impl Engine {
         for i in 0..8 {
             self.send_route(i)?;
         }
-        // السامبل كامل وقت التغيير عشان صوتك يطلع بنفس مستواه
-        let v = if self.fx_live { 255 } else { self.st.vol[SAMPLE] };
-        self.dev()?.set_volume(SAMPLE, v)?;
-        if self.fx_live {
-            self.dev()?.set_muted(SAMPLE, false)?;
+        // السامبل كامل وقت التغيير عشان صوتك يطلع بنفس مستواه، وبعده يرجع مثل ما كان: مستواه أو مكتوم
+        let f = self.fader_of(SAMPLE);
+        if f.is_some_and(|f| self.fader_down(f)) {
+            self.down |= 1 << SAMPLE;
         } else {
-            let m = self.fader_of(SAMPLE).map(|f| self.fader_mutes_channel(f)).unwrap_or(false);
-            self.dev()?.set_muted(SAMPLE, m)?;
+            self.down &= !(1 << SAMPLE);
         }
-        Ok(())
+        self.sb_loud();
+        let v = self.want(SAMPLE);
+        self.send_vol(SAMPLE, v)?;
+        let m = !self.fx_live && f.is_some_and(|f| self.fader_mutes_channel(f));
+        self.dev()?.set_muted(SAMPLE, m)
     }
     fn fx_msg(&mut self, id: u32, r: Option<String>) {
         if id != self.fx_id || self.voice.is_none() {
@@ -1619,6 +1652,7 @@ impl Engine {
                     return;
                 }
                 self.fx_live = true;
+                self.fx_tries = 0;
                 self.fx_err.clear();
                 if self.dev.is_some() {
                     let r = self.fx_routes();
@@ -1639,7 +1673,11 @@ impl Engine {
                 self.sb_mon_sync();
                 if self.fx_on {
                     if was {
+                        self.fx_tries = FX_TRIES;
+                    }
+                    if self.fx_tries > 0 {
                         // كان شغال ووقف (مثلا الجهاز انفصل): نحاول مرة ثانية بعد شوي
+                        self.fx_tries -= 1;
                         self.fx_retry = Some(Instant::now() + Duration::from_secs(2));
                     } else {
                         self.fx_on = false;
@@ -1657,6 +1695,7 @@ impl Engine {
         self.fx_on = on;
         self.fx_err.clear();
         self.fx_retry = None;
+        self.fx_tries = 0;
         if on {
             if self.dev.is_some() && self.voice.is_none() {
                 self.fx_start();
@@ -1674,7 +1713,8 @@ impl Engine {
     fn board(&mut self) -> &Board {
         if self.board.is_none() {
             let b = Board::start(self.tx.clone());
-            b.send(Cmd::Vol(self.st.sb.vol as f32 / 100.0));
+            self.sb_vol = self.sb_want();
+            b.send(Cmd::Vol(self.sb_vol));
             b.send(Cmd::Mon(self.sb_mon()));
             b.send(Cmd::Fx(self.sb_fx()));
             for (i, s) in self.st.sb.slots.iter().enumerate() {
@@ -1687,6 +1727,18 @@ impl Engine {
             self.board = Some(b);
         }
         self.board.as_ref().unwrap()
+    }
+    /// مستوى الساوند بورد. وقت مغيّر الصوت كتم السامبل يسكّت الأصوات من هنا، وصوت الشخص يبقى
+    fn sb_want(&self) -> f32 {
+        let off = self.my_voice(SAMPLE) && self.fader_of(SAMPLE).is_some_and(|f| self.fader_mutes_channel(f));
+        if off { 0.0 } else { self.st.sb.vol as f32 / 100.0 }
+    }
+    fn sb_loud(&mut self) {
+        let v = self.sb_want();
+        if let Some(b) = self.board.as_ref().filter(|_| v != self.sb_vol) {
+            b.send(Cmd::Vol(v));
+            self.sb_vol = v;
+        }
     }
     /// وقت مغيّر الصوت قناة السامبل ما توصل للسماعات، فنحتاج نسخة لك
     fn sb_mon(&self) -> Vec<&'static str> {
@@ -2057,7 +2109,7 @@ impl Engine {
         if !already {
             if ch == MIC {
                 self.mic_state()?;
-            } else if !self.song_has(ch) {
+            } else if !self.held(ch) {
                 self.dev()?.set_muted(ch, true)?;
             }
         }
@@ -2078,7 +2130,7 @@ impl Engine {
         if was_full {
             if ch == MIC {
                 self.mic_state()?;
-            } else if !self.song_has(ch) {
+            } else if !self.held(ch) {
                 self.dev()?.set_muted(ch, false)?;
                 if self.feat.out_fix && (ch == HEADPHONES || ch == LINEOUT) {
                     let v = self.st.vol[ch];
@@ -2219,7 +2271,7 @@ impl Engine {
                 self.seen[f] = Some(vols[f]);
                 if !self.song_has(ch) && self.st.vol[ch] != vols[f] {
                     self.st.vol[ch] = vols[f];
-                    let r = self.dev().and_then(|d| d.set_volume(ch, vols[f]));
+                    let r = self.send_vol(ch, vols[f]);
                     self.guard(r);
                     changed = true;
                 }
@@ -2265,6 +2317,16 @@ impl Engine {
                                 // في الكبير الفيدر بيده، فنعوض الأغنية بدل ما نعانده
                                 self.song_vol = v;
                             }
+                        }
+                    } else if self.my_voice(ch) {
+                        // فيدر السامبل ما يوطي صوت الشخص المتغير. في الميني ينحفظ مكانه، وفي الكبير يرجع لفوق
+                        if v < 250 {
+                            if self.mini {
+                                self.st.vol[ch] = v;
+                                changed = true;
+                            }
+                            let r = self.send_vol(ch, 255);
+                            self.guard(r);
                         }
                     } else if self.st.vol[ch] != v {
                         self.st.vol[ch] = v;
@@ -2408,7 +2470,7 @@ impl Engine {
                 let ch = u("ch").min(10);
                 let v = m["v"].as_u64().unwrap_or(0).min(255) as u8;
                 self.st.vol[ch] = v;
-                if connected && !(self.fx_live && ch == SAMPLE) {
+                if connected && !self.my_voice(ch) {
                     self.send_vol(ch, v)?;
                 }
             }
@@ -2593,9 +2655,7 @@ impl Engine {
             "sbdir" => self.sb_move(&s("p")),
             "sbvol" => {
                 self.st.sb.vol = u("v").min(100) as u8;
-                if let Some(b) = &self.board {
-                    b.send(Cmd::Vol(self.st.sb.vol as f32 / 100.0));
-                }
+                self.sb_loud();
             }
             // الخانات بدون حد
             "sbadd" => {
@@ -2665,15 +2725,28 @@ impl Engine {
             }
             "reset_state" => {
                 let old = std::mem::replace(&mut self.st, State::from_prev()).vol;
-                crate::sb::set_dir(&self.st.sb.dir);
-                self.back_sync();
-                self.keys_update();
                 self.st.mon_ok = true;
                 self.prof_boot();
                 if connected {
                     self.smp_boot();
+                    if !self.mini {
+                        self.full_boot();
+                    }
                 }
                 self.adopt_faders();
+                // اللي شغال الحين ياخذ الضبط الجديد: الساوند بورد، ومغيّر الصوت، والأغاني معه، وخفض الأغنية
+                self.board = None;
+                self.sb_play.clear();
+                self.sb_err.clear();
+                self.sb_boot();
+                if let Some(v) = &self.voice {
+                    v.set(&self.st.fx);
+                }
+                if let Some(v) = &self.song {
+                    v.set(&self.st.fx);
+                }
+                self.song_sync();
+                self.duck_sync();
                 if connected {
                     self.apply_all(Some(old))?;
                 }
@@ -2734,8 +2807,10 @@ impl Engine {
             self.st.faders[f].ch = ch;
             if connected {
                 self.dev()?.set_fader(f, ch)?;
-                let v = self.st.vol[old];
-                self.dev()?.set_volume(old, v)?;
+                if !self.held(old) {
+                    let v = self.st.vol[old];
+                    self.dev()?.set_volume(old, v)?;
+                }
                 let v = self.st.vol[ch];
                 self.send_vol(ch, v)?;
             }
@@ -3132,6 +3207,91 @@ impl Engine {
 mod tests {
     use super::*;
 
+    /// المحرك كامل على مكسر وهمي ومجلد تجربة: مغيّر الصوت مع فيدر السامبل، والرجوع للضبط. لحاله:
+    /// cargo test sample_and_voice -- --ignored
+    #[cfg(debug_assertions)]
+    #[test]
+    #[ignore]
+    fn sample_and_voice() {
+        use tao::platform::windows::EventLoopBuilderExtWindows;
+        let el = tao::event_loop::EventLoopBuilder::<Ev>::with_user_event().with_any_thread(true).build();
+        for mini in [true, false] {
+            let d = std::env::temp_dir().join(format!("wxlr-engine-{}-{mini}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(d.join("mics")).unwrap();
+            for (k, v) in [("WXLR_DATA", d.join("data")), ("WXLR_FAKE", d.clone()), ("WXLR_MICS", d.join("mics")), ("USERPROFILE", d.clone()), ("APPDATA", d.clone())] {
+                std::env::set_var(k, v);
+            }
+            std::env::set_var("WXLR_FAKE_FX", "3");
+            if mini { std::env::set_var("WXLR_FAKE_MINI", "1") } else { std::env::remove_var("WXLR_FAKE_MINI") }
+            std::fs::create_dir_all(d.join("data")).unwrap();
+            let mut st = State::default();
+            st.faders[2].ch = SAMPLE;
+            st.vol[SAMPLE] = 120;
+            (st.prof_ok, st.comp_ok, st.smp_own) = (true, true, true);
+            std::fs::write(d.join("data").join("state.json"), serde_json::to_vec(&st).unwrap()).unwrap();
+            let (px, (tx, rx)) = (el.create_proxy(), std::sync::mpsc::channel());
+            let t = { let tx = tx.clone(); std::thread::spawn(move || run(rx, tx, px, false, 5)) };
+            let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
+            let ui = |v: Value| tx.send(Msg::Ui(v)).unwrap();
+            let hand = |s: &str| std::fs::write(d.join("in.txt"), s).unwrap();
+            // آخر مستوى وآخر كتم وصلوا للجهاز على قناة السامبل
+            let last = |g: &str| {
+                let l = std::fs::read_to_string(d.join("log.txt")).unwrap();
+                l.lines().rev().find_map(|x| x.strip_prefix(&format!("{g} {SAMPLE} ")).map(|x| u8::from_str_radix(&x[..2], 16).unwrap()))
+            };
+            let kept = || { tx.send(Msg::Save).unwrap(); wait(150); read_kept::<State>(&data_file()).unwrap() };
+            wait(1200);
+            assert_eq!((last("806"), last("809")), (Some(120), Some(0)), "mini {mini}");
+            // الشخص شغّله وما اشتغل: ينطفي على طول، والرابعة تشتغل
+            for _ in 0..4 {
+                ui(json!({"t": "fx", "on": true}));
+                wait(400);
+            }
+            wait(1200);
+            assert_eq!((last("806"), last("809"), kept().vol[SAMPLE]), (Some(255), Some(0), 120), "mini {mini}");
+            // كل شي يوطي السامبل أو يكتمه: صوت الشخص يبقى كامل
+            ui(json!({"t": "act", "a": "down:sample"}));
+            wait(200);
+            assert_eq!((last("806"), kept().vol[SAMPLE]), (Some(255), 107));
+            ui(json!({"t": "mute", "f": 2}));
+            wait(1700);
+            assert_eq!((last("806"), last("809"), kept().faders[2].muted), (Some(255), Some(0), true), "mini {mini}");
+            hand("fader 2 60\n");
+            wait(2500);
+            assert_eq!((last("806"), kept().vol[SAMPLE]), (Some(255), if mini { 60 } else { 107 }), "mini {mini}");
+            // يوقف وهي مكتومة: ترجع مكتومة وعلى مستواها
+            ui(json!({"t": "fx", "on": false}));
+            wait(1500);
+            assert_eq!((last("806"), last("809")), (Some(if mini { 60 } else { 0 }), Some(1)), "mini {mini}");
+            ui(json!({"t": "mute", "f": 2}));
+            wait(1500);
+            assert_eq!((last("806"), last("809")), (Some(if mini { 60 } else { 107 }), Some(0)), "mini {mini}");
+            // مع مغيّر الصوت: نقل السامبل لغير فيدر ما يوطيه
+            ui(json!({"t": "fx", "on": true}));
+            wait(1500);
+            ui(json!({"t": "assign", "f": 2, "ch": GAME}));
+            wait(600);
+            assert_eq!(last("806"), Some(255), "mini {mini}");
+            // الرجوع للضبط: 12 خانة في الكبير، والمحرك شغال
+            ui(json!({"t": "reset_state"}));
+            wait(1500);
+            let s = kept();
+            assert_eq!((last("806"), s.sb.slots.len() >= 12), (Some(255), !mini), "mini {mini}");
+            // انفصل الجهاز ورجع، وقنوات الصوت تأخرت بعده: يرجع مغيّر الصوت لحاله
+            ui(json!({"t": "vol", "ch": SAMPLE, "v": 90}));
+            std::env::set_var("WXLR_FAKE_FX", "999");
+            tx.send(Msg::Lost(0)).unwrap();
+            wait(4500);
+            assert_eq!(last("806"), Some(90), "mini {mini}");
+            std::env::set_var("WXLR_FAKE_FX", "0");
+            wait(2600);
+            assert_eq!(last("806"), Some(255), "mini {mini}");
+            tx.send(Msg::Quit).unwrap();
+            t.join().unwrap();
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
     #[test]
     fn just_plugged_in() {
         let t = Instant::now();

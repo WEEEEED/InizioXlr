@@ -714,12 +714,19 @@ fn pcm(x: &[f32]) -> impl Iterator<Item = i16> + '_ {
 
 unsafe fn record(src: u8, dir: &Path, stop: &AtomicBool) -> Result<(String, f32), String> {
     let (mut st, mut sr) = (Vec::<i16>::new(), RATE);
-    listen(src, 2_000_000, 10, &mut |r, x| {
+    let r = listen(src, 2_000_000, 10, &mut |r, x| {
         sr = r;
         st.extend(pcm(x));
         !stop.load(Ordering::SeqCst) && st.len() < REC_MAX as usize * r as usize * 2
-    })?;
-    keep(&st, sr, dir)
+    });
+    saved(r, keep(&st, sr, dir))
+}
+/// انفصل الجهاز بنص التسجيل: اللي انلقط قبلها ما يضيع. وإذا ما انلقط شي نقول السبب الأصلي
+fn saved<T>(r: Result<(), String>, k: Result<T, String>) -> Result<T, String> {
+    match (r, k) {
+        (Err(e), Err(_)) => Err(e),
+        (_, k) => k,
+    }
 }
 
 /// مكان الصوت بدون السكوت اللي في البداية والنهاية (بالعينات)
@@ -1006,6 +1013,16 @@ unsafe fn loopback_peak(secs: f32, go: impl FnOnce()) -> Result<(f32, usize), St
 mod tests {
     use super::*;
 
+    #[test]
+    fn unplugged_recording() {
+        let d = std::env::temp_dir().join(format!("xlr-rec-{}", std::process::id()));
+        let gone = || Err("rnext".to_string());
+        let (f, secs) = saved(gone(), keep(&vec![900i16; RATE as usize * 4], RATE, &d)).unwrap();
+        assert!(d.join(&f).exists() && secs > 1.5);
+        assert_eq!(saved(gone(), keep(&[], RATE, &d)), gone().map(|_: ()| (String::new(), 0.0)));
+        assert_eq!(saved(Ok(()), keep(&[], RATE, &d)), Err("silent".into()));
+        let _ = std::fs::remove_dir_all(&d);
+    }
     #[test]
     fn trim_range() {
         let c = Clip { pcm: vec![0; RATE as usize * 2 * 2] };

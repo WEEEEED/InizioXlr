@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.11.3",
+    "ar": ["مغيّر الصوت: صوتك يبقى كامل لو حرّكت قناة السامبل أو كتمتها، والكتم يسكّت الأصوات بس", "مغيّر الصوت يرجع لحاله لو انفصل المكسر ورجع", "خفض الأغنية وقت الكلام: مستوى الأغنية يرجع مثل ما كان حتى لو انفصل المكسر وهي منخفضة", "التسجيل ما يضيع لو انفصل المكسر في نصه", "القائمة جنب الساعة تتغير لغتها مع البرنامج، وصفحة الإعدادات ما عاد تنط لفوق لما تغيّر اختصار"],
+    "en": ["Voice changer: your voice stays at full level when you move or mute the Sample channel, and the mute only silences the sounds", "The voice changer comes back by itself if the mixer is unplugged and plugged back in", "Lower the song while talking: the song goes back to its level even if the mixer was unplugged while it was low", "A recording is no longer lost if the mixer is unplugged in the middle of it", "The menu next to the clock follows the app's language, and the Settings page no longer jumps to the top when you change a hotkey"]
+  },
+  {
     "v": "1.11.2",
     "ar": ["خفض الأغنية وقت الكلام: ما عاد يحسب الأغنية نفسها كلام، فتنخفض لما يتكلم اللي معك وترجع لما تسكتون"],
     "en": ["Lower the song while talking: the song itself no longer counts as talk, so it goes low when the people with you talk and comes back when everyone is quiet"]

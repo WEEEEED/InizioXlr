@@ -490,7 +490,7 @@ fn app(hidden: bool, updated: bool) {
                 }
                 Ev::Picked(i, p) => {
                     if let Some(p) = p {
-                        u.sb_import(i, &p);
+                        u.sb_import(i, p);
                     }
                 }
                 Ev::Dir(p) => {
@@ -762,6 +762,7 @@ impl Ui {
                         let _ = self.tx.send(Msg::Ui(json!({"t": "cfgdev", "takeover": self.cfg.takeover, "step": self.cfg.step})));
                     }
                     "anim" => self.light(),
+                    "lang" => self.tray(),
                     "theme" => {
                         let _ = self.w.set_background_color(Some(back(&self.cfg)));
                     }
@@ -884,9 +885,10 @@ impl Ui {
             "sbdrop" => {
                 let i = m["i"].as_u64().unwrap_or(0) as usize;
                 let list = std::mem::take(&mut self.dropped);
-                if let Some(p) = list.iter().find(|p| sound_ext(p)) {
+                let any = !list.is_empty();
+                if let Some(p) = list.into_iter().find(|p| sound_ext(p)) {
                     self.sb_import(i, p);
-                } else if !list.is_empty() {
+                } else if any {
                     self.js("TOAST('sb_bad')");
                 }
             }
@@ -1025,14 +1027,17 @@ impl Ui {
             self.osd_wait = Some(s);
         }
     }
-    /// ينسخ ملف الصوت لمجلد البرنامج ويحطه في الخانة
-    fn sb_import(&mut self, i: usize, src: &std::path::Path) {
-        match import_sound(src) {
+    /// ينسخ ملف الصوت لمجلد البرنامج ويحطه في الخانة. لحاله، عشان ملف كبير ما يوقف النافذة
+    fn sb_import(&self, i: usize, src: std::path::PathBuf) {
+        let (tx, px) = (self.tx.clone(), self.px.clone());
+        std::thread::spawn(move || match import_sound(&src) {
             Some((file, name)) => {
-                let _ = self.tx.send(Msg::Ui(json!({"t": "sbfile", "i": i, "file": file, "name": name})));
+                let _ = tx.send(Msg::Ui(json!({"t": "sbfile", "i": i, "file": file, "name": name})));
             }
-            None => self.js("TOAST('sb_bad')"),
-        }
+            None => {
+                let _ = px.send_event(Ev::Js("TOAST('sb_bad')".into()));
+            }
+        });
     }
     fn tray(&mut self) {
         use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -1040,12 +1045,18 @@ impl Ui {
         let ar = self.cfg.lang != "en";
         let l = |a: &'static str, e: &'static str| if ar { a } else { e };
         let m = Menu::new();
-        let c = CheckMenuItem::with_id("cough", l("كتم المايك", "Mute mic"), true, false, None);
+        let c = CheckMenuItem::with_id("cough", l("كتم المايك", "Mute mic"), true, self.mic_muted, None);
         let _ = m.append(&MenuItem::with_id("open", l("افتح InizioXlr", "Open InizioXlr"), true, None));
         let _ = m.append(&PredefinedMenuItem::separator());
         let _ = m.append(&c);
         let _ = m.append(&PredefinedMenuItem::separator());
         let _ = m.append(&MenuItem::with_id("quit", l("إغلاق", "Quit"), true, None));
+        // غيّر اللغة: نفس الأيقونة وقائمتها باللغة الجديدة
+        if let Some((t, x)) = &mut self.tray {
+            t.set_menu(Some(Box::new(m)));
+            *x = c;
+            return;
+        }
         let (a, b) = (Mutex::new(self.px.clone()), Mutex::new(self.px.clone()));
         MenuEvent::set_event_handler(Some(Arc::new(move |e: MenuEvent| {
             let _ = a.lock().unwrap().send_event(Ev::Menu(e.id().0.clone()));

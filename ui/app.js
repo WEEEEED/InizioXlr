@@ -559,8 +559,12 @@ function go(p) {
     setTimeout(fin, 160);
   } else render(true, true);
 }
+let drawn = ''; // الصفحة اللي مرسومة الحين
 function render(animate, keepDeck) {
   if (!S) return;
+  // نفس الصفحة انرسمت من جديد (زر اختصار تغيّر مثلاً): يبقى مكانه وما يرجع لفوق
+  const top = drawn === page ? $('#page').scrollTop : 0;
+  drawn = page;
   binds = []; lvs = []; skey = structKey();
   buildDeck();
   const pv = $('#pv');
@@ -568,7 +572,7 @@ function render(animate, keepDeck) {
   if (!animate) n.classList.add('still');
   pv.replaceChildren(n);
   appsLook();
-  $('#page').scrollTop = 0;
+  $('#page').scrollTop = top;
   sync();
 }
 function structKey() {
@@ -2171,7 +2175,7 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); e.stopPropagation();
   const { k, action } = recState;
   if (e.code === 'Escape') return stopRec(false);
-  if (e.code === 'Backspace' || e.code === 'Delete') { post({ t: 'hk', a: action, k: '' }); C.hotkeys = { ...C.hotkeys }; delete C.hotkeys[action]; recState = null; post({ t: 'hkrec', on: false }); return; }
+  if (e.code === 'Backspace' || e.code === 'Delete') { post({ t: 'hk', a: action, k: '' }); C.hotkeys = { ...C.hotkeys }; delete C.hotkeys[action]; stopRec(true); k.classList.remove('set', 'badk'); k.textContent = t('none'); return; }
   if (/^(Control|Shift|Alt|Meta|OS)(Left|Right)?$/.test(e.code) || !e.code) return;
   const mods = [e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', e.metaKey && 'super'].filter(Boolean);
   if (!mods.length && !/^(F\d+|Media\w+|Audio\w+|Pause|ScrollLock|Insert|Numpad\w+)$/.test(e.code)) { k.textContent = t('need_mod'); k.classList.add('badk'); setTimeout(() => { k.classList.remove('badk'); if (recState) k.textContent = t('rec'); }, 1300); return; }

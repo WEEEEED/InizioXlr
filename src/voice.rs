@@ -656,6 +656,16 @@ impl Voice {
         let th = std::thread::Builder::new()
             .name("voice".into())
             .spawn(move || {
+                // تجربة بدون أي صوت (نسخة المطور بس): أول كم مرة تفشل، وبعدها كأنه شغال
+                #[cfg(debug_assertions)]
+                if let Some(n) = std::env::var("WXLR_FAKE_FX").ok().and_then(|v| v.parse::<u32>().ok()) {
+                    let bad = id <= n;
+                    let _ = tx.send(Msg::Fx(id, bad.then(|| "fake".into())));
+                    while !bad && !s2.load(Ordering::SeqCst) {
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                    return;
+                }
                 let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { stream(id, &s2, &f2, &p2, &tx) }));
                 let why = match r {
                     Ok(Ok(())) => String::new(),

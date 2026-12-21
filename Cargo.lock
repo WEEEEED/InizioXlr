@@ -1069,7 +1069,7 @@ dependencies = [
 
 [[package]]
 name = "inizioxlr"
-version = "1.11.2"
+version = "1.11.3"
 dependencies = [
  "cc",
  "embed-resource",
@@ -1080,6 +1080,7 @@ dependencies = [
  "tao",
  "tray-icon",
  "windows",
+ "windows-core",
  "winreg 0.55.0",
  "wry",
 ]

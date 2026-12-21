@@ -200,10 +200,18 @@ impl Line {
         Ok(true)
     }
     unsafe fn put(&mut self, g: f32) -> windows::core::Result<()> {
-        self.g = g;
+        // بعد ما ينجح بس: لو راحت القناة بآخر خطوة وهي راجعة، تبقى محسوبة موطية
         self.vol.SetMasterVolumeLevel((self.base + g).max(self.low), std::ptr::null())?;
+        self.g = g;
         self.last = self.vol.GetMasterVolumeLevel()?;
         Ok(())
+    }
+}
+
+/// القناة راحت: لو كانت موطية يبقى مستواها الأصلي محفوظ لين ترجع
+fn leave(l: &mut Option<Line>, back: &mut Kept) {
+    if let Some(x) = l.take().filter(|x| x.g != 0.0) {
+        back.insert(x.id, x.base);
     }
 }
 
@@ -360,6 +368,8 @@ unsafe fn run(en: &IMMDeviceEnumerator, s: &Shared, tx: &Sender<Msg>) {
                 match l.as_mut().map(|x| x.look()) {
                     Some(Ok(c)) => new |= c,
                     _ => {
+                        // راحت وهي واطية: مستواها الأصلي ينحفظ أول، وإلا ترجع ونحسب الواطي هو الأصلي
+                        leave(l, &mut back);
                         *l = Line::open(en, n, &mut back);
                         new |= l.is_some();
                     }
@@ -404,8 +414,7 @@ unsafe fn run(en: &IMMDeviceEnumerator, s: &Shared, tx: &Sender<Msg>) {
             // القناة راحت (انفصل الجهاز): مستواها محفوظ ويرجع معها
             let r = x.look().and_then(|_| x.put(step(x.g, want, dt)));
             if r.is_err() {
-                back.insert(x.id.clone(), x.base);
-                *l = None;
+                leave(l, &mut back);
             }
         }
         std::thread::sleep(Duration::from_millis(if moving { 10 } else { 30 }));
@@ -449,6 +458,70 @@ pub fn mend() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::core::{implement, BOOL, GUID};
+    use windows::Win32::Media::Audio::Endpoints::*;
+
+    /// قناة وهمية: مستوى، وهل الجهاز موصول
+    #[implement(IAudioEndpointVolume)]
+    struct Pretend(Arc<(AtomicU32, AtomicBool)>);
+    impl Pretend_Impl {
+        fn up(&self) -> windows::core::Result<()> {
+            if self.0 .1.load(Ordering::SeqCst) { Ok(()) } else { Err(windows::Win32::Foundation::E_FAIL.into()) }
+        }
+    }
+    impl IAudioEndpointVolume_Impl for Pretend_Impl {
+        fn RegisterControlChangeNotify(&self, _: windows::core::Ref<IAudioEndpointVolumeCallback>) -> windows::core::Result<()> { Ok(()) }
+        fn UnregisterControlChangeNotify(&self, _: windows::core::Ref<IAudioEndpointVolumeCallback>) -> windows::core::Result<()> { Ok(()) }
+        fn GetChannelCount(&self) -> windows::core::Result<u32> { Ok(2) }
+        fn SetMasterVolumeLevel(&self, v: f32, _: *const GUID) -> windows::core::Result<()> {
+            self.up().map(|_| self.0 .0.store(v.to_bits(), Ordering::SeqCst))
+        }
+        fn SetMasterVolumeLevelScalar(&self, _: f32, _: *const GUID) -> windows::core::Result<()> { Ok(()) }
+        fn GetMasterVolumeLevel(&self) -> windows::core::Result<f32> {
+            self.up().map(|_| f32::from_bits(self.0 .0.load(Ordering::SeqCst)))
+        }
+        fn GetMasterVolumeLevelScalar(&self) -> windows::core::Result<f32> { Ok(1.0) }
+        fn SetChannelVolumeLevel(&self, _: u32, _: f32, _: *const GUID) -> windows::core::Result<()> { Ok(()) }
+        fn SetChannelVolumeLevelScalar(&self, _: u32, _: f32, _: *const GUID) -> windows::core::Result<()> { Ok(()) }
+        fn GetChannelVolumeLevel(&self, _: u32) -> windows::core::Result<f32> { Ok(0.0) }
+        fn GetChannelVolumeLevelScalar(&self, _: u32) -> windows::core::Result<f32> { Ok(1.0) }
+        fn SetMute(&self, _: BOOL, _: *const GUID) -> windows::core::Result<()> { Ok(()) }
+        fn GetMute(&self) -> windows::core::Result<BOOL> { Ok(false.into()) }
+        fn GetVolumeStepInfo(&self, _: *mut u32, _: *mut u32) -> windows::core::Result<()> { Ok(()) }
+        fn VolumeStepUp(&self, _: *const GUID) -> windows::core::Result<()> { Ok(()) }
+        fn VolumeStepDown(&self, _: *const GUID) -> windows::core::Result<()> { Ok(()) }
+        fn QueryHardwareSupport(&self) -> windows::core::Result<u32> { Ok(0) }
+        fn GetVolumeRange(&self, _: *mut f32, _: *mut f32, _: *mut f32) -> windows::core::Result<()> { Ok(()) }
+    }
+    /// انفصل الجهاز والأغنية واطية: مستواها الأصلي محفوظ، في أي لحظة انفصل. وقناة ما وطيناها ما نحفظ لها شي
+    #[test]
+    fn unplugged_while_low() {
+        let hw = Arc::new((AtomicU32::new((-6f32).to_bits()), AtomicBool::new(true)));
+        let line = || Some(Line { id: "m".into(), vol: Pretend(hw.clone()).into(), base: -6.0, last: -6.0, g: 0.0, low: -96.0 });
+        let plug = |on| hw.1.store(on, Ordering::SeqCst);
+        unsafe {
+            // ثابتة وهي واطية
+            let (mut l, mut back) = (line(), Kept::new());
+            l.as_mut().unwrap().put(DEPTH).unwrap();
+            plug(false);
+            assert!(l.as_mut().unwrap().look().is_err());
+            leave(&mut l, &mut back);
+            assert!(l.is_none() && back.get("m") == Some(&-6.0));
+            // بآخر خطوة وهي راجعة
+            plug(true);
+            hw.0.store((-6f32).to_bits(), Ordering::SeqCst);
+            let (mut l, mut back) = (line(), Kept::new());
+            l.as_mut().unwrap().put(-1.0).unwrap();
+            plug(false);
+            assert!(l.as_mut().unwrap().put(0.0).is_err());
+            leave(&mut l, &mut back);
+            assert_eq!(back.get("m"), Some(&-6.0));
+            // ما وطيناها
+            let (mut l, mut back) = (line(), Kept::new());
+            leave(&mut l, &mut back);
+            assert!(l.is_none() && back.is_empty());
+        }
+    }
     const DT: f32 = 0.031;
     /// يمشّي أصوات على الأذن، ويرجع كم من الوقت الأغنية واطية (نفس انتظار البرنامج)، ومتى وطت أول مرة
     fn low(mut hear: impl FnMut(f32, bool) -> bool, secs: f32, f: impl FnMut(f32) -> f32) -> (f32, Option<f32>) {

@@ -14,9 +14,11 @@ fn me() -> PathBuf {
 
 /// النسخة الجديدة لو فيه وحدة: رقمها أعلى، وبصمتها غير بصمة الملف هذا
 pub fn look() -> Option<Value> {
-    let n = net::newest()?;
+    fresh(&net::newest()?)
+}
+fn fresh(n: &Value) -> Option<Value> {
     let same = || fs::read(me()).is_ok_and(|b| n["sha256"].as_str().is_some_and(|s| s.eq_ignore_ascii_case(&net::sha256(&b))));
-    (net::newer(n["version"].as_str()?, VER) && !same()).then(|| shaped(&n))
+    (net::newer(n["version"].as_str()?, VER) && !same()).then(|| shaped(n))
 }
 
 /// الجديد من كل نسخة فاتت الشخص، الأحدث أول
@@ -39,7 +41,7 @@ pub fn watch(px: Proxy) {
             let Some(n) = net::newest() else { continue };
             if let Some(v) = n["version"].as_str().filter(|v| *v != told && net::newer(v, VER)) {
                 told = v.into();
-                if let Some(n) = look() {
+                if let Some(n) = fresh(&n) {
                     let _ = px.send_event(Ev::New(n));
                 }
             }
@@ -153,7 +155,7 @@ fn me_new(old: &Path) -> PathBuf {
 
 /// النسخة الجديدة تنتظر القديمة تقفل (القديمة ترتب أمورها مع الجهاز أول)
 pub fn wait_old(tag: &str) {
-    for _ in 0..150 {
+    for _ in 0..400 {
         if !names::up(tag) {
             return;
         }
@@ -251,5 +253,8 @@ mod tests {
     fn only_what_was_missed() {
         let n = json!({ "version": "99.1.0", "sha256": "a", "log": [{ "v": "99.1.0", "ar": ["x"] }, { "v": "99.0.0" }, { "v": VER }, { "v": "1.0.0" }] });
         assert_eq!(shaped(&n)["log"].as_array().unwrap().len(), 2);
+        // نفس الجواب اللي وصل يكفي، بدون سؤال ثاني. ونسختنا نفسها ما تنحسب جديدة
+        assert_eq!(fresh(&n).unwrap()["version"], "99.1.0");
+        assert!(fresh(&json!({ "version": VER, "sha256": "a" })).is_none());
     }
 }
