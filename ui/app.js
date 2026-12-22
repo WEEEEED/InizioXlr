@@ -96,9 +96,9 @@ const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24">${I[n] || ''
 // ---------- النصوص ----------
 const L = {
   ar: {
-    nav: { mixer: 'الميكسر', route: 'التوجيه', mic: 'المايك', fx: 'مغيّر الصوت', sb: 'الساوند بورد', light: 'الإضاءة', settings: 'النظام' },
+    nav: { mixer: 'الميكسر', route: 'التوجيه', mic: 'المايك', fx: 'مغيّر الصوت', smp: 'السامبلر', sb: 'الساوند بورد', light: 'الإضاءة', settings: 'النظام' },
     sub_set: 'الإعدادات', sub_light: 'الإضاءة', bx_faders: 'الفيدرات', bx_channel: 'الفيدر', bx_input: 'الصوت', bx_mute: 'الكتم', bx_option: 'وش ينكتم', bx_mixer: 'الميكسر', bx_apps: 'البرامج', app_fail: 'ويندوز ما قبل النقل، جرب مرة ثانية', app_own: 'ما انتقل. خل مخرج الصوت Default من إعدادات البرنامج نفسه، أو سكره وشغله من جديد', mute_now: 'اكتم الحين',
-    hint: { sb: 'حط صوت في أي خانة وشغّله بزره من أي مكان، حتى وانت داخل لعبة', mixer: 'غيّر أي صوت بـ + و − أو الفيدر أو عجلة الماوس، واسحب أي برنامج لقناة ثانية', route: 'اضغط أي مربع عشان توديه للمخرج أو تشيله', mic: 'الصوت يمشي من اليمين: الكسب ثم البوابة ثم الكومبريسر', fx: 'اختار صوت، واضغط اسمع صوتك عشان تسمع التغيير بنفسك', light: 'اضغط على أي جزء في صورة الجهاز فوق عشان تعدل لونه', settings: 'كل التغييرات تنحفظ تلقائي' },
+    hint: { smp: 'اختار الزر ووظيفته، وحط عليه صوت أو أكثر. تقدر تسحب الملفات للصفحة', sb: 'حط صوت في أي خانة وشغّله بزره من أي مكان، حتى وانت داخل لعبة', mixer: 'غيّر أي صوت بـ + و − أو الفيدر أو عجلة الماوس، واسحب أي برنامج لقناة ثانية', route: 'اضغط أي مربع عشان توديه للمخرج أو تشيله', mic: 'الصوت يمشي من اليمين: الكسب ثم البوابة ثم الكومبريسر', fx: 'اختار صوت، واضغط اسمع صوتك عشان تسمع التغيير بنفسك', light: 'اضغط على أي جزء في صورة الجهاز فوق عشان تعدل لونه', settings: 'كل التغييرات تنحفظ تلقائي' },
     ch: ['المايك', 'لاين إن', 'الكونسول', 'النظام', 'اللعبة', 'الشات', 'السامبل', 'الموسيقى', 'السماعات', 'مراقبة المايك', 'لاين أوت'],
     outs: ['السماعات', 'الستريم', 'شات مايك', 'السامبلر', 'لاين أوت', 'الستريم 2'],
     inputs: 'المداخل', outputs: 'المخارج', faders_row: 'الفيدرات في الجهاز', to_fader: 'على فيدر', on_fader: 'فيدر',
@@ -137,6 +137,15 @@ const L = {
     fx: 'مغيّر الصوت', fx_wait: 'يشغّل...', fx_live_n: 'صوتك يطلع متغير للستريم والشات والسماعات', fx_off_n: 'صوتك الأصلي يطلع عادي، اختار صوت عشان يشتغل', fx_wait_n: 'يجهز قناة Sample في الجهاز',
     discord: 'سيرفرنا في ديسكورد', songs: 'والأغاني بعد', songs_n: 'اللي شغّال في Music و System يتغيّر مع صوتك، لك ولكل اللي توصله لهم من التوجيه', songs_live: 'صوتك والأغاني يطلعون متغيرين مع بعض', songs_busy: 'فيه برامج شغالة على Game و Music و System مع بعض. أول ما توقف وحدة منها تتغير الأغاني لحالها', songs_err: 'الأغاني ما تغيرت للحين، يحاول مرة ثانية لحاله',
     fx_err: { nosample: 'ما لقيت قنوات صوت المكسر في ويندوز. شبك الجهاز من جديد، ولو ما ضبط ثبّت تعريف GoXLR', enable: 'ويندوز ما شغّل قناة Sample. افتح إعدادات الصوت وشغّلها من قائمة التسجيل والتشغيل', stall: 'وقف الصوت فجأة، جرب مرة ثانية', fail: 'ما اشتغل، جرب مرة ثانية' },
+    smp: {
+      box: 'المجموعة', bank: 'المجموعة', bank_n: 'ثلاث مجموعات، في كل وحدة أربع أصوات: المجموع 12 زر', btn: 'الزر', btn_n: 'الزر اللي تشتغل عليه الحين في جهازك',
+      fn: 'الوظيفة', fn_n: 'كيف يشتغل الصوت لما تضغط الزر', ord: 'الترتيب', ord_n: 'ترتيب التشغيل لو على الزر أكثر من صوت',
+      fns: [['شغّل التالي', 'اضغط عشان يشتغل، واضغط مرة ثانية عشان يبدأ من أول. ولو على الزر أكثر من صوت، كل ضغطة تشغّل اللي بعده'], ['شغّل ووقّف', 'اضغط عشان يشتغل، واضغط مرة ثانية عشان يوقف ويرجع لبدايته'], ['شغّل ويخفت', 'اضغط عشان يشتغل، واضغط مرة ثانية عشان ينزل صوته شوي شوي لين يختفي'], ['يوقف لما تتركه', 'امسك الزر عشان يشتغل، واتركه عشان يوقف'], ['يخفت لما تتركه', 'امسك الزر عشان يشتغل، واتركه عشان ينزل صوته شوي شوي'], ['يعيد نفسه', 'اضغط عشان يشتغل ويعيد نفسه، واضغط مرة ثانية عشان يوقف']],
+      ords: [['بالترتيب', 'أصوات الزر تشتغل ورا بعض بالترتيب'], ['عشوائي', 'أصوات الزر تشتغل عشوائي']],
+      smp: 'السامبلر', list: 'الأصوات', list_n: 'الأصوات اللي على الزر المختار', add_n: 'ضيف صوت أو أكثر، أو اسحب الملفات هنا', empty: 'ضيف صوت أو اسحبه هنا', wave: 'الموجة', wave_n: 'رسمة الصوت المختار', del_n: 'شيل الصوت المختار من الزر'
+    },
+    smp_play: 'شغّل الصوت المختار', wave_n: 'اسحب الطرفين عشان تختار من وين يبدأ الصوت ووين يوقف', sb_more: '# أصوات', sb_more2: 'صوتين',
+    mfull: 'ثبّت مستوى ويندوز على 100', mfull_n: 'برامج المكالمات تنزّل مستوى المايك في ويندوز لحالها لما يعلى صوتك. وهو شغال يبقى على 100 دايم',
     bx_pads: 'الأزرار', bx_rec: 'التسجيل', sb_key: 'الزر', sb_sound: 'الصوت', sb_gain: 'علوّه',
     sb_empty: 'فاضي', sb_pick: 'اختار ملف صوت', sb_drop: 'اختار ملف أو اسحبه هنا', sb_add: 'خانة جديدة', sb_del: 'احذف آخر خانة', sb_clear: 'شيل الصوت',
     sb_stopall: 'وقّف الكل', sb_play: 'شغّل', sb_stop: 'وقّف', sb_vol: 'صوت الأزرار', sb_load: 'يجهز...', sb_bad: 'ما قدرت أقرأ هذا الملف', sb_s: 'ث',
@@ -186,10 +195,10 @@ const L = {
     }
   },
   en: {
-    nav: { mixer: 'Mixer', route: 'Routing', mic: 'Mic', fx: 'Voice Changer', sb: 'Soundboard', light: 'Lighting', settings: 'System' },
+    nav: { mixer: 'Mixer', route: 'Routing', mic: 'Mic', fx: 'Voice Changer', smp: 'Sampler', sb: 'Soundboard', light: 'Lighting', settings: 'System' },
     chs: ['Mic', 'Line In', 'Console', 'System', 'Game', 'Chat', 'Sample', 'Music', 'Phones', 'Mic Mon', 'Line Out'],
     sub_set: 'Settings', sub_light: 'Lighting', bx_faders: 'Faders', bx_channel: 'Channel', bx_input: 'Input', bx_mute: 'Mute', bx_option: 'Option', bx_mixer: 'Mixer', bx_apps: 'Apps', app_fail: 'Windows did not accept the move, try again', app_own: 'It did not move. Set its sound output to Default in its own settings, or restart it', mute_now: 'Mute now',
-    hint: { sb: 'Put a sound in any slot and play it with its key from anywhere, even inside a game', mixer: 'Change any sound with + and −, the fader or the wheel, and drag an app to another channel', route: 'Click a square to send a source to that output or take it off', mic: 'Sound flows left to right: gain, gate, then compressor', fx: 'Pick a voice, then press Hear yourself to hear the change', light: 'Click any part of the device picture above to change its colour', settings: 'Everything saves on its own' },
+    hint: { smp: 'Pick a button and how it plays, and put one or more samples on it. You can drop files on the page', sb: 'Put a sound in any slot and play it with its key from anywhere, even inside a game', mixer: 'Change any sound with + and −, the fader or the wheel, and drag an app to another channel', route: 'Click a square to send a source to that output or take it off', mic: 'Sound flows left to right: gain, gate, then compressor', fx: 'Pick a voice, then press Hear yourself to hear the change', light: 'Click any part of the device picture above to change its colour', settings: 'Everything saves on its own' },
     ch: ['Mic', 'Line In', 'Console', 'System', 'Game', 'Chat', 'Samples', 'Music', 'Headphones', 'Mic Monitor', 'Line Out'],
     outs: ['Headphones', 'Stream', 'Chat Mic', 'Sampler', 'Line Out', 'Stream 2'],
     inputs: 'Inputs', outputs: 'Outputs', faders_row: 'Device faders', to_fader: 'To fader', on_fader: 'Fader',
@@ -228,6 +237,15 @@ const L = {
     fx: 'Voice changer', fx_wait: 'Starting...', fx_live_n: 'Your changed voice goes to stream, chat and headphones', fx_off_n: 'Your normal voice goes out. Pick a voice to start', fx_wait_n: 'Getting the Sample channel ready',
     discord: 'Our Discord server', songs: 'Songs too', songs_n: 'Whatever plays on Music and System changes with your voice, for you and for everyone you send it to in Routing', songs_live: 'Your changed voice and the songs go out together', songs_busy: 'Programs are playing on Game, Music and System all at once. As soon as one of them stops, the songs change by themselves', songs_err: 'The songs are not changed yet, trying again by itself',
     fx_err: { nosample: 'Windows does not show the GoXLR sound channels. Plug the device in again, and if that does not help install the GoXLR driver', enable: 'Windows did not turn on the Sample channel. Turn it on in the sound settings, under playback and recording', stall: 'The sound stopped, try again', fail: 'Did not start, try again' },
+    smp: {
+      box: 'Bank', bank: 'Bank', bank_n: 'Three banks of four samples each: 12 in total', btn: 'Button', btn_n: "The button on your device you're working on now",
+      fn: 'Function', fn_n: 'How the sample plays when you press the button', ord: 'Play order', ord_n: 'The order a stack of samples plays in',
+      fns: [['Play-Next', 'Press to play, press again to start over. In a stack, pressing starts the next sample'], ['Play-Stop', 'Press to play, press again to stop and go back to the beginning'], ['Play-Fade', 'Press to play, press again to fade out slowly'], ['Stop On Release', 'Hold the button to play, release it to stop'], ['Fade On Release', 'Hold the button to play, release it to fade out'], ['Loop', 'Press to play over and over, press again to stop']],
+      ords: [['Sequential', 'Plays the stack in order'], ['Random', 'Plays the stack in random order']],
+      smp: 'Sampler', list: 'Samples', list_n: 'The samples on the selected button', add_n: 'Add one or more samples, or drag files here', empty: 'Add a sample or drop it here', wave: 'Waveform', wave_n: 'The waveform of the selected sample', del_n: 'Remove the selected sample from the button'
+    },
+    smp_play: 'Play the selected sample', wave_n: 'Drag the two edges to choose where the sound starts and where it ends', sb_more: '# sounds', sb_more2: '2 sounds',
+    mfull: 'Keep the Windows level at 100', mfull_n: 'Call apps lower the mic level in Windows by themselves when you get loud. While this is on it always stays at 100',
     bx_pads: 'Buttons', bx_rec: 'Record', sb_key: 'Key', sb_sound: 'Sound', sb_gain: 'Level',
     sb_empty: 'Empty', sb_pick: 'Choose a sound file', sb_drop: 'Choose a file or drop it here', sb_add: 'New slot', sb_del: 'Remove last slot', sb_clear: 'Remove sound',
     sb_stopall: 'Stop all', sb_play: 'Play', sb_stop: 'Stop', sb_vol: 'Button volume', sb_load: 'Loading...', sb_bad: "Couldn't read this file", sb_s: 's',
@@ -428,7 +446,8 @@ function exPress(i) {
   else if (i === 17) post({ t: 'hw', k: 'clear' });
   else {
     const s = padSlot(i - 13);
-    post((S.sb.slots[s] || {}).file || S.clr ? { t: 'hw', k: 'pad', v: i - 13 } : { t: 'sbpick', i: s });
+    if (page === 'smp') PADN(i - 13);
+    post((S.sb.slots[s] || {}).file || S.clr ? { t: 'hw', k: 'pad', v: i - 13 } : { t: 'sbpick', i: s, more: true });
   }
   syncSoon();
 }
@@ -499,7 +518,8 @@ function lightBase() {
 function hex2hsv(hh) { const [r, g, b] = hx(hh).map(x => x / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0; if (d) { h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; } return [h, mx ? d / mx : 0, mx]; }
 
 // ---------- الهيكل ----------
-const NAV = [['mic', 'mic'], ['mixer', 'mixer'], ['fx', 'fx'], ['sb', 'sb'], ['light', 'light'], ['route', 'route'], ['settings', 'gear']];
+// صفحة السامبلر للمكسر الكبير بس
+const NAV = [['mic', 'mic'], ['mixer', 'mixer'], ['fx', 'fx'], ['smp', 'pads'], ['sb', 'sb'], ['light', 'light'], ['route', 'route'], ['settings', 'gear']];
 const tabOf = p => p;
 function shell() {
   const top = $('#top');
@@ -523,7 +543,7 @@ function shell() {
   top.ondblclick = e => { if (!e.target.closest('button,.tsw')) post({ t: 'win', a: 'max' }); };
   $$('#edges i').forEach(i => i.onmousedown = e => { if (e.button === 0) post({ t: 'win', a: i.dataset.d }); });
   const tabs = $('#tabs');
-  tabs.innerHTML = '<i id="tabi"></i>' + NAV.map(([p, i]) => `<button class="tab" data-p="${p}">${ic(i)}<span>${esc(T().nav[p])}</span></button>`).join('') + `<div class="sp"></div><button class="dkt" id="dkt"></button>`;
+  tabs.innerHTML = '<i id="tabi"></i>' + NAV.filter(n => n[0] !== 'smp' || devFull()).map(([p, i]) => `<button class="tab" data-p="${p}">${ic(i)}<span>${esc(T().nav[p])}</span></button>`).join('') + `<div class="sp"></div><button class="dkt" id="dkt"></button>`;
   $$('.tab', tabs).forEach(b => b.onclick = () => go(b.dataset.p));
   $('#dkt').onclick = () => { const h = !document.body.classList.contains('nodeck'); store('deck', h ? '0' : '1'); const d = $('#deck'); d.classList.add('mv'); void d.offsetHeight; document.body.classList.toggle('nodeck', h); deckBtn(); setTimeout(() => d.classList.remove('mv'), 500); };
   $('#sb').innerHTML = `<div class="sst"><span class="dot"></span><span class="tx"></span></div><div class="hint"></div><div class="vr">InizioXlr</div>`;
@@ -564,6 +584,7 @@ function render(animate, keepDeck) {
   if (!S) return;
   // نفس الصفحة انرسمت من جديد (زر اختصار تغيّر مثلاً): يبقى مكانه وما يرجع لفوق
   const top = drawn === page ? $('#page').scrollTop : 0;
+  if (page === 'smp' && !(S.full && devFull())) { page = 'mixer'; tabi(); hint(); }
   drawn = page;
   binds = []; lvs = []; skey = structKey();
   buildDeck();
@@ -576,7 +597,7 @@ function render(animate, keepDeck) {
   sync();
 }
 function structKey() {
-  return JSON.stringify([page, S.faders.map(f => f.ch), S.mix2, C.lang, page === 'settings' ? [C.hotkeys, BAD] : 0, page === 'light' ? [D.anim, LT] : 0, page === 'fx' && S.full && devFull() ? dialMax(0) : 0, page === 'mic' ? S.mp.list : 0, page === 'sb' ? [S.sb.slots.map(x => x.file + '|' + x.name), C.hotkeys, BAD] : 0]);
+  return JSON.stringify([page, S.faders.map(f => f.ch), S.mix2, C.lang, page === 'settings' ? [C.hotkeys, BAD] : 0, page === 'light' ? [D.anim, LT] : 0, page === 'fx' && S.full && devFull() ? dialMax(0) : 0, page === 'mic' ? S.mp.list : 0, page === 'sb' ? [S.sb.slots.map(x => x.file + '|' + x.name + '|' + (x.more || []).length), C.hotkeys, BAD] : page === 'smp' && S.full && devFull() ? smpKey() : 0]);
 }
 
 // ---------- الثيم ----------
@@ -983,7 +1004,7 @@ function miniSvg(cur) {
 }
 // ---------- صورة الجهاز الكبير (الجوإكس إل آر الكامل) ----------
 const MINIG = { y: SL_Y, h: SL_H, m: 10 }, FULLG = { y: 250, h: 285, m: 22 };
-let lastFull = false;
+let lastFull = /[#&]at=smp\b/.test(location.hash); // آخر صفحة كانت السامبلر = مكسر كبير
 function devFull() { if (D && D.conn) lastFull = D.mini === false; return lastFull; }
 const FCX = f => 125.5 + f * 113.7;
 // الدواليب في الصورة: رقمه ومكانه
@@ -1081,7 +1102,22 @@ function devSvg(holder) {
     $$('.mbg', sv).forEach(g => muteHold(g, +g.dataset.mb));
     $('.cgh', sv).onclick = toggleCough;
     // أزرار الكبير ودواليبه تشتغل من الصورة
-    $$('.xb', sv).forEach(g => g.onclick = () => exPress(+g.dataset.x));
+    $$('.xb', sv).forEach(g => {
+      const i = +g.dataset.x, p = i - 13;
+      // «يوقف لما تتركه»: يشتغل طول ما الماوس ماسكه
+      const hold = () => p >= 0 && p < 4 && !S.clr && [3, 4].includes((S.sb.slots[padSlot(p)] || {}).mode) && (S.sb.slots[padSlot(p)] || {}).file;
+      let held = false;
+      g.onpointerdown = e => {
+        if (e.button || !hold()) return;
+        held = true;
+        post({ t: 'hw', k: 'pad', v: p, h: true });
+        // الصورة ممكن تنرسم من جديد وهو ماسك، فنسمع الترك من النافذة كلها
+        const evs = ['pointerup', 'pointercancel', 'blur'], up = e => { if (e.type === 'blur' && e.target !== window) return; evs.forEach(n => removeEventListener(n, up, true)); post({ t: 'hw', k: 'padup', v: p }); };
+        evs.forEach(n => addEventListener(n, up, true));
+        if (page === 'smp') PADN(p);
+      };
+      g.onclick = () => { if (held) { held = false; return; } exPress(i); };
+    });
     $$('.dlg', sv).forEach(g => {
       const i = +g.dataset.d; let y0 = null, v0 = 0;
       g.onpointerdown = e => { if (e.button) return; y0 = e.clientY; v0 = dialGet(i); cap(g, e); };
@@ -1505,6 +1541,10 @@ function pMic() {
   const gi = () => Math.min(S.mic.kind, 2);
   $('.gw', b1).append(vs({ label: t('gain'), min: 0, max: 72, get: () => S.mic.gain[gi()], set: v => { S.mic.gain[gi()] = v; micSet('gain', v); }, fmt: v => v + ' dB' }), micMeter(false, true));
   c1.append(b1, el(`<p class="pn">${esc(t('gain_n'))}</p>`));
+  // مستوى المايك في ويندوز: برامج المكالمات تنزّله لحالها لما يعلى الصوت
+  const fl = el(`<label class="mfl" title="${esc(t('mfull_n'))}"><span>${esc(t('mfull'))}</span></label>`);
+  fl.appendChild(swt(() => S.mic_full !== false, v => { S.mic_full = v; post({ t: 'micfull', v }); sync(); }));
+  c1.append(fl);
   // البوابة
   const c2 = panel('gate', t('gate'));
   c2.classList.add('mp');
@@ -1734,72 +1774,91 @@ const secs = v => (v >= 10 ? Math.round(v) : v.toFixed(1)) + ' ' + t('sb_s');
 function slotName(z, i) { return z.name || (z.file ? (z.file.startsWith('rec-') ? t('sb_recn') + ' ' + (i + 1) : z.file.replace(/\.[^.]+$/, '')) : ''); }
 // طول الصوت بعد القص
 function cutLen(z, len) { const a = z.a || 0, b = z.b || 0; return Math.max(0, (b ? Math.min(b / 1000, len) : len) - Math.min(a / 1000, len)); }
-// نافذة القص: رسمة الموجة وطرفين ينسحبون
+// رسمة الموجة وطرفين ينسحبون: نافذة القص في الساوند بورد، وخانة WAVEFORM في السامبلر. الصوت k من الخانة i
 let WV = {}, trimDraw = null;
-window.WAVE = (i, w) => { WV[i] = w; if (trimDraw) trimDraw(); };
-function trimDlg(i) {
-  const z = S.sb.slots[i], len = (S.sb_len || [])[i] || 0;
-  if (!z || !z.file || len <= 0) return;
-  const MIN = Math.min(.1, len / 2), o = [z.a || 0, z.b || 0];
+window.WAVE = (i, w, k) => { WV[i + '.' + (k || 0)] = w; if (trimDraw) trimDraw(); };
+const tracks = z => z && z.file ? [z, ...(z.more || [])] : [];
+const trkLen = (i, k) => ((S.sb_lens || [])[i] || [])[k] ?? (k ? 0 : (S.sb_len || [])[i] || 0);
+// رقم التشغيلة لو الصوت شغال الحين، وإلا صفر
+let trkT0 = {}; // متى بدت كل تشغيلة، عشان خط الموجة يبقى صح لو انرسمت الصفحة من جديد
+const trkOn = (i, k) => ((S.sb_trk || []).find(x => x[0] === i && x[1] === k) || [])[3] || 0;
+function waveBox(i, k, ply, label) {
+  const z = tracks(S.sb.slots[i])[k], len = trkLen(i, k), MIN = Math.min(.1, len / 2);
   let a = Math.min((z.a || 0) / 1000, len - MIN), b = z.b ? Math.min(z.b / 1000, len) : len;
   if (b - a < MIN) { a = 0; b = len; }
   const tm = v => { const m = Math.floor(v / 60); return m + ':' + (v - m * 60).toFixed(2).padStart(5, '0'); };
-  const body = el(`<div class="trw"><div class="twv"><canvas></canvas><i class="sh l"></i><i class="sh r"></i><i class="hd a"></i><i class="hd b"></i><i class="hp"></i></div><div class="trl"><span class="ta"></span><b dir="auto"></b><span class="te"></span></div><div class="trb"><button class="btn sm ply"></button><button class="btn sm all">${esc(t('trim_all'))}</button><span class="sp"></span><button class="btn sm fil">${ic('folder')}${esc(t('trim_file'))}</button></div></div>`);
-  const wv = $('.twv', body), cv = $('canvas', body), ply = $('.ply', body);
-  const msg = () => ({ t: 'sbtrim', i, a: Math.round(a * 1000), b: b >= len - .005 ? 0 : Math.round(b * 1000) });
+  const wv = el('<div class="twv"><canvas></canvas><i class="sh l"></i><i class="sh r"></i><i class="hd a"></i><i class="hd b"></i><i class="hp"></i></div>');
+  const tl = el('<div class="trl"><span class="ta"></span><b dir="auto"></b><span class="te"></span></div>'), cv = $('canvas', wv);
+  wv.title = t('wave_n');
+  const msg = () => ({ t: 'sbtrim', i, k, a: Math.round(a * 1000), b: b >= len - .005 ? 0 : Math.round(b * 1000) });
   const draw = () => {
-    const w = WV[i] || [], r = wv.getBoundingClientRect(), d = devicePixelRatio || 1;
+    const w = WV[i + '.' + k] || [], r = wv.getBoundingClientRect(), d = devicePixelRatio || 1;
     if (!r.width) return;
     cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
     const g = cv.getContext('2d'), cs = getComputedStyle(document.body), n = Math.floor(cv.width / (3 * d)), H = cv.height;
-    for (let k = 0; k < n; k++) {
-      const x0 = Math.floor(k * w.length / n), x1 = Math.max(x0 + 1, Math.floor((k + 1) * w.length / n));
+    for (let q = 0; q < n; q++) {
+      const x0 = Math.floor(q * w.length / n), x1 = Math.max(x0 + 1, Math.floor((q + 1) * w.length / n));
       let p = 0; for (let j = x0; j < x1; j++) p = Math.max(p, w[j] || 0);
-      const h = Math.max(2 * d, p / 255 * (H - 8 * d)), tt = (k + .5) / n * len;
+      const h = Math.max(2 * d, p / 255 * (H - 8 * d)), tt = (q + .5) / n * len;
       g.fillStyle = cs.getPropertyValue(tt >= a && tt <= b ? '--acc' : '--tx3'); g.globalAlpha = tt >= a && tt <= b ? 1 : .45;
-      g.fillRect(k * 3 * d, (H - h) / 2, 2 * d, h);
+      g.fillRect(q * 3 * d, (H - h) / 2, 2 * d, h);
     }
   };
   const paint = () => {
     const pa = a / len * 100, pb = b / len * 100;
-    $('.hd.a', body).style.left = pa + '%'; $('.hd.b', body).style.left = pb + '%';
-    $('.sh.l', body).style.width = pa + '%'; $('.sh.r', body).style.width = (100 - pb) + '%';
-    $('.ta', body).textContent = tm(a); $('.te', body).textContent = tm(b); $('.trl b', body).textContent = secs(b - a);
+    $('.hd.a', wv).style.left = pa + '%'; $('.hd.b', wv).style.left = pb + '%';
+    $('.sh.l', wv).style.width = pa + '%'; $('.sh.r', wv).style.width = (100 - pb) + '%';
+    $('.ta', tl).textContent = tm(a); $('.te', tl).textContent = tm(b); $('b', tl).textContent = secs(b - a);
     draw();
   };
+  const put = (x, y) => { a = x; b = y; const m = msg(); Object.assign(z, { a: m.a, b: m.b }); paint(); return m; };
   wv.onpointerdown = e => {
-    const fr = ev => { const r = wv.getBoundingClientRect(); return Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * len; };
+    if (e.button) return;
+    const fr = ev => { const r = wv.getBoundingClientRect(); return clamp((ev.clientX - r.left) / r.width, 0, 1) * len; };
     const x = fr(e), end = Math.abs(x - b) < Math.abs(x - a) || (x > b);
-    const mv = ev => { const v = fr(ev); if (end) b = Math.max(v, a + MIN); else a = Math.min(v, b - MIN); paint(); later('sbtrim' + i, msg()); };
+    const mv = ev => { const v = fr(ev); later('sbtrim' + i + '.' + k, end ? put(a, Math.max(v, a + MIN)) : put(Math.min(v, b - MIN), b)); };
     cap(wv, e); mv(e);
     wv.onpointermove = mv;
     wv.onpointerup = wv.onpointercancel = () => { wv.onpointermove = wv.onpointerup = wv.onpointercancel = null; };
   };
-  ply.onclick = () => post({ t: 'sbplay', i });
-  $('.all', body).onclick = () => { a = 0; b = len; paint(); post(msg()); };
+  trimDraw = paint;
+  if (MOCK) WAVE(i, Array.from({ length: 600 }, (_, q) => 40 + Math.abs(Math.sin(q / (9 + k * 4)) * Math.sin(q / 47)) * 200), k);
+  else if (!WV[i + '.' + k] || !WV[i + '.' + k].length) post({ t: 'sbwave', i, k });
+  requestAnimationFrame(paint);
+  // خط يمشي مع الصوت وهو شغال
+  let on = 0;
+  const tick = () => {
+    if (!wv.isConnected) { if (trimDraw === paint) trimDraw = null; return; }
+    const now = trkOn(i, k), hp = $('.hp', wv);
+    on = now;
+    const q = on ? 'stop' : 'play';
+    if (ply.dataset.k !== q) { ply.dataset.k = q; ply.innerHTML = ic(q) + (label ? esc(t(on ? 'sb_stop' : 'sb_play')) : ''); if (!label) ply.title = t(on ? 'sb_stop' : 'smp_play'); }
+    hp.style.display = on ? '' : 'none';
+    if (on) { let p = (performance.now() - (trkT0[on] || performance.now())) / 1000; if (S.sb.slots[i] && S.sb.slots[i].mode === 5) p %= b - a; hp.style.left = Math.min(100, (a + p) / len * 100) + '%'; }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  ply.onclick = () => post({ t: 'sbtry', i, k });
+  return { wv, tl, all: () => post(put(0, len)) };
+}
+// صوت جديد في نفس المكان = موجة جديدة
+const waveKey = {};
+function waveFresh(i, k, f) { const q = i + '.' + k; if (waveKey[q] !== f) { waveKey[q] = f; delete WV[q]; } }
+function trimDlg(i) {
+  const z = S.sb.slots[i], len = (S.sb_len || [])[i] || 0;
+  if (!z || !z.file || len <= 0) return;
+  const o = [z.a || 0, z.b || 0];
+  waveFresh(i, 0, z.file);
+  const ply = el('<button class="btn sm ply"></button>'), w = waveBox(i, 0, ply, true);
+  const body = el(`<div class="trw"><div class="trb"><button class="btn sm all">${esc(t('trim_all'))}</button><span class="sp"></span><button class="btn sm fil">${ic('folder')}${esc(t('trim_file'))}</button></div></div>`);
+  body.prepend(w.wv, w.tl); $('.trb', body).prepend(ply);
+  $('.all', body).onclick = w.all;
   $('.fil', body).onclick = () => post({ t: 'sbopen', f: z.file });
-  const back = () => post({ t: 'sbtrim', i, a: o[0], b: o[1] });
+  const back = () => post({ t: 'sbtrim', i, k: 0, a: o[0], b: o[1] });
   mpDlg(t('sb_trim') + ' \u00b7 ' + slotName(z, i), t('trim_n'), [[t('mp_x'), back], [t('mp_ok'), null, true]], body);
   const dl = $('#mpd'), kd = dl.onkeydown;
   dl.classList.add('trm');
   dl.onkeydown = e => { if (e.key === 'Escape') back(); if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); ply.click(); } kd(e); };
-  trimDraw = paint; paint();
-  if (MOCK) WAVE(i, Array.from({ length: 600 }, (_, k) => 40 + Math.abs(Math.sin(k / 9) * Math.sin(k / 47)) * 200));
-  else post({ t: 'sbwave', i });
-  // خط يمشي مع الصوت وهو شغال
-  let on = false, t0 = 0;
-  const tick = () => {
-    if (!dl.isConnected) { if (trimDraw === paint) trimDraw = null; return; }
-    const now = (S.sb_play || []).includes(i), hp = $('.hp', body);
-    if (now && !on) t0 = performance.now() - a * 1000;
-    on = now;
-    const k = on ? 'stop' : 'play';
-    if (ply.dataset.k !== k) { ply.dataset.k = k; ply.innerHTML = ic(k) + esc(t(on ? 'sb_stop' : 'sb_play')); }
-    hp.style.display = on ? '' : 'none';
-    if (on) hp.style.left = Math.min(100, (performance.now() - t0) / 10 / len) + '%';
-    requestAnimationFrame(tick);
-  };
-  tick();
 }
 function keyChip(action) {
   const b = el('<button class="key"></button>');
@@ -1860,7 +1919,7 @@ function dragSlot(n, from, name, skip, drop) {
 // يبان على طول، والبرنامج يأكده بعدها
 function sbSwap(i, j) {
   const w = a => { if (a) [a[i], a[j]] = [a[j], a[i]]; };
-  w(S.sb.slots); w(S.sb_len); S.sb_play = (S.sb_play || []).map(p => p === i ? j : p === j ? i : p);
+  w(S.sb.slots); w(S.sb_len); w(S.sb_lens); { const [x, y] = [S.sb.slots[i], S.sb.slots[j]];[x.mode, y.mode] = [y.mode, x.mode];[x.rnd, y.rnd] = [y.rnd, x.rnd]; } S.sb_play = (S.sb_play || []).map(p => p === i ? j : p === j ? i : p);
   post({ t: 'sbswap', i, to: j }); skey = structKey(); render(false, true);
   const r = $(`.sbr[data-i="${j}"]`); if (r) { r.classList.add('got'); setTimeout(() => r.classList.remove('got'), 700); }
 }
@@ -1895,7 +1954,7 @@ function pSb() {
       const k = !has ? 'plus' : on ? 'stop' : 'play';
       if (pl.dataset.k !== k) { pl.dataset.k = k; pl.innerHTML = ic(k); }
       pl.title = !has ? t('sb_pick') : on ? t('sb_stop') : t('sb_play');
-      sm.textContent = !has ? t('sb_drop') : len < 0 ? t('sb_bad') : len === 0 ? t('sb_load') : secs(cut ? cutLen(zz, len) : len);
+      sm.textContent = !has ? t('sb_drop') : len < 0 ? t('sb_bad') : len === 0 ? t('sb_load') : secs(cut ? cutLen(zz, len) : len) + ((zz.more || []).length ? ' \u00b7 ' + (zz.more.length === 1 ? t('sb_more2') : t('sb_more').replace('#', zz.more.length + 1)) : '');
     });
     list.appendChild(r);
   });
@@ -1963,6 +2022,48 @@ function pSb() {
   });
   row.append(pb, rb);
   root.appendChild(row);
+  return root;
+}
+// ---------- السامبلر: للمكسر الكبير، بنفس أقسام GoXLR App ----------
+// الأزرار هي أول 12 خانة في الساوند بورد. smP: الزر المختار، smK: الصوت المختار من أصواته
+let smP = clamp(+store('smp') || 0, 0, 3), smK = 0, smAt = '';
+const PCOR = ['M4 4h16v8h-8v8H4z', 'M4 4h16v16h-8v-8H4z', 'M4 4h8v8h8v8H4z', 'M12 4h8v16H4v-8h8z'];
+// ضغط زر في الجهاز: الصفحة تعرضه
+window.PADN = p => { if (p === smP) return; smP = p; store('smp', p); if (page === 'smp' && S && booted) { skey = structKey(); render(false, true); } };
+function smpKey() {
+  const i = padSlot(smP), v = tracks(S.sb.slots[i]);
+  if (smAt !== i + '|' + v.length) { const [j, n] = smAt.split('|').map(Number); smK = j === i && v.length > n ? v.length - 1 : j === i ? Math.min(smK, Math.max(0, v.length - 1)) : 0; smAt = i + '|' + v.length; }
+  return [S.full.bank, smP, smK, v.map(x => x.file + '|' + x.name), v[smK] ? Math.sign(trkLen(i, smK)) : 0];
+}
+function pSmp() {
+  const root = el('<div class="pg smg"></div>'), row = el('<div class="smr"></div>');
+  const i = padSlot(smP), z = S.sb.slots[i] || {}, v = tracks(z), T2 = T().smp;
+  const again = () => { skey = structKey(); render(false, true); };
+  const list = (cls, h, tip) => `<div class="sbx ${cls}"><div class="sbh" title="${esc(tip)}">${esc(h)}</div><div class="sbl"></div></div>`;
+  const li = (box, html, tip, on, f) => { const b = el(`<button class="li" title="${esc(tip)}">${html}</button>`); b.onclick = f; bind(() => b.classList.toggle('on', on())); $('.sbl', box).appendChild(b); return b; };
+  // BANK
+  const pb = el(`<div class="panel box smb"><div class="ph"><span>${esc(T2.box)}</span></div><div class="bxi">${list('bk1', T2.bank, T2.bank_n)}${list('bt1', T2.btn, T2.btn_n)}${list('fn1', T2.fn, T2.fn_n)}${list('or1', T2.ord, T2.ord_n)}</div></div>`);
+  'ABC'.split('').forEach((c, k) => li($('.bk1', pb), `<span>${c}</span>`, T2.bank_n, () => S.full.bank === k, () => { if (S.full.bank !== k) { exPress(10 + k); again(); } }));
+  T().pads.forEach((l, k) => li($('.bt1', pb), `<svg class="ic" viewBox="0 0 24 24"><path d="${PCOR[k]}"/></svg><span>${esc(l)}</span>`, T2.btn_n, () => smP === k, () => PADN(k)));
+  T2.fns.forEach(([l, n], k) => li($('.fn1', pb), `<span>${esc(l)}</span>`, n, () => (S.sb.slots[i] || {}).mode === k, () => { S.sb.slots[i].mode = k; post({ t: 'sbmode', i, v: k }); syncSoon(); }));
+  T2.ords.forEach(([l, n], k) => li($('.or1', pb), `<span>${esc(l)}</span>`, n, () => !!(S.sb.slots[i] || {}).rnd === !!k, () => { S.sb.slots[i].rnd = !!k; post({ t: 'sbrnd', i, v: !!k }); syncSoon(); }));
+  // SAMPLER
+  const ps = el(`<div class="panel box sms"><div class="ph"><span>${esc(T2.smp)}</span></div><div class="bxi"><div class="sbx sml"><div class="sbh" title="${esc(T2.list_n)}">${esc(T2.list)}<button class="sma" title="${esc(T2.add_n)}">${ic('plus')}</button></div><div class="sbl"></div></div><div class="sbx smw"><div class="sbh" title="${esc(T2.wave_n)}">${esc(T2.wave)}</div><div class="swb"></div></div></div></div>`);
+  const add = () => post({ t: 'sbpick', i, more: true });
+  $('.sma', ps).onclick = add;
+  v.forEach((x, k) => {
+    const b = li($('.sml', ps), `<span dir="auto">${esc(slotName(x, k))}</span><em></em>`, slotName(x, k), () => smK === k, () => { if (smK !== k) { smK = k; again(); } });
+    bind(() => { const l = trkLen(i, k); $('em', b).innerHTML = trkOn(i, k) ? ic('vol') : l < 0 ? ic('alert') : ''; });
+  });
+  if (!v.length) { const n = el(`<button class="sme">${ic('plus')}<span>${esc(T2.empty)}</span></button>`); n.onclick = add; $('.sml .sbl', ps).appendChild(n); }
+  const w = $('.swb', ps), x = v[smK], len = x ? trkLen(i, smK) : 0;
+  const ply = el(`<button class="smo ply" title="${esc(t('smp_play'))}">${ic('play')}</button>`), del = el(`<button class="smo" title="${esc(T2.del_n)}">${ic('trash')}</button>`);
+  if (x) del.onclick = () => post(v.length > 1 ? { t: 'sbless', i, k: smK } : { t: 'sbclear', i }); else del.disabled = true;
+  let mid = el('<div class="smm"></div>');
+  if (x && len > 0) { waveFresh(i, smK, x.file); const q = waveBox(i, smK, ply); mid.append(q.wv, q.tl); }
+  else { ply.disabled = true; mid.append(el(`<div class="twv off"><p>${esc(!x ? '' : len < 0 ? t('sb_bad') : t('sb_load'))}</p></div>`), el('<div class="trl"></div>')); }
+  w.append(ply, mid, del);
+  row.append(pb, ps); root.appendChild(row);
   return root;
 }
 // سؤال "وين تحط التسجيل؟" داخل البرنامج
@@ -2280,7 +2381,7 @@ function pSettings() {
   return root;
 }
 
-const PAGES = { mixer: pMixer, route: pRoute, mic: pMic, fx: pFx, sb: pSb, light: pLight, settings: pSettings };
+const PAGES = { mixer: pMixer, route: pRoute, mic: pMic, fx: pFx, smp: pSmp, sb: pSb, light: pLight, settings: pSettings };
 
 // ---------- من البرنامج ----------
 window.INIT = i => {
@@ -2305,6 +2406,7 @@ window.CFG = c => {
 };
 window.ST = s => {
   const first = !S; S = s;
+  trkT0 = Object.fromEntries((s.sb_trk || []).map(x => [x[3], trkT0[x[3]] || performance.now()]));
   if (s.rec_on) { if (!recT0) recT0 = Date.now() - (s.rec_ms || 0); } else recT0 = 0;
   if (!booted) return;
   const k = structKey();
@@ -2314,6 +2416,7 @@ window.ST = s => {
 };
 window.DROP = (x, y) => {
   if (!S || !S.sb) return;
+  if (page === 'smp') return post({ t: 'sbdrop', i: padSlot(smP), more: true });
   const d = devicePixelRatio || 1, e = document.elementFromPoint(x / d, y / d), r = e && e.closest('.sbr');
   let i = r ? +r.dataset.i : S.sb.slots.findIndex(z => !z.file);
   if (i < 0) i = 0;
@@ -2322,6 +2425,8 @@ window.DROP = (x, y) => {
 };
 window.DEV = d => {
   const prev = D; D = d; status(); skinPaint();
+  // تبويب السامبلر يطلع أول ما نعرف إن الجهاز كبير
+  if ($('.tab') && !!$('.tab[data-p="smp"]') !== devFull()) shell();
   if (booted && S && d.conn && prev.mini !== d.mini) { skey = structKey(); render(false, true); }
   else if (booted && S && page === 'light' && prev.anim !== d.anim) { skey = structKey(); render(false, true); }
   else sync();
@@ -2416,7 +2521,9 @@ function mock(m) {
     C.hotkeys = { 'up:headphones': 'ctrl+alt+ArrowUp', 'down:headphones': 'ctrl+alt+ArrowDown', cough: 'ctrl+alt+KeyM', 'sb:0': 'F1', 'sb:1': 'F2', 'sb:2': 'F3', 'sb:3': 'F4', 'sb:4': 'F5', sbrec: 'F6', sbback: 'F7' };
     setTimeout(() => {
       INIT({ cfg: C, ver: '1.5.0', profiles: ['Default_-_Red.goxlr', 'Stream.goxlr'], mics: ['DEFAULT (2).goxlrMicProfile'], last: 'Default_-_Red', last_mic: 'DEFAULT (2)' });
-      { const z = mockState(); if (q.get('full')) while (z.sb.slots.length < 12) z.sb.slots.push({ name: '', file: '', gain: 100 }); ST(z); }
+      { const z = mockState(); if (q.get('full')) while (z.sb.slots.length < 12) z.sb.slots.push({ name: '', file: '', gain: 100 }); z.sb.slots.forEach(x => { x.mode = 1; x.rnd = false; x.more = []; });
+        if (q.get('stack')) { Object.assign(z.sb.slots[0], { mode: +q.get('stack') - 1, a: 300, b: 1900, more: [{ name: 'طبول', file: 'drums.wav' }, { name: 'Crowd cheering at the stadium', file: 'crowd.mp3' }] }); z.sb_lens = [[2.4, 6.2, 11.4]]; z.sb_play = [0]; z.sb_trk = [[0, 0, false, 1]]; } else z.sb_trk = [];
+        ST(z); }
       DEV(q.get('dev') ? { conn: false, msg: q.get('dev') } : { conn: true, msg: 'ok', mini: !q.get('full'), serial: 'S000000000000', made: '2020-07-23', model: 'GoXLRMini', fw: '1.2.1.49', drv: '5.12.0', anim: true, mix2: false });
       if (q.get('page')) setTimeout(() => go(q.get('page')), 50);
       if (q.get('upd')) setTimeout(() => UPD({ version: '1.8.0', log: [{ v: '1.8.0', ar: ['ثيمات جديدة للمكسر الكبير', 'الساوند بورد يشتغل أسرع'], en: ['New themes for the full-size GoXLR', 'The soundboard starts faster'] }, { v: '1.7.1', ar: ['إصلاح مغيّر الصوت مع بعض التعريفات'], en: ['Voice changer fixed with some drivers'] }] }), 100);
@@ -2437,8 +2544,10 @@ function mock(m) {
   else if (m.t === 'recask') { S.ask = false; ST(S); }
   else if (m.t === 'recdrop') { S.ask = false; S.pend = null; ST(S); }
   else if (m.t === 'sbplay') { const i = S.sb_play.indexOf(m.i); if (i >= 0) S.sb_play.splice(i, 1); else S.sb_play.push(m.i); ST(S); }
-  else if (m.t === 'sbtrim') { S.sb.slots[m.i].a = m.a; S.sb.slots[m.i].b = m.b; ST(S); }
-  else if (m.t === 'sbclear') { Object.assign(S.sb.slots[m.i], { name: '', file: '', a: 0, b: 0 }); ST(S); }
+  else if (m.t === 'sbtrim') { const x = tracks(S.sb.slots[m.i])[m.k || 0]; x.a = m.a; x.b = m.b; ST(S); }
+  else if (m.t === 'sbtry') { const on = trkOn(m.i, m.k); S.sb_trk = on ? [] : [[m.i, m.k, false, Date.now()]]; S.sb_play = on ? [] : [m.i]; ST(S); }
+  else if (m.t === 'sbless') { const z = S.sb.slots[m.i], v = tracks(z).map(x => ({ name: x.name, file: x.file, a: x.a, b: x.b })); v.splice(m.k, 1); S.sb_lens[m.i].splice(m.k, 1); Object.assign(z, v[0], { more: v.slice(1) }); ST(S); }
+  else if (m.t === 'sbclear') { Object.assign(S.sb.slots[m.i], { name: '', file: '', a: 0, b: 0, more: [] }); ST(S); }
   else if (m.t === 'sbadd') { S.sb.slots.push({ name: '', file: '', gain: 100 }); ST(S); }
   else if (m.t === 'sbdel') { S.sb.slots.pop(); ST(S); }
 }

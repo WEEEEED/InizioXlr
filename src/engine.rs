@@ -1,11 +1,11 @@
 // المحرك: خيط واحد يملك الجهاز والحالة، يستقبل أوامر الواجهة وأزرار الجهاز
 use crate::full::{self, EX_BTN, EX_N, EX_POS, PITCH, X_BANK, X_CLEAR, X_FX, X_HARD, X_MEGA, X_PAD, X_ROBOT};
 use crate::goxlr::{Dev, R};
-use crate::sb::{Back, Board, Cmd, Rec, SbEv};
+use crate::sb::{self, Back, Board, Cmd, Now, Rec, SbEv};
 use crate::song::{self, Songs};
 use crate::state::*;
 use crate::voice::{Fx, Voice};
-use crate::{duck, micprof, sys, tusb, Ev, Proxy};
+use crate::{duck, level, micprof, sys, tusb, Ev, Proxy};
 use serde_json::{json, Value};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
@@ -139,8 +139,8 @@ pub struct Engine {
     rec_busy: bool,
     pend: Option<(String, f32)>,
     ask_until: Option<Instant>,
-    sb_play: Vec<usize>,
-    sb_len: Vec<f32>,
+    sb_play: Vec<Now>,
+    sb_len: Vec<Vec<f32>>, // طول كل صوت في كل خانة: 0 = يجهز، 1- = ما انقرأ
     sb_err: String,
     keys_sent: Option<(Vec<bool>, bool, bool)>,
     // المكسر الكبير
@@ -150,10 +150,12 @@ pub struct Engine {
     down: u16,
     dials: [i8; 4],
     clr: bool,                         // زر المسح مضغوط: الزر الجاي ينمسح صوته
+    held: [Option<usize>; 4],          // خانة كل زر سامبلر ماسكه الشخص (ممكن يغيّر المجموعة قبل ما يتركه)
     rec_pad: Option<(usize, Instant)>, // تسجيل على زر ماسكه
     rec_to: Option<(usize, bool)>,     // وين يروح التسجيل لما يخلص (false = انرمى)
     mics: Vec<String>,     // بروفايلات المايك في مجلد GoXLR App
     mic_file: Option<Mic>, // الضبط المحفوظ في البروفايل الشغال
+    full_mic: Option<level::Hold>, // يمسك مستوى المايك في ويندوز على 100
 }
 
 fn hexc(s: &str) -> [u8; 4] {
@@ -279,10 +281,12 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         down: 0,
         dials: [0; 4],
         clr: false,
+        held: [None; 4],
         rec_pad: None,
         rec_to: None,
         mics: vec![],
         mic_file: None,
+        full_mic: None,
     };
     e.st.full.fix();
     // «صوتي» صار هو «Chat»
@@ -296,6 +300,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
     e.prof_boot();
     e.push_state();
     e.sb_boot();
+    e.mic_hold();
     if e.st.duck.on {
         e.duck_sync();
     } else {
@@ -320,6 +325,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
                 e.board = None;
                 e.fx_stop();
                 e.duck = None;
+                e.full_mic = None;
                 e.save();
                 break;
             }
@@ -481,8 +487,10 @@ impl Engine {
         v["song_live"] = json!(self.song_live);
         v["song_err"] = json!(self.song_err);
         v["duck_low"] = json!(self.duck_low);
-        v["sb_play"] = json!(self.sb_play);
-        v["sb_len"] = json!(self.sb_len);
+        v["sb_play"] = json!(self.sb_play.iter().map(|n| n.slot).collect::<Vec<_>>());
+        v["sb_trk"] = json!(self.sb_play.iter().map(|n| (n.slot, n.track, n.fading, n.id)).collect::<Vec<_>>());
+        v["sb_len"] = json!(self.sb_len.iter().map(|l| l.first().copied().unwrap_or(0.0)).collect::<Vec<_>>());
+        v["sb_lens"] = json!(self.sb_len);
         v["sb_err"] = json!(self.sb_err);
         v["sb_dir"] = json!(Self::sb_dir().to_string_lossy());
         v["rec_on"] = json!(self.rec.is_some());
@@ -532,6 +540,9 @@ impl Engine {
         self.bleep_on = false;
         if self.rec_pad.is_some() {
             let _ = self.ex_up(X_PAD);
+        }
+        for p in 0..4 {
+            self.pad_up(p);
         }
         held
     }
@@ -953,7 +964,7 @@ impl Engine {
                         let has = self.st.sb.slots.get(s).is_some_and(|x| !x.file.is_empty());
                         if self.rec_pad.is_some_and(|r| r.0 == s) || (self.clr && has) {
                             3
-                        } else if self.sb_play.contains(&s) {
+                        } else if self.sb_play.iter().any(|n| n.slot == s) {
                             1
                         } else if has {
                             0
@@ -1003,6 +1014,7 @@ impl Engine {
             let (p, _, last, _) = official_dirs();
             if let Some(x) = (!last.is_empty()).then(|| profile_xml(&p.join(&last)).ok()).flatten() {
                 self.st.full.import(&x, false);
+                self.sb_official(&x);
             }
             self.st.full.ready = true;
             self.mark();
@@ -1011,12 +1023,7 @@ impl Engine {
         let n = self.st.sb.slots.len();
         if n < SB_PADS {
             self.st.sb.slots.resize(SB_PADS, Slot::default());
-            self.sb_len.resize(SB_PADS, 0.0);
-            if let Some(b) = &self.board {
-                for i in n..SB_PADS {
-                    b.send(Cmd::Gain(i, 1.0));
-                }
-            }
+            self.sb_len.resize(SB_PADS, vec![]);
             self.keys_update();
             self.mark();
         }
@@ -1171,11 +1178,16 @@ impl Engine {
                 self.clr = !self.clr;
                 self.buttons()
             }
-            _ => self.pad_down(i - X_PAD, true),
+            _ => {
+                // صفحة السامبلر تعرض الزر اللي ضغطه
+                self.js(format!("PADN({})", i - X_PAD));
+                self.pad_down(i - X_PAD, true, true)
+            }
         }
     }
     fn ex_up(&mut self, i: usize) -> R {
         if (X_PAD..X_CLEAR).contains(&i) {
+            self.pad_up(i - X_PAD);
             // ترك الزر: يوقف التسجيل اللي بدا من نفس الزر (اللمسة السريعة ما تنحسب)
             if let Some((s, t)) = self.rec_pad.take() {
                 self.rec_to = Some((s, t.elapsed() >= Duration::from_millis(350)));
@@ -1198,8 +1210,15 @@ impl Engine {
         }
         Ok(())
     }
-    /// زر سامبلر: فيه صوت = يشغله أو يوقفه، فاضي = يسجل طول ما أنت ماسكه
-    fn pad_down(&mut self, pad: usize, hold: bool) -> R {
+    /// ترك زر السامبلر: «يوقف لما تتركه» و«يخفت لما تتركه»
+    fn pad_up(&mut self, pad: usize) {
+        if let (Some(s), Some(b)) = (self.held[pad].take(), &self.board) {
+            b.send(Cmd::Up(s));
+        }
+    }
+    /// زر سامبلر: فيه صوت = وظيفته المختارة، فاضي = يسجل طول ما أنت ماسكه.
+    /// real: من الجهاز نفسه، hold: بيوصلنا خبر تركه
+    fn pad_down(&mut self, pad: usize, real: bool, hold: bool) -> R {
         let s = self.pad_slot(pad);
         let has = self.st.sb.slots.get(s).is_some_and(|x| !x.file.is_empty());
         if self.clr {
@@ -1208,11 +1227,9 @@ impl Engine {
                 self.sb_set(s, String::new(), String::new());
             }
         } else if has {
-            let off = self.sb_play.contains(&s);
-            self.sb_start(s);
-            let name = self.st.sb.slots[s].name.clone();
-            let _ = self.px.send_event(Ev::Osd(json!({"k": "sb", "i": s, "name": name, "off": off})));
-        } else if hold && self.rec.is_none() && !self.rec_busy && s < self.st.sb.slots.len() {
+            self.held[pad] = hold.then_some(s);
+            self.sb_start(s, hold, true);
+        } else if real && self.rec.is_none() && !self.rec_busy && s < self.st.sb.slots.len() {
             if self.ask_until.take().is_some() {
                 self.keys_update();
             }
@@ -1238,7 +1255,11 @@ impl Engine {
             "hard" => self.hw_toggle(X_HARD),
             "on" => self.hw_toggle(X_FX),
             "bank" => self.bank(v.clamp(0, 2) as u8),
-            "pad" => self.pad_down(v.clamp(0, 3) as usize, false),
+            "pad" => self.pad_down(v.clamp(0, 3) as usize, false, m["h"] == true),
+            "padup" => {
+                self.pad_up(v.clamp(0, 3) as usize);
+                Ok(())
+            }
             "clear" => {
                 self.clr = !self.clr;
                 self.pads();
@@ -1719,14 +1740,19 @@ impl Engine {
             b.send(Cmd::Fx(self.sb_fx()));
             for (i, s) in self.st.sb.slots.iter().enumerate() {
                 b.send(Cmd::Gain(i, s.gain as f32 / 100.0));
-                if !s.file.is_empty() {
-                    b.send(Cmd::Load(i, Self::sb_dir().join(&s.file)));
-                    b.send(Cmd::Trim(i, s.a, s.b));
-                }
+                b.send(Cmd::Mode(i, s.mode, s.rnd));
+                Self::sb_load(&b, i, s);
             }
             self.board = Some(b);
         }
         self.board.as_ref().unwrap()
+    }
+    /// يحمّل كل أصوات الخانة
+    fn sb_load(b: &Board, i: usize, s: &Slot) {
+        for (k, t) in s.tracks().into_iter().enumerate() {
+            b.send(Cmd::Load(i, k, Self::sb_dir().join(&t.file)));
+            b.send(Cmd::Trim(i, k, t.a, t.b));
+        }
     }
     /// مستوى الساوند بورد. وقت مغيّر الصوت كتم السامبل يسكّت الأصوات من هنا، وصوت الشخص يبقى
     fn sb_want(&self) -> f32 {
@@ -1768,7 +1794,7 @@ impl Engine {
         if self.st.sb.slots.is_empty() {
             self.st.sb.slots.push(Slot::default());
         }
-        self.sb_len = vec![0.0; self.st.sb.slots.len()];
+        self.sb_len = self.st.sb.slots.iter().map(|s| vec![0.0; s.tracks().len()]).collect();
         if self.st.sb.slots.iter().any(|s| !s.file.is_empty()) {
             self.board();
         }
@@ -1809,7 +1835,7 @@ impl Engine {
         }
     }
     fn sb_used(&self, f: &str) -> bool {
-        self.st.sb.slots.iter().any(|s| s.file == f) || self.pend.as_ref().is_some_and(|p| p.0 == f)
+        self.st.sb.slots.iter().any(|s| s.file == f || s.more.iter().any(|t| t.file == f)) || self.pend.as_ref().is_some_and(|p| p.0 == f)
     }
     fn sb_forget(&self, f: String) {
         if !f.is_empty() && !f.contains(['/', '\\']) && !self.sb_used(&f) {
@@ -1840,28 +1866,95 @@ impl Engine {
         if i >= self.st.sb.slots.len() || file.contains(['/', '\\']) {
             return;
         }
-        let old = std::mem::replace(&mut self.st.sb.slots[i].file, file.clone());
-        self.st.sb.slots[i].name = name;
-        // صوت جديد = بدون قص
-        (self.st.sb.slots[i].a, self.st.sb.slots[i].b) = (0, 0);
-        self.sb_forget(old);
-        if self.sb_len.len() < self.st.sb.slots.len() {
-            self.sb_len.resize(self.st.sb.slots.len(), 0.0);
-        }
-        self.sb_len[i] = 0.0;
+        let old = self.st.sb.slots[i].tracks();
+        self.sb_len.resize(self.st.sb.slots.len(), vec![]);
         if file.is_empty() {
+            // يشيل كل أصوات الخانة
+            self.st.sb.slots[i].set_tracks(vec![]);
+            self.sb_len[i].clear();
+            old.into_iter().for_each(|t| self.sb_forget(t.file));
             if let Some(b) = &self.board {
                 b.send(Cmd::Clear(i));
             }
         } else {
-            self.sb_route_init();
-            let p = Self::sb_dir().join(&file);
-            self.board().send(Cmd::Load(i, p));
-            self.board().send(Cmd::Trim(i, 0, 0));
+            // صوت جديد مكان الأول، وبدون قص
+            self.board();
+            let s = &mut self.st.sb.slots[i];
+            (s.name, s.file, s.a, s.b) = (name, file, 0, 0);
+            self.sb_new(i, 0);
+            if let Some(t) = old.into_iter().next() {
+                self.sb_forget(t.file);
+            }
         }
         self.keys_update();
         self.pads();
         self.mark();
+    }
+    /// صوت جديد انحط في الخانة i مكان k: يتحمّل
+    fn sb_new(&mut self, i: usize, k: usize) {
+        self.sb_route_init();
+        self.sb_len.resize(self.st.sb.slots.len(), vec![]);
+        if self.sb_len[i].len() <= k {
+            self.sb_len[i].resize(k + 1, 0.0);
+        }
+        self.sb_len[i][k] = 0.0;
+        if let Some(t) = self.st.sb.slots[i].tracks().get(k) {
+            let b = self.board();
+            b.send(Cmd::Load(i, k, Self::sb_dir().join(&t.file)));
+            b.send(Cmd::Trim(i, k, t.a, t.b));
+        }
+    }
+    /// يزيد صوت على أصوات الخانة
+    fn sb_more(&mut self, i: usize, t: Track) {
+        if i >= self.st.sb.slots.len() || t.file.is_empty() || t.file.contains(['/', '\\']) {
+            return;
+        }
+        self.board();
+        let s = &mut self.st.sb.slots[i];
+        let mut v = s.tracks();
+        let k = v.len();
+        v.push(t);
+        s.set_tracks(v);
+        self.sb_new(i, k);
+        self.keys_update();
+        self.pads();
+        self.mark();
+    }
+    /// يشيل صوت واحد من أصوات الخانة
+    fn sb_less(&mut self, i: usize, k: usize) {
+        let Some(s) = self.st.sb.slots.get_mut(i) else { return };
+        let mut v = s.tracks();
+        if k >= v.len() {
+            return;
+        }
+        let t = v.remove(k);
+        s.set_tracks(v);
+        if self.sb_len.get(i).is_some_and(|l| k < l.len()) {
+            self.sb_len[i].remove(k);
+        }
+        if let Some(b) = &self.board {
+            b.send(Cmd::Del(i, k));
+        }
+        self.sb_forget(t.file);
+        self.keys_update();
+        self.pads();
+        self.mark();
+    }
+    /// سامبلر البروفايل الرسمي: الملفات تنسخ في خيط لحاله، وترجع لنا رسالة sbofficial
+    fn sb_official(&self, xml: &str) {
+        let list = full::samples(xml);
+        if list.is_empty() {
+            return;
+        }
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            for (i, mode, rnd, files) in list {
+                let v: Vec<Track> = files.into_iter().filter_map(|(f, a, b)| crate::official_sound(&f, a, b)).collect();
+                if !v.is_empty() {
+                    let _ = tx.send(Msg::Ui(json!({"t": "sbofficial", "i": i, "mode": mode, "rnd": rnd, "v": v})));
+                }
+            }
+        });
     }
     /// يسحب الصوت من خانة لخانة: ينتقل ومعه اسمه ومستواه وقصّه، والخانتين يتبادلون لو الثانية فيها صوت. الأزرار تبقى للخانات
     fn sb_swap(&mut self, i: usize, j: usize) {
@@ -1870,17 +1963,20 @@ impl Engine {
             return;
         }
         self.st.sb.slots.swap(i, j);
-        self.sb_len.resize(n, 0.0);
+        // وظيفة الزر تبقى للزر، واللي ينتقل الأصوات
+        let sl = &mut self.st.sb.slots;
+        ((sl[i].mode, sl[i].rnd), (sl[j].mode, sl[j].rnd)) = ((sl[j].mode, sl[j].rnd), (sl[i].mode, sl[i].rnd));
+        self.sb_len.resize(n, vec![]);
         self.sb_len.swap(i, j);
         for p in &mut self.sb_play {
-            *p = if *p == i { j } else if *p == j { i } else { *p };
+            p.slot = if p.slot == i { j } else if p.slot == j { i } else { p.slot };
         }
         if let Some(b) = &self.board {
             b.send(Cmd::Swap(i, j));
             for k in [i, j] {
                 let s = &self.st.sb.slots[k];
                 b.send(Cmd::Gain(k, s.gain as f32 / 100.0));
-                b.send(Cmd::Trim(k, s.a, s.b));
+                b.send(Cmd::Mode(k, s.mode, s.rnd));
             }
         }
         self.keys_update();
@@ -1888,14 +1984,14 @@ impl Engine {
         self.mark();
         self.push_state();
     }
-    fn sb_start(&mut self, i: usize) -> bool {
+    /// ضغطة على الخانة. hold: بيجينا خبر ترك الزر، tell: تطلع على الشاشة
+    fn sb_start(&mut self, i: usize, hold: bool, tell: bool) {
         if self.st.sb.slots.get(i).is_none_or(|s| s.file.is_empty()) {
-            return false;
+            return;
         }
         self.sb_route_init();
         self.sb_mon_sync();
-        self.board().send(Cmd::Play(i));
-        true
+        self.board().send(Cmd::Press { i, hold, tell });
     }
     /// ينقل ملفات الخانات لمجلد ثاني يختاره الشخص (فاضي = مجلد البرنامج)، والتسجيلات الجديدة تنحفظ فيه
     fn sb_move(&mut self, to: &str) {
@@ -1913,7 +2009,7 @@ impl Engine {
         }
         {
             // ننسخ كل شي أول، ولو فشل ملف نرجع كأن ما صار شي
-            let mut names: Vec<String> = self.st.sb.slots.iter().map(|s| s.file.clone()).chain(self.pend.iter().map(|p| p.0.clone())).filter(|f| !f.is_empty()).collect();
+            let mut names: Vec<String> = self.st.sb.slots.iter().flat_map(|s| s.tracks()).map(|t| t.file).chain(self.pend.iter().map(|p| p.0.clone())).collect();
             names.sort();
             names.dedup();
             let mut done: Vec<(String, String)> = vec![];
@@ -1948,8 +2044,10 @@ impl Engine {
                 if new.join(n).is_file() {
                     let _ = std::fs::remove_file(old.join(f));
                 }
-                for s in self.st.sb.slots.iter_mut().filter(|s| &s.file == f) {
-                    s.file = n.clone();
+                for s in self.st.sb.slots.iter_mut() {
+                    for x in std::iter::once(&mut s.file).chain(s.more.iter_mut().map(|t| &mut t.file)).filter(|x| *x == f) {
+                        *x = n.clone();
+                    }
                 }
                 if let Some(p) = self.pend.as_mut().filter(|p| &p.0 == f) {
                     p.0 = n.clone();
@@ -1959,9 +2057,8 @@ impl Engine {
         self.st.sb.dir = if same(&new, &crate::sb::default_dir()) { String::new() } else { new.to_string_lossy().into_owned() };
         crate::sb::set_dir(&self.st.sb.dir);
         if let Some(b) = &self.board {
-            for (i, s) in self.st.sb.slots.iter().enumerate().filter(|(_, s)| !s.file.is_empty()) {
-                b.send(Cmd::Load(i, Self::sb_dir().join(&s.file)));
-                b.send(Cmd::Trim(i, s.a, s.b));
+            for (i, s) in self.st.sb.slots.iter().enumerate() {
+                Self::sb_load(b, i, s);
             }
         }
         self.save();
@@ -2029,17 +2126,23 @@ impl Engine {
                 self.sb_play = v;
                 self.pads();
             }
-            SbEv::Loaded(i, r) => {
-                if self.sb_len.len() <= i {
-                    self.sb_len.resize(i + 1, 0.0);
+            SbEv::Loaded(i, k, r) => {
+                // خبر متأخر عن صوت انشال
+                if let Some(l) = self.sb_len.get_mut(i).and_then(|v| v.get_mut(k)) {
+                    *l = match r {
+                        Ok(s) => s.max(0.01),
+                        Err(_) => -1.0,
+                    };
                 }
-                self.sb_len[i] = match r {
-                    Ok(s) => s.max(0.01),
-                    Err(_) => -1.0,
-                };
+            }
+            SbEv::Did(i, k) => {
+                let t = self.st.sb.slots.get(i).map(|s| s.tracks()).unwrap_or_default();
+                let name = t.get(k.unwrap_or(0)).map(|t| t.name.clone()).unwrap_or_default();
+                let _ = self.px.send_event(Ev::Osd(json!({"k": "sb", "i": i, "name": name, "off": k.is_none()})));
+                return;
             }
             SbEv::Err(e) => self.sb_err = e,
-            SbEv::Wave(i, w) => return self.js(format!("WAVE({i},{})", json!(w))),
+            SbEv::Wave(i, k, w) => return self.js(format!("WAVE({i},{},{k})", json!(w))),
             SbEv::Rec(r) => {
                 self.rec = None;
                 self.rec_t = None;
@@ -2585,6 +2688,10 @@ impl Engine {
                     self.mic_all()?;
                 }
             }
+            "micfull" => {
+                self.st.mic_full = m["v"] == true;
+                self.mic_hold();
+            }
             "mp" => {
                 let ok = self.mic_prof(&s("a"), &s("n"), &s("to"), m["def"] == true)?;
                 // «احفظ ثم بدّل»: ما نبدّل إلا لو انحفظ
@@ -2611,8 +2718,42 @@ impl Engine {
                 }
             }
             "act" => self.action(&s("a"))?,
-            "sbplay" => {
-                self.sb_start(u("i"));
+            "sbplay" => self.sb_start(u("i"), false, false),
+            // السامبلر: صوت واحد بعينه، ووظيفة الزر، وترتيب أصواته
+            "sbtry" => {
+                if self.st.sb.slots.get(u("i")).is_some_and(|s| u("k") < s.tracks().len()) {
+                    self.sb_route_init();
+                    self.sb_mon_sync();
+                    self.board().send(Cmd::Try(u("i"), u("k")));
+                }
+            }
+            "sbmode" | "sbrnd" => {
+                let i = u("i");
+                if let Some(x) = self.st.sb.slots.get_mut(i) {
+                    if s("t") == "sbmode" {
+                        x.mode = u("v").min(sb::LOOP as usize) as u8;
+                    } else {
+                        x.rnd = m["v"] == true;
+                    }
+                    if let Some(b) = &self.board {
+                        b.send(Cmd::Mode(i, x.mode, x.rnd));
+                    }
+                }
+            }
+            "sbmore" => self.sb_more(u("i"), Track { name: s("name").chars().take(40).collect(), file: s("file"), a: 0, b: 0 }),
+            "sbless" => self.sb_less(u("i"), u("k")),
+            "sbofficial" => {
+                let (i, v) = (u("i"), serde_json::from_value::<Vec<Track>>(m["v"].clone()).unwrap_or_default());
+                if self.st.sb.slots.get(i).is_some_and(|x| x.file.is_empty()) {
+                    let x = &mut self.st.sb.slots[i];
+                    (x.mode, x.rnd) = (u("mode").min(sb::LOOP as usize) as u8, m["rnd"] == true);
+                    let c = Cmd::Mode(i, x.mode, x.rnd);
+                    self.board().send(c);
+                    v.into_iter().for_each(|t| self.sb_more(i, t));
+                } else {
+                    // الزر عليه صوت حطه الشخص: يبقى
+                    v.into_iter().for_each(|t| self.sb_forget(t.file));
+                }
             }
             "sbstop" => {
                 if let Some(b) = &self.board {
@@ -2637,19 +2778,23 @@ impl Engine {
                 }
             }
             "sbtrim" => {
-                let (i, a, b) = (u("i"), u("a").min(u32::MAX as usize) as u32, u("b").min(u32::MAX as usize) as u32);
+                let (i, k, a, b) = (u("i"), u("k"), u("a").min(u32::MAX as usize) as u32, u("b").min(u32::MAX as usize) as u32);
                 if b == 0 || b >= a.saturating_add(50) {
-                    if let Some(x) = self.st.sb.slots.get_mut(i).filter(|x| !x.file.is_empty()) {
-                        (x.a, x.b) = (a, b);
-                        if let Some(bd) = &self.board {
-                            bd.send(Cmd::Trim(i, a, b));
+                    if let Some(x) = self.st.sb.slots.get_mut(i) {
+                        let mut v = x.tracks();
+                        if let Some(t) = v.get_mut(k) {
+                            (t.a, t.b) = (a, b);
+                            x.set_tracks(v);
+                            if let Some(bd) = &self.board {
+                                bd.send(Cmd::Trim(i, k, a, b));
+                            }
                         }
                     }
                 }
             }
             "sbwave" => {
-                if self.st.sb.slots.get(u("i")).is_some_and(|x| !x.file.is_empty()) {
-                    self.board().send(Cmd::Wave(u("i")));
+                if self.st.sb.slots.get(u("i")).is_some_and(|x| u("k") < x.tracks().len()) {
+                    self.board().send(Cmd::Wave(u("i"), u("k")));
                 }
             }
             "sbdir" => self.sb_move(&s("p")),
@@ -2660,9 +2805,11 @@ impl Engine {
             // الخانات بدون حد
             "sbadd" => {
                 self.st.sb.slots.push(Slot::default());
-                self.sb_len.resize(self.st.sb.slots.len(), 0.0);
+                self.sb_len.resize(self.st.sb.slots.len(), vec![]);
                 if let Some(b) = &self.board {
-                    b.send(Cmd::Gain(self.st.sb.slots.len() - 1, 1.0));
+                    let i = self.st.sb.slots.len() - 1;
+                    b.send(Cmd::Gain(i, 1.0));
+                    b.send(Cmd::Mode(i, sb::PLAY_STOP, false));
                 }
                 self.keys_update();
             }
@@ -2707,6 +2854,12 @@ impl Engine {
                 let mic = s("mic");
                 if !p.is_empty() {
                     st.import_profile(&pdir.join(&p))?;
+                    // أصوات السامبلر تنحط على الأزرار الفاضية بس
+                    if !self.mini {
+                        if let Ok(x) = profile_xml(&pdir.join(&p)) {
+                            self.sb_official(&x);
+                        }
+                    }
                     // بروفايل الصغير ما فيه ساوند بورد، فما يطفي مربعات السامبل
                     if self.mini {
                         st.route[7] = self.st.route[7];
@@ -2747,6 +2900,7 @@ impl Engine {
                 }
                 self.song_sync();
                 self.duck_sync();
+                self.mic_hold();
                 if connected {
                     self.apply_all(Some(old))?;
                 }
@@ -2897,18 +3051,20 @@ impl Engine {
                 }
                 osd = Some(json!({"k": "monitor", "off": self.st.monitor == 0}));
             }
-            ["sb", n] => {
+            // sbdn: من زر كيبورد أو ماوس نعرف متى ينترك، وبعدها تجي sbup
+            ["sbup", n] => {
+                if let (Ok(i), Some(b)) = (n.parse::<usize>(), &self.board) {
+                    b.send(Cmd::Up(i));
+                }
+            }
+            ["sb" | "sbdn", n] => {
                 if let Ok(i) = n.parse::<usize>() {
                     if self.ask_until.is_some() && self.pend.is_some() {
                         if self.rec_put(i) {
                             osd = Some(json!({"k": "recput", "i": i}));
                         }
                     } else {
-                        let was = self.sb_play.contains(&i);
-                        if self.sb_start(i) {
-                            let name = self.st.sb.slots[i].name.clone();
-                            osd = Some(json!({"k": "sb", "i": i, "name": name, "off": was}));
-                        }
+                        self.sb_start(i, parts[0] == "sbdn", true);
                     }
                 }
             }
@@ -2926,6 +3082,19 @@ impl Engine {
         Ok(())
     }
 
+    /// يشغّل أو يطفي ماسك مستوى المايك في ويندوز حسب الإعداد
+    fn mic_hold(&mut self) {
+        // المكسر الوهمي للتجربة: ما نلمس مايك الشخص
+        #[cfg(debug_assertions)]
+        if std::env::var_os("WXLR_FAKE").is_some() {
+            return;
+        }
+        if !self.st.mic_full {
+            self.full_mic = None;
+        } else if self.full_mic.is_none() {
+            self.full_mic = Some(level::Hold::start(&["Chat Mic", "Sample"]));
+        }
+    }
     /// القائمة من المجلد، والضبط المحفوظ في ملف البروفايل الشغال
     fn mics_read(&mut self) {
         let d = micprof::dir();
@@ -3291,6 +3460,153 @@ mod tests {
             t.join().unwrap();
             let _ = std::fs::remove_dir_all(&d);
         }
+    }
+    /// أزرار السامبلر على مكسر كبير وهمي، من ضغطة الزر لين إضاءته. الأصوات بمستوى صفر فما ينسمع شي. لحاله:
+    /// cargo test sampler_pads -- --ignored
+    #[cfg(debug_assertions)]
+    #[test]
+    #[ignore]
+    fn sampler_pads() {
+        use tao::platform::windows::EventLoopBuilderExtWindows;
+        let el = tao::event_loop::EventLoopBuilder::<Ev>::with_user_event().with_any_thread(true).build();
+        let d = std::env::temp_dir().join(format!("wxlr-pads-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let snd = d.join("data").join("sounds");
+        std::fs::create_dir_all(&snd).unwrap();
+        std::fs::create_dir_all(d.join("mics")).unwrap();
+        for (k, v) in [("WXLR_DATA", d.join("data")), ("WXLR_FAKE", d.clone()), ("WXLR_MICS", d.join("mics")), ("USERPROFILE", d.clone()), ("APPDATA", d.clone())] {
+            std::env::set_var(k, v);
+        }
+        std::env::remove_var("WXLR_FAKE_MINI");
+        let wav = |n: &str, ms: usize| {
+            sb::write_wav(&snd.join(n), &vec![900i16; 48 * ms * 2], 48000).unwrap();
+            Track { file: n.into(), ..Default::default() }
+        };
+        let mut st = State::default();
+        (st.prof_ok, st.comp_ok, st.smp_own, st.full.ready, st.sb.vol) = (true, true, true, true, 0);
+        st.sb.slots = vec![Slot::default(); 12];
+        // فوق يسار: صوتين (قصير وطويل)، وفوق يمين: صوت طويل
+        st.sb.slots[0].set_tracks(vec![wav("a.wav", 500), wav("b.wav", 6000)]);
+        st.sb.slots[1].set_tracks(vec![wav("c.wav", 6000)]);
+        std::fs::write(d.join("data").join("state.json"), serde_json::to_vec(&st).unwrap()).unwrap();
+        let (px, (tx, rx)) = (el.create_proxy(), std::sync::mpsc::channel());
+        let t = { let tx = tx.clone(); std::thread::spawn(move || run(rx, tx, px, false, 5)) };
+        let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
+        let ui = |v: Value| { tx.send(Msg::Ui(v)).unwrap(); wait(120) };
+        let hand = |s: &str| { std::fs::write(d.join("in.txt"), s).unwrap(); wait(160) };
+        let (a, b, clear, bank_b, bank_a) = (EX_BTN[X_PAD], EX_BTN[X_PAD + 1], EX_BTN[X_CLEAR], EX_BTN[X_BANK + 1], EX_BTN[X_BANK]);
+        // إضاءة الزر في الجهاز: 1 شغال، 0 فيه صوت، 2 فاضي، 3 يرمش
+        let lit = |n: u32| {
+            let l = std::fs::read_to_string(d.join("log.txt")).unwrap();
+            let h = l.lines().rev().find_map(|x| x.strip_prefix("808 0 ").map(String::from)).unwrap();
+            u8::from_str_radix(&h[n as usize * 2..n as usize * 2 + 2], 16).unwrap()
+        };
+        let tap = |n: u32| { hand(&format!("down {n}\n")); hand(&format!("up {n}\n")) };
+        let kept = || { tx.send(Msg::Save).unwrap(); wait(150); read_kept::<State>(&data_file()).unwrap() };
+        wait(1800);
+        assert_eq!((lit(a), lit(b), lit(EX_BTN[X_PAD + 2])), (0, 0, 2));
+        // الأصل مثل قبل: ضغطة تشغّل، والثانية توقف، والجاية تشغّل الصوت اللي بعده
+        tap(b);
+        assert_eq!(lit(b), 1);
+        tap(b);
+        assert_eq!(lit(b), 0);
+        tap(a);
+        assert_eq!(lit(a), 1);
+        wait(700);
+        assert_eq!(lit(a), 0, "الأول قصير وخلص");
+        tap(a);
+        wait(900);
+        assert_eq!(lit(a), 1, "الثاني طويل");
+        tap(a);
+        assert_eq!(lit(a), 0);
+        // شغّل التالي: كل ضغطة تبدأ وما توقف
+        ui(json!({"t": "sbmode", "i": 1, "v": sb::PLAY_NEXT}));
+        tap(b);
+        tap(b);
+        assert_eq!(lit(b), 1);
+        // يخفت: يبقى مضيء نص ثانية ثم يوقف
+        ui(json!({"t": "sbmode", "i": 1, "v": sb::PLAY_FADE}));
+        tap(b);
+        assert_eq!(lit(b), 1);
+        wait(600);
+        assert_eq!(lit(b), 0);
+        // طول ما هو ماسكه، حتى لو غيّر المجموعة وهو ماسك
+        ui(json!({"t": "sbmode", "i": 1, "v": sb::STOP_UP}));
+        hand(&format!("down {b}\n"));
+        wait(400);
+        assert_eq!(lit(b), 1);
+        tap(bank_b);
+        hand(&format!("up {b}\n"));
+        tap(bank_a);
+        assert_eq!(lit(b), 0);
+        ui(json!({"t": "sbmode", "i": 1, "v": sb::FADE_UP}));
+        hand(&format!("down {b}\n"));
+        hand(&format!("up {b}\n"));
+        assert_eq!(lit(b), 1);
+        wait(600);
+        assert_eq!(lit(b), 0);
+        // من الكيبورد: نفس الشي، ومن زر التشغيل في البرنامج الضغطة الثانية توقف
+        ui(json!({"t": "act", "a": "sbdn:1"}));
+        assert_eq!(lit(b), 1);
+        ui(json!({"t": "act", "a": "sbup:1"}));
+        wait(600);
+        assert_eq!(lit(b), 0);
+        ui(json!({"t": "sbmode", "i": 1, "v": sb::STOP_UP}));
+        ui(json!({"t": "sbplay", "i": 1}));
+        assert_eq!(lit(b), 1);
+        ui(json!({"t": "sbplay", "i": 1}));
+        assert_eq!(lit(b), 0);
+        // يعيد نفسه: صوت نص ثانية يبقى شغال، وتغيير الوظيفة يخليه يخلص
+        ui(json!({"t": "sbless", "i": 0, "k": 1}));
+        assert!(!snd.join("b.wav").exists());
+        ui(json!({"t": "sbmode", "i": 0, "v": sb::LOOP}));
+        tap(a);
+        wait(1500);
+        assert_eq!(lit(a), 1);
+        ui(json!({"t": "sbmode", "i": 0, "v": sb::PLAY_STOP}));
+        wait(700);
+        assert_eq!(lit(a), 0);
+        // صوتين زيادة، وقص الثاني، وعشوائي، ونقل الخانة: الأصوات تنتقل ووظيفة الزر تبقى
+        wav("d.wav", 1000);
+        wav("e.wav", 1000);
+        ui(json!({"t": "sbmore", "i": 0, "file": "d.wav", "name": "D"}));
+        ui(json!({"t": "sbmore", "i": 0, "file": "e.wav", "name": "E"}));
+        ui(json!({"t": "sbtrim", "i": 0, "k": 1, "a": 200, "b": 600}));
+        ui(json!({"t": "sbrnd", "i": 0, "v": true}));
+        ui(json!({"t": "sbtry", "i": 0, "k": 2}));
+        assert_eq!(lit(a), 1);
+        ui(json!({"t": "sbtry", "i": 0, "k": 2}));
+        assert_eq!(lit(a), 0);
+        ui(json!({"t": "sbswap", "i": 0, "to": 5}));
+        let s = kept().sb.slots;
+        let v = s[5].tracks();
+        assert_eq!((v.len(), v[1].name.as_str(), v[1].a, v[1].b, v[2].file.as_str()), (3, "D", 200, 600, "e.wav"));
+        assert_eq!((s[0].rnd, s[5].rnd, s[0].tracks().len(), s[1].mode), (true, false, 0, sb::STOP_UP));
+        assert_eq!(lit(a), 2);
+        // زر المسح ثم زر الصوت: كل أصواته تنشال مع ملفاتها
+        tap(bank_b);
+        tap(clear);
+        assert_eq!(lit(b), 3);
+        tap(b);
+        assert_eq!((lit(b), lit(clear)), (2, 2));
+        assert!(kept().sb.slots[5].tracks().is_empty() && !snd.join("e.wav").exists() && !snd.join("a.wav").exists() && snd.join("c.wav").exists());
+        // أصوات البروفايل الرسمي: للزر الفاضي بس
+        wav("o.wav", 300);
+        ui(json!({"t": "sbofficial", "i": 1, "mode": 0, "rnd": false, "v": [{"file": "o.wav", "name": "O", "a": 0, "b": 0}]}));
+        assert!(!snd.join("o.wav").exists());
+        wav("o.wav", 300);
+        ui(json!({"t": "sbofficial", "i": 9, "mode": 4, "rnd": true, "v": [{"file": "o.wav", "name": "O", "a": 0, "b": 0}]}));
+        let s = kept().sb.slots;
+        assert_eq!((s[9].file.as_str(), s[9].mode, s[9].rnd, s[1].file.as_str()), ("o.wav", 4, true, "c.wav"));
+        // مجلد ثاني: كل الأصوات تنتقل
+        wav("p.wav", 300);
+        ui(json!({"t": "sbmore", "i": 9, "file": "p.wav", "name": ""}));
+        ui(json!({"t": "sbdir", "p": d.join("new").to_string_lossy()}));
+        wait(300);
+        assert!(["c.wav", "o.wav", "p.wav"].iter().all(|f| d.join("new").join(f).is_file() && !snd.join(f).exists()));
+        tx.send(Msg::Quit).unwrap();
+        t.join().unwrap();
+        let _ = std::fs::remove_dir_all(&d);
     }
     #[test]
     fn just_plugged_in() {

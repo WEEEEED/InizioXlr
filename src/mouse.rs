@@ -15,6 +15,8 @@ pub const NAMES: [&str; 3] = ["Mouse3", "Mouse4", "Mouse5"];
 static MAP: Mutex<Option<(HashMap<String, String>, Proxy)>> = Mutex::new(None);
 static ON: AtomicBool = AtomicBool::new(false);
 static TID: AtomicU32 = AtomicU32::new(0);
+/// الأمر اللي بدأ من كل زر، عشان نقول متى تركه
+static HELD: Mutex<[String; 3]> = Mutex::new([String::new(), String::new(), String::new()]);
 static EAT: [AtomicBool; 3] = [AtomicBool::new(false), AtomicBool::new(false), AtomicBool::new(false)];
 
 pub fn is_mouse(k: &str) -> bool {
@@ -96,7 +98,10 @@ unsafe extern "system" fn hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 if let Ok(g) = MAP.try_lock() {
                     if let Some((m, px)) = g.as_ref() {
                         if let Some(a) = m.get(&k) {
-                            let _ = px.send_event(Ev::Act(a.clone()));
+                            let _ = px.send_event(Ev::Act(crate::key_down(a)));
+                            if let Ok(mut h) = HELD.try_lock() {
+                                h[b] = crate::key_up(a).unwrap_or_default();
+                            }
                             // الزر لنا: ما يوصل للبرنامج اللي قدامك (مثل الرجوع في المتصفح)
                             EAT[b].store(true, Ordering::Relaxed);
                             return LRESULT(1);
@@ -104,6 +109,12 @@ unsafe extern "system" fn hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                     }
                 }
             } else if EAT[b].swap(false, Ordering::Relaxed) {
+                let up = HELD.try_lock().map(|mut h| std::mem::take(&mut h[b])).unwrap_or_default();
+                if !up.is_empty() {
+                    if let Some((_, px)) = MAP.try_lock().ok().as_ref().and_then(|g| g.as_ref()) {
+                        let _ = px.send_event(Ev::Act(up));
+                    }
+                }
                 return LRESULT(1);
             }
         }

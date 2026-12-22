@@ -171,6 +171,7 @@ pub struct State {
     pub smp_ok: bool, // الصغير: مر على 1.9.3 اللي فعّل مربعات السامبل لحاله
     pub smp_own: bool, // الصغير: المربعات اللي فعّلها البرنامج انطفت، والباقي اختيار الشخص
     pub comp_ok: bool, // مر على 1.10.4 اللي طفى الكومبريسر عند الكل
+    pub mic_full: bool, // مستوى المايك في ويندوز يبقى على 100
 }
 impl Default for State {
     fn default() -> Self {
@@ -200,6 +201,7 @@ impl Default for State {
             smp_ok: false,
             smp_own: false,
             comp_ok: false,
+            mic_full: true,
             monitor: 0,
             source: String::new(),
             fx: crate::voice::Fx::default(),
@@ -246,10 +248,38 @@ pub struct Slot {
     pub gain: u8,     // 0..200
     pub a: u32,       // القص: يبدأ من (ملي ثانية)
     pub b: u32,       // القص: يوقف عند (ملي ثانية)، 0 = لآخر الصوت
+    pub mode: u8,     // السامبلر: وش يسوي الزر (sb::PLAY_NEXT وما بعدها)
+    pub rnd: bool,    // السامبلر: أصوات الزر تشتغل عشوائي بدل الترتيب
+    pub more: Vec<Track>, // السامبلر: باقي أصوات نفس الزر
 }
 impl Default for Slot {
     fn default() -> Self {
-        Slot { name: String::new(), file: String::new(), gain: 100, a: 0, b: 0 }
+        Slot { name: String::new(), file: String::new(), gain: 100, a: 0, b: 0, mode: crate::sb::PLAY_STOP, rnd: false, more: vec![] }
+    }
+}
+/// صوت واحد من أصوات الزر
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Track {
+    pub name: String,
+    pub file: String,
+    pub a: u32,
+    pub b: u32,
+}
+impl Slot {
+    /// كل أصوات الخانة بالترتيب: الأول محفوظ في الخانة نفسها، والباقي بعده
+    pub fn tracks(&self) -> Vec<Track> {
+        if self.file.is_empty() {
+            return vec![];
+        }
+        let first = Track { name: self.name.clone(), file: self.file.clone(), a: self.a, b: self.b };
+        std::iter::once(first).chain(self.more.iter().cloned()).collect()
+    }
+    pub fn set_tracks(&mut self, v: Vec<Track>) {
+        let mut v = v.into_iter().filter(|t| !t.file.is_empty());
+        let f = v.next().unwrap_or_default();
+        (self.name, self.file, self.a, self.b) = (f.name, f.file, f.a, f.b);
+        self.more = v.collect();
     }
 }
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -403,6 +433,12 @@ pub fn num(m: &HashMap<String, String>, k: &str) -> Option<f64> {
     m.get(k).and_then(|v| v.trim().parse::<f64>().ok())
 }
 
+/// مجلد أصوات السامبلر في GoXLR App
+pub fn official_samples() -> PathBuf {
+    let set = PathBuf::from(std::env::var("APPDATA").unwrap_or_default()).join("TC-Helicon").join("GoXLR").join("GoXLR.settings");
+    let own = std::fs::read_to_string(set).ok().and_then(|s| xml_elems(&s).into_iter().find_map(|(_, a)| a.get("val").filter(|_| a.get("name").is_some_and(|n| n == "samplesPath")).map(PathBuf::from)));
+    own.filter(|p| p.is_dir()).unwrap_or_else(|| official_dirs().0.with_file_name("Samples"))
+}
 /// مكان ملفات GoXLR App
 pub fn official_dirs() -> (PathBuf, PathBuf, String, String) {
     let home = std::env::var("USERPROFILE").unwrap_or_default();
@@ -644,6 +680,28 @@ impl State {
 mod tests {
     use super::*;
 
+    #[test]
+    fn slot_tracks() {
+        // خانة محفوظة من نسخة قديمة: صوت واحد، والضغطة الثانية توقفه مثل ما كانت
+        let mut s: Slot = serde_json::from_str(r#"{"name":"x","file":"x.mp3","gain":80,"a":5,"b":9}"#).unwrap();
+        assert_eq!((s.mode, s.rnd, s.tracks().len()), (crate::sb::PLAY_STOP, false, 1));
+        let t = |f: &str| Track { file: f.into(), ..Default::default() };
+        let mut v = s.tracks();
+        v.push(t("y.mp3"));
+        s.set_tracks(v);
+        assert_eq!((s.file.as_str(), s.a, s.b, s.more.len()), ("x.mp3", 5, 9, 1));
+        // انحذف الأول: الثاني ياخذ مكانه وبدون قص اللي قبله
+        let mut v = s.tracks();
+        v.remove(0);
+        s.set_tracks(v);
+        assert_eq!((s.file.as_str(), s.name.as_str(), s.a, s.b, s.more.len(), s.gain), ("y.mp3", "", 0, 0, 0, 80));
+        s.set_tracks(vec![]);
+        assert!(s.file.is_empty() && s.tracks().is_empty());
+        // تنحفظ وترجع مثل ما هي
+        s.set_tracks(vec![t("1"), t("2"), t("3")]);
+        let b: Slot = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+        assert_eq!(b.tracks(), s.tracks());
+    }
     #[test]
     fn damaged_settings_come_back() {
         let d = std::env::temp_dir().join(format!("xlr-kept-{}", std::process::id()));

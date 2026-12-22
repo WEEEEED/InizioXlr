@@ -28,6 +28,39 @@ const TAIL: usize = RATE as usize * 4;
 /// هدوء بهذا الطول بعد النهاية = خلص الصدى (أطول من أبعد صدى)
 const CALM: usize = RATE as usize * 9 / 10;
 
+// وظيفة زر السامبلر، بنفس ترتيب GoXLR App
+/// كل ضغطة تبدأ من جديد، ولو على الزر أكثر من صوت تشغّل اللي بعده
+#[allow(dead_code)]
+pub const PLAY_NEXT: u8 = 0;
+/// الضغطة الثانية توقفه
+pub const PLAY_STOP: u8 = 1;
+/// الضغطة الثانية تخفته لين يختفي
+pub const PLAY_FADE: u8 = 2;
+/// يشتغل طول ما هو ماسك الزر، ويوقف (أو يخفت) لما يتركه
+pub const STOP_UP: u8 = 3;
+pub const FADE_UP: u8 = 4;
+/// يعيد نفسه لين الضغطة الثانية
+pub const LOOP: u8 = 5;
+/// كم ياخذ لين يختفي (نص ثانية)
+const OUT: f32 = RATE as f32 * 0.5;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Act {
+    Next,
+    Stop,
+    Fade,
+}
+/// وش تسوي الضغطة. on: شغال الحين (واللي يخفت ينحسب واقف)، hold: بيوصلنا خبر ترك الزر، وبدونه الضغطة الثانية هي اللي توقف
+fn act(mode: u8, on: bool, hold: bool) -> Act {
+    match mode {
+        PLAY_STOP | LOOP if on => Act::Stop,
+        PLAY_FADE if on => Act::Fade,
+        STOP_UP if on && !hold => Act::Stop,
+        FADE_UP if on && !hold => Act::Fade,
+        _ => Act::Next,
+    }
+}
+
 // ---------- مجلد الأصوات ----------
 static DIR: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
 pub fn default_dir() -> PathBuf {
@@ -89,13 +122,25 @@ impl Clip {
 }
 
 pub enum SbEv {
-    Playing(Vec<usize>),
-    Loaded(usize, Result<f32, String>),
+    Playing(Vec<Now>),
+    /// الخانة، أي صوت فيها، وطوله
+    Loaded(usize, usize, Result<f32, String>),
+    /// وش صار من الضغطة: الخانة، والصوت اللي اشتغل (فاضي = وقفت)
+    Did(usize, Option<usize>),
     Rec(Result<(String, f32), String>),
     /// آخر ثواني انحفظت
     Back(Result<(String, f32), String>),
-    Wave(usize, Vec<u8>),
+    Wave(usize, usize, Vec<u8>),
     Err(String),
+}
+/// صوت شغال الحين
+#[derive(Clone, Debug, PartialEq, PartialOrd)]
+pub struct Now {
+    pub slot: usize,
+    pub track: usize,
+    pub fading: bool,
+    /// رقم التشغيلة، عشان نعرف لو نفس الصوت بدأ من جديد
+    pub id: u32,
 }
 
 // ---------- فك ملفات الصوت (Media Foundation حق ويندوز) ----------
@@ -186,14 +231,24 @@ fn resample(x: &[f32], sr: u32) -> Vec<f32> {
 
 // ---------- التشغيل ----------
 pub enum Cmd {
-    Load(usize, PathBuf),
+    /// الخانة، أي صوت فيها، والملف
+    Load(usize, usize, PathBuf),
     Clear(usize),
-    Play(usize),
+    /// يشيل صوت واحد من الخانة، واللي بعده ياخذ مكانه
+    Del(usize, usize),
+    /// ضغطة على الزر. hold: بيجي بعدها Up، tell: نبي خبر Did
+    Press { i: usize, hold: bool, tell: bool },
+    /// ترك الزر
+    Up(usize),
+    /// يشغّل صوت واحد بعينه مرة، أو يوقفه لو هو الشغال
+    Try(usize, usize),
     StopAll,
     Gain(usize, f32),
+    /// وظيفة الزر، وهل أصواته عشوائية
+    Mode(usize, u8, bool),
     /// القص: من، إلى (ملي ثانية، 0 = للآخر)
-    Trim(usize, u32, u32),
-    Wave(usize),
+    Trim(usize, usize, u32, u32),
+    Wave(usize, usize),
     /// خانتين يتبادلون (وحدة منهم فاضية = نقل)، واللي شغال يكمل
     Swap(usize, usize),
     /// مغيّر الصوت شغال: الأصوات تطلع على الصوت المختار فيه (بدونه = مثل ما هي)
@@ -234,25 +289,68 @@ impl Drop for Board {
     }
 }
 
+/// صوت من أصوات الخانة
 #[derive(Default)]
-struct Slot {
+struct Tr {
     clip: Option<Arc<Clip>>,
-    gain: f32,
     gen: u64,
     loading: bool,
-    want: bool,
     wave: bool,
     cut: (u32, u32),
 }
+struct Slot {
+    gain: f32,
+    mode: u8,
+    rnd: bool,
+    tr: Vec<Tr>,
+    last: Option<usize>,         // آخر صوت اشتغل منها، عشان الترتيب
+    want: Option<(usize, bool)>, // انضغطت وصوتها لسا يجهز: يشتغل أول ما يخلص (ويعيد نفسه أو لا)
+}
+impl Default for Slot {
+    fn default() -> Self {
+        Slot { gain: 1.0, mode: PLAY_STOP, rnd: false, tr: vec![], last: None, want: None }
+    }
+}
 
-impl Slot {
-    fn play(&self, i: usize, fx: &Option<Fx>) -> Option<Play> {
+impl Tr {
+    fn play(&self, slot: usize, track: usize, loops: bool, fx: &Option<Fx>) -> Option<Play> {
         let clip = self.clip.clone()?;
         let (a, end) = clip.range(self.cut.0, self.cut.1);
-        let mut p = Play { slot: i, clip, pos: a, a, end, fx: None };
+        let mut p = Play { slot, track, clip, pos: a, a, end, loops, lvl: 1.0, out: 0.0, id: 0, fx: None };
         p.voice(fx);
         Some(p)
     }
+}
+impl Slot {
+    /// الصوت الجاي: بالترتيب أو عشوائي. اللي ما انقرأ ملفه نتعداه
+    fn next(&self, dice: u32) -> Option<usize> {
+        let ok: Vec<usize> = (0..self.tr.len()).filter(|&k| self.tr[k].clip.is_some() || self.tr[k].loading).collect();
+        if self.rnd && !ok.is_empty() {
+            return Some(ok[dice as usize % ok.len()]);
+        }
+        let from = self.last.map_or(0, |l| l + 1);
+        ok.iter().copied().find(|&k| k >= from).or(ok.first().copied())
+    }
+    fn track(&mut self, k: usize) -> &mut Tr {
+        if self.tr.len() <= k {
+            self.tr.resize_with(k + 1, Tr::default);
+        }
+        &mut self.tr[k]
+    }
+    fn del(&mut self, k: usize) {
+        if k >= self.tr.len() {
+            return;
+        }
+        self.tr.remove(k);
+        self.last = self.last.and_then(|l| if l >= k { l.checked_sub(1) } else { Some(l) });
+        self.want = self.want.filter(|w| w.0 != k).map(|w| (w.0 - (w.0 > k) as usize, w.1));
+    }
+}
+fn slot_at(v: &mut Vec<Slot>, i: usize) -> &mut Slot {
+    if v.len() <= i {
+        v.resize_with(i + 1, Slot::default);
+    }
+    &mut v[i]
 }
 /// الصوت بعد التغيير: in_ وين وصلنا في الملف، وأول ما يطلع يكون مضبوط على مكانه بدون تأخير
 struct Voiced {
@@ -265,10 +363,15 @@ struct Voiced {
 }
 struct Play {
     slot: usize,
+    track: usize,
     clip: Arc<Clip>,
     pos: usize,
     a: usize,
     end: usize,
+    loops: bool,
+    lvl: f32, // علوّه، ينزل وهو يخفت
+    out: f32, // كم ينزل كل عينة، 0 = ما يخفت
+    id: u32,
     fx: Option<Voiced>,
 }
 impl Play {
@@ -277,6 +380,19 @@ impl Play {
         let i = if self.a > 0 { (p - self.a) as f32 / FADE as f32 } else { 1.0 };
         let o = if self.end < self.clip.frames() { (self.end - p) as f32 / FADE as f32 } else { 1.0 };
         i.min(o).min(1.0)
+    }
+    fn fade_out(&mut self) {
+        if self.out == 0.0 {
+            self.out = 1.0 / OUT;
+        }
+    }
+    /// ما عاد يعيد نفسه: يكمل لآخره ويوقف
+    fn once(&mut self) {
+        self.loops = false;
+        // اللي قريناه قدام رجع لأول الصوت، وهذا ما نبي نسمعه بعد النهاية
+        if let Some(v) = self.fx.as_mut().filter(|v| v.in_ < self.pos) {
+            v.in_ = self.end;
+        }
     }
     /// يغيّر صوتها، وحتى لو كانت شغالة تكمل من نفس المكان
     fn voice(&mut self, f: &Option<Fx>) {
@@ -306,7 +422,12 @@ impl Play {
     fn feed(&self, v: &mut Voiced, n: usize) {
         v.l.clear();
         v.r.clear();
-        for p in v.in_..v.in_ + n {
+        for _ in 0..n {
+            if self.loops && v.in_ >= self.end {
+                v.in_ = self.a;
+            }
+            let p = v.in_;
+            v.in_ += 1;
             let (l, r) = if p < self.end {
                 let f = self.fade(p) / 32768.0;
                 (self.clip.pcm[p * 2] as f32 * f, self.clip.pcm[p * 2 + 1] as f32 * f)
@@ -316,7 +437,6 @@ impl Play {
             v.l.push(l);
             v.r.push(r);
         }
-        v.in_ += n;
         v.st.process(&mut v.l, &mut v.r);
     }
     /// يزيد صوتها على اللي بيطلع
@@ -324,29 +444,51 @@ impl Play {
         let n = o.len() / 2;
         if let Some(mut v) = self.fx.take() {
             let end = if v.wet { self.end + TAIL } else { self.end };
-            let k = end.saturating_sub(self.pos).min(n);
+            let k = if self.loops { n } else { end.saturating_sub(self.pos).min(n) };
             self.feed(&mut v, k);
             for (d, (l, r)) in o.chunks_exact_mut(2).zip(v.l.iter().zip(&v.r)) {
+                let g = g * self.step();
                 d[0] += l * g;
                 d[1] += r * g;
             }
             self.pos += k;
+            if self.loops && self.pos >= self.end {
+                self.pos = self.a + (self.pos - self.a) % (self.end - self.a);
+            }
             if self.pos > self.end {
                 let loud = v.l.iter().chain(&v.r).any(|x| x.abs() > 0.0012);
                 v.calm = if loud { 0 } else { v.calm + k };
             }
             self.fx = Some(v);
         } else {
-            let k = self.end.saturating_sub(self.pos).min(n);
-            for j in 0..k {
-                let (p, f) = (self.pos + j, g / 32768.0 * self.fade(self.pos + j));
-                o[j * 2] += self.clip.pcm[p * 2] as f32 * f;
-                o[j * 2 + 1] += self.clip.pcm[p * 2 + 1] as f32 * f;
+            for d in o.chunks_exact_mut(2) {
+                if self.loops && self.pos >= self.end {
+                    self.pos = self.a;
+                }
+                if self.pos >= self.end {
+                    break;
+                }
+                let (p, f) = (self.pos, g / 32768.0 * self.fade(self.pos) * self.step());
+                d[0] += self.clip.pcm[p * 2] as f32 * f;
+                d[1] += self.clip.pcm[p * 2 + 1] as f32 * f;
+                self.pos += 1;
             }
-            self.pos += k;
         }
     }
+    /// علوّ العينة الجاية، وينزل شوي شوي لو يخفت
+    fn step(&mut self) -> f32 {
+        if self.out > 0.0 {
+            self.lvl = (self.lvl - self.out).max(0.0);
+        }
+        self.lvl
+    }
     fn done(&self) -> bool {
+        if self.lvl <= 0.0 {
+            return true;
+        }
+        if self.loops {
+            return false;
+        }
         match &self.fx {
             Some(v) if v.wet => self.pos >= self.end + TAIL || v.calm > CALM,
             _ => self.pos >= self.end,
@@ -411,7 +553,10 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
     let mut fx: Option<Fx> = None;
     let mut gen = 0u64;
     let mut idle: Option<Instant> = None;
-    let mut last: Vec<usize> = vec![];
+    let mut last: Vec<Now> = vec![];
+    let mut id = 0u32;
+    // للعشوائي: ما يحتاج أكثر من رقم يتغير كل مرة
+    let mut dice = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1) | 1;
     let never = AtomicBool::new(false);
     let send = |e: SbEv| {
         let _ = up.send(Msg::Sb(e));
@@ -429,19 +574,16 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                 Err(RecvTimeoutError::Disconnected) => return,
             }
         };
-        let mut play: Option<usize> = None;
+        let mut play: Option<(usize, usize, bool)> = None;
         match c {
             Some(Cmd::Quit) => return,
-            Some(Cmd::Load(i, p)) => {
-                if slots.len() <= i {
-                    slots.resize_with(i + 1, || Slot { gain: 1.0, ..Default::default() });
-                }
+            Some(Cmd::Load(i, k, p)) => {
                 gen += 1;
-                // الصوت القديم في الخانة يوقف لو كان شغال
+                // الصوت القديم في نفس المكان يوقف لو كان شغال
                 for o in &mut outs {
-                    o.plays.retain(|p| p.slot != i);
+                    o.plays.retain(|p| (p.slot, p.track) != (i, k));
                 }
-                let s = &mut slots[i];
+                let s = slot_at(&mut slots, i).track(k);
                 s.gen = gen;
                 s.loading = true;
                 s.clip = None;
@@ -453,56 +595,61 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
             }
             Some(Cmd::Loaded(g, r)) => {
                 // بالرقم مو بالخانة: ممكن انتقل وهو يتحمّل
-                if let Some(i) = slots.iter().position(|s| s.gen == g) {
+                let at = slots.iter().enumerate().find_map(|(i, s)| s.tr.iter().position(|t| t.gen == g).map(|k| (i, k)));
+                if let Some((i, k)) = at {
                     let s = &mut slots[i];
-                    {
-                        s.loading = false;
-                        match r {
-                            Ok(c) => {
-                                send(SbEv::Loaded(i, Ok(c.secs())));
-                                if std::mem::take(&mut s.wave) {
-                                    send(SbEv::Wave(i, c.wave()));
-                                }
-                                s.clip = Some(c);
-                                if std::mem::take(&mut s.want) {
-                                    play = Some(i);
-                                }
+                    let want = s.want.filter(|w| w.0 == k);
+                    if want.is_some() {
+                        s.want = None;
+                    }
+                    let t = &mut s.tr[k];
+                    t.loading = false;
+                    let wave = std::mem::take(&mut t.wave);
+                    match r {
+                        Ok(c) => {
+                            send(SbEv::Loaded(i, k, Ok(c.secs())));
+                            if wave {
+                                send(SbEv::Wave(i, k, c.wave()));
                             }
-                            Err(e) => {
-                                s.want = false;
-                                s.wave = false;
-                                send(SbEv::Loaded(i, Err(e)));
-                            }
+                            t.clip = Some(c);
+                            play = want.map(|w| (i, k, w.1));
                         }
+                        Err(e) => send(SbEv::Loaded(i, k, Err(e))),
                     }
                 }
             }
             Some(Cmd::Clear(i)) => {
                 if let Some(s) = slots.get_mut(i) {
-                    gen += 1;
-                    s.gen = gen;
-                    s.clip = None;
-                    s.loading = false;
-                    s.want = false;
-                    s.wave = false;
-                    s.cut = (0, 0);
+                    s.tr.clear();
+                    (s.last, s.want) = (None, None);
                 }
                 for o in &mut outs {
                     o.plays.retain(|p| p.slot != i);
                 }
             }
-            Some(Cmd::Gain(i, g)) => {
-                if slots.len() <= i {
-                    slots.resize_with(i + 1, || Slot { gain: 1.0, ..Default::default() });
+            Some(Cmd::Del(i, k)) => {
+                if let Some(s) = slots.get_mut(i) {
+                    s.del(k);
                 }
-                slots[i].gain = g;
-            }
-            Some(Cmd::Trim(i, a, b)) => {
-                if slots.len() <= i {
-                    slots.resize_with(i + 1, || Slot { gain: 1.0, ..Default::default() });
+                for o in &mut outs {
+                    o.plays.retain(|p| (p.slot, p.track) != (i, k));
+                    for p in o.plays.iter_mut().filter(|p| p.slot == i && p.track > k) {
+                        p.track -= 1;
+                    }
                 }
-                slots[i].cut = (a, b);
             }
+            Some(Cmd::Gain(i, g)) => slot_at(&mut slots, i).gain = g,
+            Some(Cmd::Mode(i, m, r)) => {
+                let s = slot_at(&mut slots, i);
+                (s.mode, s.rnd) = (m, r);
+                if m != LOOP {
+                    s.want = s.want.map(|w| (w.0, false));
+                    for p in outs.iter_mut().flat_map(|o| &mut o.plays).filter(|p| p.slot == i && p.loops) {
+                        p.once();
+                    }
+                }
+            }
+            Some(Cmd::Trim(i, k, a, b)) => slot_at(&mut slots, i).track(k).cut = (a, b),
             Some(Cmd::Fx(f)) => {
                 // اللي شغال الحين يتغير وهو ماشي
                 if f != fx {
@@ -512,26 +659,26 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                     fx = f;
                 }
             }
-            Some(Cmd::Wave(i)) => {
-                if let Some(s) = slots.get_mut(i) {
-                    match &s.clip {
-                        Some(c) => send(SbEv::Wave(i, c.wave())),
-                        None => s.wave = s.loading,
+            Some(Cmd::Wave(i, k)) => {
+                if let Some(t) = slots.get_mut(i).and_then(|s| s.tr.get_mut(k)) {
+                    match &t.clip {
+                        Some(c) => send(SbEv::Wave(i, k, c.wave())),
+                        None => t.wave = t.loading,
                     }
                 }
             }
             Some(Cmd::Swap(i, j)) => {
-                if slots.len() <= i.max(j) {
-                    slots.resize_with(i.max(j) + 1, || Slot { gain: 1.0, ..Default::default() });
-                }
+                slot_at(&mut slots, i.max(j));
                 slots.swap(i, j);
                 for p in outs.iter_mut().flat_map(|o| &mut o.plays) {
                     p.slot = if p.slot == i { j } else if p.slot == j { i } else { p.slot };
                 }
                 // طول كل واحد في مكانه الجديد، لو كان واحد منهم توه متحمّل
-                for k in [i, j] {
-                    if let Some(c) = &slots[k].clip {
-                        send(SbEv::Loaded(k, Ok(c.secs())));
+                for s in [i, j] {
+                    for (k, t) in slots[s].tr.iter().enumerate() {
+                        if let Some(c) = &t.clip {
+                            send(SbEv::Loaded(s, k, Ok(c.secs())));
+                        }
                     }
                 }
             }
@@ -546,30 +693,63 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                 for o in &mut outs {
                     o.plays.clear();
                 }
+                for s in &mut slots {
+                    s.want = None;
+                }
             }
-            Some(Cmd::Play(i)) => {
-                let on = outs.first().is_some_and(|o| o.plays.iter().any(|p| p.slot == i));
-                if on {
-                    // ضغطة ثانية وهو شغال = وقف
-                    for o in &mut outs {
-                        o.plays.retain(|p| p.slot != i);
-                    }
-                } else if let Some(s) = slots.get_mut(i) {
-                    if s.clip.is_some() {
-                        play = Some(i);
-                    } else if s.loading {
-                        s.want = true;
-                    } else {
-                        send(SbEv::Err("empty".into()));
+            Some(Cmd::Press { i, hold, tell }) => {
+                let live = outs.first().is_some_and(|o| o.plays.iter().any(|p| p.slot == i && p.out == 0.0));
+                let s = slot_at(&mut slots, i);
+                let how = act(s.mode, live || s.want.is_some(), hold);
+                if how == Act::Next {
+                    dice ^= dice << 13;
+                    dice ^= dice >> 7;
+                    dice ^= dice << 17;
+                    match s.next((dice >> 32) as u32) {
+                        Some(k) => {
+                            s.last = Some(k);
+                            s.want = None;
+                            let loops = s.mode == LOOP;
+                            if s.tr[k].clip.is_some() {
+                                play = Some((i, k, loops));
+                            } else {
+                                s.want = Some((k, loops));
+                            }
+                            if tell {
+                                send(SbEv::Did(i, Some(k)));
+                            }
+                        }
+                        None => send(SbEv::Err("empty".into())),
                     }
                 } else {
-                    send(SbEv::Err("empty".into()));
+                    s.want = None;
+                    halt(&mut outs, i, how == Act::Fade);
+                    if tell {
+                        send(SbEv::Did(i, None));
+                    }
+                }
+            }
+            Some(Cmd::Up(i)) => {
+                if let Some(s) = slots.get_mut(i).filter(|s| s.mode == STOP_UP || s.mode == FADE_UP) {
+                    s.want = None;
+                    halt(&mut outs, i, s.mode == FADE_UP);
+                }
+            }
+            Some(Cmd::Try(i, k)) => {
+                let live = outs.first().is_some_and(|o| o.plays.iter().any(|p| (p.slot, p.track) == (i, k) && p.out == 0.0));
+                if live {
+                    halt(&mut outs, i, false);
+                } else if let Some(s) = slots.get_mut(i).filter(|s| k < s.tr.len()) {
+                    s.want = (s.tr[k].loading && s.want.is_none()).then_some((k, false));
+                    if s.tr[k].clip.is_some() {
+                        play = Some((i, k, false));
+                    }
                 }
             }
             None => {}
         }
-        if let Some(i) = play {
-            if slots.get(i).is_some_and(|s| s.clip.is_some()) {
+        if let Some((i, k, loops)) = play {
+            if slots.get(i).and_then(|s| s.tr.get(k)).is_some_and(|t| t.clip.is_some()) {
                 if outs.is_empty() {
                     match voice::ensure_out(&en, &never) {
                         Ok(r) => match Out::open(&r, false) {
@@ -587,9 +767,10 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                         }
                     }
                 }
+                id = id.wrapping_add(1);
                 for o in &mut outs {
                     o.plays.retain(|p| p.slot != i);
-                    o.plays.extend(slots[i].play(i, &fx));
+                    o.plays.extend(slots[i].tr[k].play(i, k, loops, &fx).map(|p| Play { id, ..p }));
                 }
             }
         }
@@ -616,11 +797,22 @@ unsafe fn board(rx: Receiver<Cmd>, me: Sender<Cmd>, up: &Sender<Msg>) {
                 idle = None;
             }
         }
-        let mut now: Vec<usize> = outs.first().map(|o| o.plays.iter().map(|p| p.slot).collect()).unwrap_or_default();
-        now.sort_unstable();
+        let mut now: Vec<Now> = outs.first().map(|o| o.plays.iter().map(|p| Now { slot: p.slot, track: p.track, fading: p.out > 0.0, id: p.id }).collect()).unwrap_or_default();
+        now.sort_by_key(|n| n.slot);
         if now != last {
             last = now.clone();
             send(SbEv::Playing(now));
+        }
+    }
+}
+
+/// يوقف اللي شغال من الخانة، أو يخليه يخفت
+fn halt(outs: &mut [Out], i: usize, fade: bool) {
+    for o in outs {
+        if fade {
+            o.plays.iter_mut().filter(|p| p.slot == i).for_each(Play::fade_out);
+        } else {
+            o.plays.retain(|p| p.slot != i);
         }
     }
 }
@@ -860,7 +1052,7 @@ fn stamp() -> String {
     format!("{t:x}")
 }
 
-fn write_wav(p: &Path, x: &[i16], sr: u32) -> std::io::Result<()> {
+pub(crate) fn write_wav(p: &Path, x: &[i16], sr: u32) -> std::io::Result<()> {
     let n = (x.len() * 2) as u32;
     let mut b = Vec::with_capacity(44 + n as usize);
     b.extend_from_slice(b"RIFF");
@@ -896,24 +1088,24 @@ pub fn selftest(a: &[String]) {
     let (tx, rx) = channel::<Msg>();
     let b = Board::start(tx.clone());
     b.send(Cmd::Vol(0.0001));
-    b.send(Cmd::Load(0, file.clone()));
+    b.send(Cmd::Load(0, 0, file.clone()));
     let mut secs = 0.0;
     let until = Instant::now() + Duration::from_secs(10);
     while Instant::now() < until {
-        if let Ok(Msg::Sb(SbEv::Loaded(i, r))) = rx.recv_timeout(Duration::from_millis(100)) {
+        if let Ok(Msg::Sb(SbEv::Loaded(i, _, r))) = rx.recv_timeout(Duration::from_millis(100)) {
             println!("loaded slot {i}: {r:?}");
             secs = r.unwrap_or(0.0);
             break;
         }
     }
     // نقيس اللي يوصل قناة Sample من ويندوز نفسه
-    let lb = unsafe { loopback_peak(secs + 0.8, || b.send(Cmd::Play(0))) };
+    let lb = unsafe { loopback_peak(secs + 0.8, || b.send(Cmd::Try(0, 0))) };
     println!("loopback: {lb:?}");
     // على مغيّر الصوت، ومعه نسخة للسماعات، وصدى يكمل بعد النهاية
     b.send(Cmd::Mon(vec!["System"]));
     b.send(Cmd::Fx(Some(Fx { pitch: 5.0, echo: 40.0, ..Default::default() })));
     let t = Instant::now();
-    b.send(Cmd::Play(0));
+    b.send(Cmd::Try(0, 0));
     while t.elapsed() < Duration::from_secs_f32(secs + 5.0) {
         match rx.recv_timeout(Duration::from_millis(50)) {
             Ok(Msg::Sb(SbEv::Playing(v))) => println!("playing {v:?} at {:.2}s", t.elapsed().as_secs_f32()),
@@ -1053,7 +1245,7 @@ mod tests {
         let mut wait = |want: [f32; 4]| {
             let end = Instant::now() + Duration::from_secs(10);
             while Instant::now() < end {
-                if let Ok(Msg::Sb(SbEv::Loaded(i, Ok(s)))) = rx.recv_timeout(Duration::from_millis(50)) {
+                if let Ok(Msg::Sb(SbEv::Loaded(i, 0, Ok(s)))) = rx.recv_timeout(Duration::from_millis(50)) {
                     len[i] = s;
                 }
                 if want.iter().zip(&len).all(|(w, l)| *w == 0.0 || (w - l).abs() < 0.05) {
@@ -1062,10 +1254,10 @@ mod tests {
             }
             panic!("{len:?} instead of {want:?}");
         };
-        b.send(Cmd::Load(0, one));
+        b.send(Cmd::Load(0, 0, one));
         b.send(Cmd::Swap(0, 3));
         wait([0.0, 0.0, 0.0, 1.0]);
-        b.send(Cmd::Load(1, two));
+        b.send(Cmd::Load(1, 0, two));
         wait([0.0, 2.0, 0.0, 1.0]);
         b.send(Cmd::Swap(3, 1));
         wait([0.0, 1.0, 0.0, 2.0]);
@@ -1123,11 +1315,12 @@ mod tests {
     #[test]
     fn trim_fade() {
         let clip = Arc::new(Clip { pcm: vec![0; 4000 * 2] });
-        let p = Play { slot: 0, clip: clip.clone(), pos: 1000, a: 1000, end: 3000, fx: None };
+        let part = |a, end| Play { slot: 0, track: 0, clip: clip.clone(), pos: a, a, end, loops: false, lvl: 1.0, out: 0.0, id: 0, fx: None };
+        let p = part(1000, 3000);
         assert_eq!(p.fade(1000), 0.0);
         assert_eq!(p.fade(2000), 1.0);
         assert!(p.fade(2999) < 0.01);
-        let whole = Play { slot: 0, clip, pos: 0, a: 0, end: 4000, fx: None };
+        let whole = part(0, 4000);
         assert_eq!((whole.fade(0), whole.fade(3999)), (1.0, 1.0));
     }
 
@@ -1161,7 +1354,7 @@ mod tests {
         (a * a + b * b).sqrt() / x.len() as f32
     }
     fn slot(clip: &Arc<Clip>, cut: (u32, u32), f: Fx) -> Play {
-        Slot { clip: Some(clip.clone()), cut, ..Default::default() }.play(0, &Some(f)).unwrap()
+        Tr { clip: Some(clip.clone()), cut, ..Default::default() }.play(0, 0, false, &Some(f)).unwrap()
     }
     fn fx(pitch: f32, formant: f32, echo: f32) -> Fx {
         Fx { pitch, formant, echo, gain: 0.0, ..Default::default() }
@@ -1199,6 +1392,77 @@ mod tests {
         o.fill(0.0);
         p.mix(&mut o, 1.0);
         assert_eq!((o[0], p.pos), (c.pcm[(at + 240) * 2] as f32 / 32768.0, at + 480));
+    }
+
+    /// كل وظيفة: أول ضغطة، والثانية وهو شغال، من زر نعرف متى ينترك ومن زر ما نعرف
+    #[test]
+    fn pad_functions() {
+        use Act::*;
+        for m in [PLAY_NEXT, PLAY_STOP, PLAY_FADE, STOP_UP, FADE_UP, LOOP] {
+            assert_eq!((act(m, false, true), act(m, false, false)), (Next, Next), "{m}");
+        }
+        let on = |h| [PLAY_NEXT, PLAY_STOP, PLAY_FADE, STOP_UP, FADE_UP, LOOP].map(|m| act(m, true, h));
+        assert_eq!(on(true), [Next, Stop, Fade, Next, Next, Stop]);
+        assert_eq!(on(false), [Next, Stop, Fade, Stop, Fade, Stop]);
+    }
+    #[test]
+    fn stack_order() {
+        let tr = |ok: bool| Tr { loading: ok, ..Default::default() };
+        let mut s = Slot { tr: vec![tr(true), tr(false), tr(true), tr(true)], ..Default::default() };
+        let go = |s: &mut Slot| {
+            s.last = s.next(0);
+            s.last
+        };
+        // الثاني ملفه خربان: نتعداه، وبعد الأخير نرجع للأول
+        assert_eq!([go(&mut s), go(&mut s), go(&mut s), go(&mut s)], [Some(0), Some(2), Some(3), Some(0)]);
+        // انحذف واحد قبله: الترتيب يكمل من نفس المكان
+        go(&mut s);
+        s.want = Some((3, true));
+        s.del(1);
+        assert_eq!((s.last, s.want, go(&mut s)), (Some(1), Some((2, true)), Some(2)));
+        s.del(2);
+        assert_eq!((s.want, go(&mut s)), (None, Some(0)));
+        // العشوائي يوصل لكل واحد
+        s.rnd = true;
+        assert_eq!([s.next(0), s.next(1), s.next(2)], [Some(0), Some(1), Some(0)]);
+        s.tr.clear();
+        assert_eq!((s.next(7), Slot::default().next(0)), (None, None));
+    }
+    /// يعيد نفسه بدون سكتة، ويخفت في نص ثانية، مع مغيّر الصوت وبدونه
+    #[test]
+    fn loop_and_fade() {
+        let r = RATE as usize;
+        let c = tone(440.0, 0, r / 2);
+        for f in [None, Some(fx(4.0, 0.0, 0.0)), Some(fx(0.0, 0.0, 40.0))] {
+            let mut p = Tr { clip: Some(c.clone()), cut: (100, 400), ..Default::default() }.play(0, 0, true, &f).unwrap();
+            let turn = |p: &mut Play, secs: f32| {
+                let mut out = vec![];
+                while out.len() < (secs * r as f32) as usize && !p.done() {
+                    let mut o = [0f32; 480];
+                    p.mix(&mut o, 1.0);
+                    out.extend(o.chunks_exact(2).map(|c| c[0].abs()));
+                }
+                out
+            };
+            // ثانيتين من صوت طوله 0.3 ثانية: ما وقف ولا سكت
+            let x = turn(&mut p, 2.0);
+            assert_eq!(x.len(), 2 * r);
+            assert!(x[4800..].chunks(1200).all(|w| w.iter().any(|v| *v > 0.05)), "{:?}", f.is_some());
+            assert!((4800..19200).contains(&p.pos));
+            p.fade_out();
+            let x = turn(&mut p, 2.0);
+            assert!((x.len() as i64 - r as i64 / 2).abs() <= 480, "{}", x.len());
+            let top = |w: &[f32]| w.iter().cloned().fold(0.0, f32::max);
+            assert!(top(&x[..4800]) > top(&x[9600..14400]) && top(&x[9600..14400]) > top(&x[19200..]) && top(&x[23500..]) < 0.02);
+            // انطفى التكرار وهو ماشي: يكمل لآخره ويوقف
+            let mut p = Tr { clip: Some(c.clone()), cut: (100, 400), ..Default::default() }.play(0, 0, true, &f).unwrap();
+            turn(&mut p, 1.0);
+            let left = p.end - p.pos;
+            p.once();
+            let wet = f.as_ref().is_some_and(|f| f.echo > 0.0);
+            let x = turn(&mut p, 9.0);
+            assert!(if wet { x.len() > left && x.len() <= left + TAIL + 480 } else { x.len() - left <= 240 }, "{} {left}", x.len());
+        }
     }
 
     #[test]

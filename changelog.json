@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.12.0",
+    "ar": ["المكسر الكبير: صفحة جديدة اسمها السامبلر، بنفس خيارات البرنامج الرسمي. ثلاث مجموعات، وعلى كل زر صوت أو أكثر، وتختار كيف يشتغل الزر وترتيب أصواته، وتقص بداية الصوت ونهايته من الموجة", "مستوى المايك في ويندوز يبقى على 100 وما ينزّله أي برنامج مهما علا صوتك. خياره في صفحة المايك لو تبي تطفيه"],
+    "en": ["Full-size GoXLR: a new Sampler page with the same options as the official app. Three banks, one or more samples on every button, how each button plays, the order of its samples, and trimming the start and end on the waveform", "The mic level in Windows stays at 100 and no app can lower it, however loud you get. The option is on the Mic page if you want it off"]
+  },
+  {
     "v": "1.11.3",
     "ar": ["مغيّر الصوت: صوتك يبقى كامل لو حرّكت قناة السامبل أو كتمتها، والكتم يسكّت الأصوات بس", "مغيّر الصوت يرجع لحاله لو انفصل المكسر ورجع", "خفض الأغنية وقت الكلام: مستوى الأغنية يرجع مثل ما كان حتى لو انفصل المكسر وهي منخفضة", "التسجيل ما يضيع لو انفصل المكسر في نصه", "القائمة جنب الساعة تتغير لغتها مع البرنامج، وصفحة الإعدادات ما عاد تنط لفوق لما تغيّر اختصار"],
     "en": ["Voice changer: your voice stays at full level when you move or mute the Sample channel, and the mute only silences the sounds", "The voice changer comes back by itself if the mixer is unplugged and plugged back in", "Lower the song while talking: the song goes back to its level even if the mixer was unplugged while it was low", "A recording is no longer lost if the mixer is unplugged in the middle of it", "The menu next to the clock follows the app's language, and the Settings page no longer jumps to the top when you change a hotkey"]

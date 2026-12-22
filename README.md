@@ -15,6 +15,6 @@
 
 A controller app for the GoXLR and GoXLR Mini that replaces the official GoXLR App. The official app must stay installed for its driver.
 
-It has 15 themes, mic profiles, a voice changer and a soundboard, and you can drag any app from one channel to another.
+It has 15 themes, mic profiles, a voice changer, a soundboard and the full-size mixer's sampler with all its functions, and you can drag any app from one channel to another.
 
 MIT licence, credits in `THIRD-PARTY-NOTICES.md`. Not made by or connected to TC-Helicon.

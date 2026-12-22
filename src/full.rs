@@ -256,6 +256,26 @@ pub fn ex_fader(i: usize) -> usize {
 }
 
 // ---------- القراءة من ملف البرنامج الرسمي ----------
+/// أصوات السامبلر في البروفايل: (الخانة، وظيفة الزر، عشوائي، الملفات ومعها بداية ونهاية كل واحد بالمية)
+pub type Pad = (usize, u8, bool, Vec<(String, f32, f32)>);
+pub fn samples(xml: &str) -> Vec<Pad> {
+    let (mut out, mut pad): (Vec<Pad>, Option<usize>) = (vec![], None);
+    for (name, a) in xml_elems(xml) {
+        let Some(bank) = name.strip_prefix("sampleStack").and_then(|b| ["A", "B", "C"].iter().position(|x| *x == b)) else {
+            // المجموعات الثلاث تجي بعد زرها على طول
+            pad = ["sampleTopLeft", "sampleTopRight", "sampleBottomLeft", "sampleBottomRight"].iter().position(|n| *n == name);
+            continue;
+        };
+        let Some(p) = pad else { continue };
+        let n = num(&a, &format!("{name}stackSize")).unwrap_or(0.0).clamp(0.0, 200.0) as usize;
+        let at = |k: String, d: f32| num(&a, &k).map_or(d, |v| v.clamp(0.0, 100.0) as f32);
+        let files: Vec<_> = (0..n).filter_map(|i| Some((a.get(&format!("track_{i}")).filter(|f| !f.is_empty())?.clone(), at(format!("track_{i}StartPosition"), 0.0), at(format!("track_{i}EndPosition"), 100.0)))).collect();
+        if !files.is_empty() {
+            out.push((bank * 4 + p, num(&a, "playbackMode").unwrap_or(0.0).clamp(0.0, 5.0) as u8, num(&a, "playOrder").unwrap_or(0.0) > 0.0, files));
+        }
+    }
+    out
+}
 fn table(p: &mut Preset, a: &HashMap<String, String>, t: &[(&str, u32)]) {
     for (n, k) in t {
         if let Some(v) = num(a, n) {
@@ -445,6 +465,13 @@ mod tests {
         assert_eq!(f.ex[0].on, "00ffff");
         assert_eq!(f.dial[REVERB], ["000000", "00ffff", "00ffff"]);
         assert_eq!(f.scr[3], "00ffff");
+    }
+    #[test]
+    fn official_samples() {
+        let x = r#"<root><sampleTopLeft sampleTopLeftstate="Stopped"><sampleStackA track_0="a b.wav" track_1="c.mp3" sampleStackAstackSize="2" track_0NormalizedGain="1" track_0StartPosition="12.5" track_0EndPosition="100" track_1NormalizedGain="1" track_1StartPosition="0" track_1EndPosition="50" playbackMode="5" playOrder="1"/><sampleStackB/><sampleStackC sampleStackCstackSize="0"/></sampleTopLeft>
+            <sampleClear/><sampleBottomRight><sampleStackA sampleStackAstackSize="0"/><sampleStackB track_0="d.wav" sampleStackBstackSize="1"/></sampleBottomRight></root>"#;
+        assert_eq!(samples(x), vec![(0, 5, true, vec![("a b.wav".into(), 12.5, 100.0), ("c.mp3".into(), 0.0, 50.0)]), (7, 0, false, vec![("d.wav".into(), 0.0, 100.0)])]);
+        assert!(samples("<root><sampleStackA track_0=\"x\" sampleStackAstackSize=\"1\"/></root>").is_empty());
     }
     #[test]
     fn dials() {

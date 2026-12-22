@@ -5,6 +5,7 @@ mod engine;
 mod ending;
 mod full;
 mod goxlr;
+mod level;
 mod micprof;
 mod mouse;
 mod names;
@@ -45,11 +46,13 @@ pub enum Ev {
     Osd(Value),
     Show,
     Quit,
-    Hot(u32),
+    /// زر كيبورد انضغط (صح) أو انترك
+    Hot(u32, bool),
     Menu(String),
     /// الخانات اللي فيها صوت، وهل سؤال "وين تحط التسجيل" مفتوح، وهل آخر الثواني شغالة
     SbKeys(Vec<bool>, bool, bool),
-    Picked(usize, Option<std::path::PathBuf>),
+    /// الخانة، والملفات اللي اختارها، وهل تنضاف على أصواتها (السامبلر) أو مكان الأول
+    Picked(usize, Vec<std::path::PathBuf>, bool),
     /// مجلد الأصوات اللي اختاره
     Dir(Option<std::path::PathBuf>),
     /// زر ماوس مربوط بأمر
@@ -435,9 +438,7 @@ fn app(hidden: bool, updated: bool) {
     let ctx = WebContext::new(Some(sys::data().join("web")));
     let p2 = Mutex::new(px.clone());
     GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
-        if e.state() == HotKeyState::Pressed {
-            let _ = p2.lock().unwrap().send_event(Ev::Hot(e.id()));
-        }
+        let _ = p2.lock().unwrap().send_event(Ev::Hot(e.id(), e.state() == HotKeyState::Pressed));
     }));
     let mut u = Ui { w, v: None, at: if hidden { "mixer".into() } else { String::new() }, bad: vec![], upd_no: String::new(), keyrec: false, osd_at: None, ctx, osd: None, osd_ready: false, osd_wait: None, hk: GlobalHotKeyManager::new().ok(), keys: HashMap::new(), hks: vec![], loaded: false, hidden, cfg, tx, apps: apps::start(px.clone()), px, tray: None, engine: Some(engine), mic_muted: false, sbk: (vec![], false, false), dropped: vec![], new: None, updated, fresh: updated, updating: false, t0: std::time::Instant::now() };
     u.autostart();
@@ -476,8 +477,8 @@ fn app(hidden: bool, updated: bool) {
                 Ev::Osd(v) => u.osd(v, t),
                 Ev::Show => u.show(),
                 Ev::Quit => u.quit(cf),
-                Ev::Hot(id) => {
-                    if let Some(a) = u.keys.get(&id).cloned() {
+                Ev::Hot(id, down) => {
+                    if let Some(a) = u.keys.get(&id).and_then(|a| if down { Some(key_down(a)) } else { key_up(a) }) {
                         let _ = u.tx.send(Msg::Ui(json!({"t": "act", "a": a})));
                     }
                 }
@@ -488,11 +489,7 @@ fn app(hidden: bool, updated: bool) {
                 Ev::Act(a) => {
                     let _ = u.tx.send(Msg::Ui(json!({"t": "act", "a": a})));
                 }
-                Ev::Picked(i, p) => {
-                    if let Some(p) = p {
-                        u.sb_import(i, p);
-                    }
-                }
+                Ev::Picked(i, p, more) => u.sb_import(i, p, more),
                 Ev::Dir(p) => {
                     if let Some(p) = p {
                         let _ = u.tx.send(Msg::Ui(json!({"t": "sbdir", "p": p.to_string_lossy()})));
@@ -865,7 +862,7 @@ impl Ui {
             }
             "sbpick" => {
                 let i = m["i"].as_u64().unwrap_or(0) as usize;
-                pick_sound(self.w.hwnd() as isize, self.px.clone(), Some(i), self.cfg.lang != "en");
+                pick_sound(self.w.hwnd() as isize, self.px.clone(), Some((i, m["more"] == true)), self.cfg.lang != "en");
             }
             "sbdirpick" => pick_sound(self.w.hwnd() as isize, self.px.clone(), None, self.cfg.lang != "en"),
             // يفتح مجلد الأصوات في ويندوز، ولو فيه ملف يأشر عليه
@@ -885,9 +882,10 @@ impl Ui {
             "sbdrop" => {
                 let i = m["i"].as_u64().unwrap_or(0) as usize;
                 let list = std::mem::take(&mut self.dropped);
-                let any = !list.is_empty();
-                if let Some(p) = list.into_iter().find(|p| sound_ext(p)) {
-                    self.sb_import(i, p);
+                let (any, more) = (!list.is_empty(), m["more"] == true);
+                let list: Vec<_> = list.into_iter().filter(|p| sound_ext(p)).take(if more { usize::MAX } else { 1 }).collect();
+                if !list.is_empty() {
+                    self.sb_import(i, list, more);
                 } else if any {
                     self.js("TOAST('sb_bad')");
                 }
@@ -1028,13 +1026,18 @@ impl Ui {
         }
     }
     /// ينسخ ملف الصوت لمجلد البرنامج ويحطه في الخانة. لحاله، عشان ملف كبير ما يوقف النافذة
-    fn sb_import(&self, i: usize, src: std::path::PathBuf) {
+    fn sb_import(&self, i: usize, src: Vec<std::path::PathBuf>, more: bool) {
         let (tx, px) = (self.tx.clone(), self.px.clone());
-        std::thread::spawn(move || match import_sound(&src) {
-            Some((file, name)) => {
-                let _ = tx.send(Msg::Ui(json!({"t": "sbfile", "i": i, "file": file, "name": name})));
+        std::thread::spawn(move || {
+            let mut bad = false;
+            for p in src {
+                if let Some((file, name)) = import_sound(&p) {
+                    let _ = tx.send(Msg::Ui(json!({"t": if more { "sbmore" } else { "sbfile" }, "i": i, "file": file, "name": name})));
+                } else {
+                    bad = true;
+                }
             }
-            None => {
+            if bad {
                 let _ = px.send_event(Ev::Js("TOAST('sb_bad')".into()));
             }
         });
@@ -1072,6 +1075,27 @@ impl Ui {
     }
 }
 
+/// أمر زر كيبورد أو ماوس لما ينضغط. أزرار الأصوات يهمنا متى تنترك بعد (وظايف السامبلر)
+pub fn key_down(a: &str) -> String {
+    a.strip_prefix("sb:").map_or(a.to_string(), |n| format!("sbdn:{n}"))
+}
+pub fn key_up(a: &str) -> Option<String> {
+    a.strip_prefix("sb:").map(|n| format!("sbup:{n}"))
+}
+/// صوت من سامبلر GoXLR App ينسخ لمجلدنا، وبداية ونهاية بالمية من طوله
+pub fn official_sound(f: &str, a: f32, b: f32) -> Option<state::Track> {
+    let dir = state::official_samples();
+    let want = std::path::Path::new(f).file_name()?;
+    // ملف في المجلد نفسه، أو في مجلد التسجيلات اللي جواه
+    let src = std::iter::once(dir.clone()).chain(std::fs::read_dir(&dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir())).map(|d| d.join(want)).find(|p| p.is_file())?;
+    let (file, name) = import_sound(&src)?;
+    let (mut from, mut to) = (0, 0);
+    if a > 0.0 || b < 100.0 {
+        let ms = sb::decode(&src).map(|c| c.secs()).unwrap_or(0.0) * 10.0;
+        (from, to) = ((a * ms) as u32, if b < 100.0 { (b * ms) as u32 } else { 0 });
+    }
+    Some(state::Track { name, file, a: from, b: to })
+}
 fn sound_ext(p: &std::path::Path) -> bool {
     p.extension().and_then(|e| e.to_str()).is_some_and(|e| sb::EXTS.contains(&e.to_lowercase().as_str()))
 }
@@ -1091,13 +1115,13 @@ fn import_sound(src: &std::path::Path) -> Option<(String, String)> {
     Some((name, stem.chars().take(40).collect()))
 }
 /// نافذة اختيار ملف الصوت، أو مجلد الأصوات لو ما فيه خانة (في خيط لحاله عشان البرنامج ما يوقف)
-fn pick_sound(owner: isize, px: Proxy, i: Option<usize>, ar: bool) {
+fn pick_sound(owner: isize, px: Proxy, i: Option<(usize, bool)>, ar: bool) {
     std::thread::spawn(move || unsafe {
         use windows::Win32::System::Com::*;
         use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
         use windows::Win32::UI::Shell::*;
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-        let mut out = None;
+        let mut out = vec![];
         if let Ok(d) = CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) {
             let spec = [COMDLG_FILTERSPEC { pszName: if ar { w!("ملفات الصوت") } else { w!("Sound files") }, pszSpec: w!("*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac;*.ogg;*.opus") }];
             if i.is_some() {
@@ -1107,21 +1131,27 @@ fn pick_sound(owner: isize, px: Proxy, i: Option<usize>, ar: bool) {
                 let _ = d.SetTitle(if ar { w!("اختار مجلد الأصوات والتسجيلات") } else { w!("Choose the folder for sounds and recordings") });
             }
             if let Ok(o) = d.GetOptions() {
-                let _ = d.SetOptions(o | FOS_FORCEFILESYSTEM | if i.is_some() { FOS_FILEMUSTEXIST } else { FOS_PICKFOLDERS });
+                let _ = d.SetOptions(o | FOS_FORCEFILESYSTEM | match i {
+                    Some((_, true)) => FOS_FILEMUSTEXIST | FOS_ALLOWMULTISELECT,
+                    Some(_) => FOS_FILEMUSTEXIST,
+                    None => FOS_PICKFOLDERS,
+                });
             }
             if d.Show(Some(HWND(owner as _))).is_ok() {
-                if let Ok(it) = d.GetResult() {
-                    if let Ok(p) = it.GetDisplayName(SIGDN_FILESYSPATH) {
-                        out = p.to_string().ok().map(std::path::PathBuf::from);
-                        CoTaskMemFree(Some(p.0 as *const _));
+                if let Ok(l) = d.GetResults() {
+                    for it in (0..l.GetCount().unwrap_or(0)).filter_map(|k| l.GetItemAt(k).ok()) {
+                        if let Ok(p) = it.GetDisplayName(SIGDN_FILESYSPATH) {
+                            out.extend(p.to_string().ok().map(std::path::PathBuf::from));
+                            CoTaskMemFree(Some(p.0 as *const _));
+                        }
                     }
                 }
             }
         }
         CoUninitialize();
         let _ = px.send_event(match i {
-            Some(i) => Ev::Picked(i, out),
-            None => Ev::Dir(out),
+            Some((i, more)) => Ev::Picked(i, out, more),
+            None => Ev::Dir(out.pop()),
         });
     });
 }

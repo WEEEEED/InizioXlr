@@ -918,3 +918,42 @@ body.na #ask,body.na #ask .dlg,body.na .rbig,body.na .rbig i{transition:none}
 /* النوافذ الصغيرة: زر التسجيل أصغر عشان مجلد الأصوات ما يطلع عن الإطار */
 @media (max-height:860px){.rbig{width:86px;height:86px;gap:3px}.rbig i,.rbig.bk .ic{width:22px;height:22px}}
 @media (max-width:1100px){.sbrow{height:max(440px,var(--pgh))}.bks small{display:none}.bks{justify-content:space-between}.rsrc small{flex:0 0 100%}}
+
+/* ---------- السامبلر (المكسر الكبير) ---------- */
+.smr{display:flex;align-items:stretch;gap:24px;height:max(404px,var(--pgh));min-width:0}
+.smr .box{min-height:0;min-width:0}
+.smb{flex:0 1 700px}
+.smb .bxi{gap:14px}
+.smb .sbx{flex:1 1 0}
+.smb .bk1{flex:0 0 84px}.smb .bk1 .li{justify-content:center}.smb .bk1 .li span{flex:none}
+.smb .bt1{flex-grow:1.15}.smb .fn1{flex-grow:1.35}
+.smb .bt1 .ic{width:17px;height:17px}
+.sms{flex:1 1 480px}
+.sml{flex:0 0 210px}
+.sml .sbh{position:relative}
+.sma{position:absolute;inset-inline-end:4px;top:4px;width:26px;height:26px;display:grid;place-items:center;border-radius:2px;color:var(--tx2)}
+.sma:hover{background:var(--hi);color:var(--tx)}
+.sma .ic{width:16px;height:16px}
+.box .sml .li{letter-spacing:0}
+[dir=ltr] .sml .li span{text-align:left}[dir=rtl] .sml .li span{text-align:right}
+.sml .li em .ic{width:14px;height:14px}
+.sme{flex:1;min-height:90px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;border:1px dashed var(--line2);border-radius:2px;color:var(--tx3);font-size:12.5px;text-align:center;padding:10px;white-space:normal}
+.sme:hover{color:var(--tx);border-color:var(--acc-line)}
+.sme .ic{width:20px;height:20px}
+.smw{flex:1 1 0}
+.swb{flex:1;min-height:0;display:flex;align-items:stretch;gap:10px;padding:12px 10px;direction:ltr}
+.smm{flex:1;min-width:0;display:flex;flex-direction:column;gap:9px}
+.smm .twv{flex:1;height:auto;min-height:90px}
+.smm .trl{height:18px;flex:none}
+.twv.off{cursor:default;display:grid;place-items:center}
+.twv.off p{font-size:12.5px;color:var(--tx3);padding:0 14px;text-align:center;direction:rtl}
+[dir=ltr] .twv.off p{direction:ltr}
+.smo{flex:none;align-self:center;margin-bottom:27px;width:36px;height:36px;display:grid;place-items:center;background:var(--item);border-radius:2px;color:var(--tx2);transition:background var(--t1),color var(--t1)}
+.smo:hover{background:var(--hi);color:var(--tx)}
+.smo .ic{width:16px;height:16px}
+.smo.ply .ic{fill:currentColor;stroke:none}
+.smo[disabled]{opacity:.35;pointer-events:none}
+.mfl{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--tx2)}
+.mfl>span{flex:1;min-width:0}
+@media (max-width:1240px){.smr{gap:14px}.smr .box{padding-inline:14px}.smb .bxi,.sms .bxi{gap:9px}.sml{flex-basis:150px}.smb{flex-basis:540px}.smb .bk1{flex-basis:70px}.smb .bt1{flex-grow:1.3}.smb .li{gap:6px;padding:0 7px}.swb{gap:7px;padding-inline:7px}.smo{width:30px;height:30px}.box .smb .li,.smr .box .li{letter-spacing:0;font-size:13px}.smr .box .sbh{letter-spacing:.06em;font-size:12px}[dir=rtl] .smr .box .sbh{letter-spacing:0;font-size:12.5px}}
+@media (max-width:1060px){.smr{flex-wrap:wrap;height:auto}.smb,.sms{flex:1 1 100%}.smb{height:404px}.sms{height:300px}}
