@@ -282,6 +282,7 @@ impl Dev {
 }
 
 /// مكسر كبير وهمي للتجربة (نسخة التطوير بس): WXLR_FAKE = مجلد، الأوامر تنكتب في log.txt
+/// WXLR_FAKE_COLD: توه اشتغل، ما يعرف إلا الفيدر اللي تحرك
 /// والأزرار تنقرا من in.txt: down N، up N، dial i v، fader i v
 #[cfg(debug_assertions)]
 mod fake {
@@ -369,7 +370,7 @@ mod fake {
                 0x805 => self.ch[sub] = b[0] as usize,
                 0x806 => {
                     for f in 0..4 {
-                        if self.ch[f] == sub {
+                        if self.ch[f] == sub && std::env::var_os("WXLR_FAKE_COLD").is_none() {
                             self.goal[f] = b[0];
                             // الميني ما فيه محرك
                             if std::env::var_os("WXLR_FAKE_MINI").is_some() {

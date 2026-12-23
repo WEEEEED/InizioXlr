@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.12.1",
+    "ar": ["المكسر الصغير: أول ما تشغّل الكمبيوتر وتحرّك صوت واحد، الباقي يبقى مثل ماهو وما ينزل للصفر"],
+    "en": ["GoXLR Mini: right after the PC starts, moving one fader no longer drops the other sounds to zero"]
+  },
+  {
     "v": "1.12.0",
     "ar": ["المكسر الكبير: صفحة جديدة اسمها السامبلر، بنفس خيارات البرنامج الرسمي. ثلاث مجموعات، وعلى كل زر صوت أو أكثر، وتختار كيف يشتغل الزر وترتيب أصواته، وتقص بداية الصوت ونهايته من الموجة", "مستوى المايك في ويندوز يبقى على 100 وما ينزّله أي برنامج مهما علا صوتك. خياره في صفحة المايك لو تبي تطفيه"],
     "en": ["Full-size GoXLR: a new Sampler page with the same options as the official app. Three banks, one or more samples on every button, how each button plays, the order of its samples, and trimming the start and end on the waveform", "The mic level in Windows stays at 100 and no app can lower it, however loud you get. The option is on the Mic page if you want it off"]

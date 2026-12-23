@@ -91,6 +91,8 @@ pub struct Engine {
     press_t: [Option<Instant>; 32],
     hold_done: [bool; 32],
     seen: [Option<u8>; 4],
+    /// الميني: فيدرات ما قال الجهاز موقعها من يوم اشتغل. كل واحد يبقى يقول صفر لين يتحرك هو
+    unread: [bool; 4],
     /// من متى الفيدرات الأربعة تقول إنها تحت كلها مرة وحدة
     zero_t: Option<Instant>,
     bleep_on: bool,
@@ -229,6 +231,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         press_t: [None; 32],
         hold_done: [false; 32],
         seen: [None; 4],
+        unread: [false; 4],
         zero_t: None,
         bleep_on: false,
         mic_test: false,
@@ -421,7 +424,7 @@ fn sb_lost(r: &[bool; 6], two: bool) -> bool {
 }
 /// بعد الانقطاع نحاول نرجّع مغيّر الصوت دقيقة، كل ثانيتين
 const FX_TRIES: u8 = 30;
-/// الفيدرات الأربعة تقول إنها تحت كلها: الجهاز لسا ما قرأها أو هو ينطفي
+/// الفيدرات الأربعة تقول إنها تحت كلها: الجهاز لسا ما قرأها أو هو ينطفي مع الكمبيوتر
 fn faders_unread(v: [u8; 4]) -> bool {
     v == [0; 4]
 }
@@ -609,6 +612,7 @@ impl Engine {
         self.dev = Some(d);
         self.pressed = 0;
         self.seen = [None; 4];
+        self.unread = [mini; 4];
         self.mini = mini;
         self.smp_boot();
         self.aim = [None; 4];
@@ -617,19 +621,20 @@ impl Engine {
             self.full_boot();
         }
         // الميني فيدراته مو مموترة: موقع الفيدر الحقيقي هو الصوت اللي تسمعه، فناخذه بدل القيمة المحفوظة. بس الجهاز أول ما
-        // يشتغل مع الكمبيوتر يقول إن الأربعة تحت قبل ما يقرأها، وكانت القنوات تنزل كلها: هذي ما نصدقها، ويبقى آخر صوت
-        // حفظناه لين يقول الجهاز موقعها الصحيح أو يتحرك فيدر
+        // يشتغل مع الكمبيوتر يقول إن الأربعة تحت، وكل واحد يبقى يقول صفر لين يتحرك هو (حركة واحد ما تعلّمه عن الباقي): الصفر هذا
+        // ما نصدقه، ويبقى آخر صوت حفظناه لكل فيدر لين يقول الجهاز موقعه هو
         self.zero_t = None;
         if let Some(d) = self.dev.as_mut() {
             if let Ok((p, v, _)) = d.buttons() {
                 self.pressed = p;
-                if !faders_unread(v) {
-                    self.seen = [Some(v[0]), Some(v[1]), Some(v[2]), Some(v[3])];
-                    if mini {
-                        for f in 0..4 {
-                            let ch = self.st.faders[f].ch;
-                            self.st.vol[ch] = v[f];
-                        }
+                for f in 0..4 {
+                    if mini && v[f] > 0 {
+                        self.unread[f] = false;
+                        let ch = self.st.faders[f].ch;
+                        self.st.vol[ch] = v[f];
+                    }
+                    if !self.unread[f] && (mini || !faders_unread(v)) {
+                        self.seen[f] = Some(v[f]);
                     }
                 }
             }
@@ -2357,19 +2362,18 @@ impl Engine {
         };
         let mut changed = false;
         // الأربعة تحت مرة وحدة: الجهاز ينطفي مع الكمبيوتر، فما ننزل الأصوات ونحفظها كذا. لو بقت كذا ثانيتين فهي صدق
-        let unread = self.mini && faders_unread(vols);
         let mut hold = false;
-        if unread && self.seen == [None; 4] {
-            // ولا مرة قال موقعها: نستنى
-            hold = true;
-        } else if unread && self.seen.iter().any(|s| s.is_some_and(|x| x > 0)) {
+        if self.mini && faders_unread(vols) && self.seen.iter().any(|s| s.is_some_and(|x| x > 0)) {
             hold = self.zero_t.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(2);
         } else {
             self.zero_t = None;
         }
-        // لسا ما قال الجهاز موقعها من أول ما اتصلنا: أول موقع صحيح يقوله هو الصوت
-        if self.mini && !faders_unread(vols) && self.seen == [None; 4] {
-            for f in 0..4 {
+        // فيدر ما قال الجهاز موقعه من أول ما اتصلنا: أول موقع صحيح يقوله هو الصوت، والباقي ما نلمسها
+        let mut learned = false;
+        for f in 0..4 {
+            if self.unread[f] && vols[f] > 0 {
+                self.unread[f] = false;
+                learned = true;
                 let ch = self.st.faders[f].ch;
                 self.seen[f] = Some(vols[f]);
                 if !self.song_has(ch) && self.st.vol[ch] != vols[f] {
@@ -2380,9 +2384,23 @@ impl Engine {
                 }
             }
         }
+        if learned {
+            // لو الجهاز نزّل الباقي معه: ترجع على صوتها المحفوظ
+            for f in 0..4 {
+                if self.unread[f] {
+                    let ch = self.st.faders[f].ch;
+                    let v = self.st.vol[ch];
+                    let r = self.send_vol(ch, v);
+                    self.guard(r);
+                }
+            }
+        }
         for f in 0..4 {
             if hold {
                 break;
+            }
+            if self.unread[f] {
+                continue;
             }
             let v = vols[f];
             // الكبير: فيدر قناة مكتومة نزّلناه لتحت. وهو يوصل ويستقر (4 ثم 0 مثلاً) ما نحسبها صوت جديد، والصوت المحفوظ
@@ -3460,6 +3478,66 @@ mod tests {
             t.join().unwrap();
             let _ = std::fs::remove_dir_all(&d);
         }
+    }
+    /// ميني توه اشتغل مع الكمبيوتر: يقول إن الأربعة تحت، وكل واحد يقول موقعه لما يتحرك هو بس. لحاله:
+    /// cargo test faders_after_a_cold_start -- --ignored
+    #[cfg(debug_assertions)]
+    #[test]
+    #[ignore]
+    fn faders_after_a_cold_start() {
+        use tao::platform::windows::EventLoopBuilderExtWindows;
+        let el = tao::event_loop::EventLoopBuilder::<Ev>::with_user_event().with_any_thread(true).build();
+        let d = std::env::temp_dir().join(format!("wxlr-cold-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("mics")).unwrap();
+        std::fs::create_dir_all(d.join("data")).unwrap();
+        for (k, v) in [("WXLR_DATA", d.join("data")), ("WXLR_FAKE", d.clone()), ("WXLR_MICS", d.join("mics")), ("USERPROFILE", d.clone()), ("APPDATA", d.clone())] {
+            std::env::set_var(k, v);
+        }
+        std::env::set_var("WXLR_FAKE_MINI", "1");
+        std::env::set_var("WXLR_FAKE_COLD", "1");
+        // نفس ترتيب المقطع: Game، Music، Sample، System
+        let chs = [GAME, MUSIC, SAMPLE, SYSTEM];
+        let mut st = State::default();
+        for (f, (ch, v)) in chs.into_iter().zip([148, 143, 200, 180]).enumerate() {
+            st.faders[f].ch = ch;
+            st.vol[ch] = v;
+        }
+        (st.prof_ok, st.comp_ok, st.smp_own) = (true, true, true);
+        std::fs::write(d.join("data").join("state.json"), serde_json::to_vec(&st).unwrap()).unwrap();
+        let (px, (tx, rx)) = (el.create_proxy(), std::sync::mpsc::channel());
+        let t = { let tx = tx.clone(); std::thread::spawn(move || run(rx, tx, px, false, 5)) };
+        let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
+        let hand = |s: &str| { std::fs::write(d.join("in.txt"), s).unwrap(); wait(400) };
+        // المحفوظ، وآخر مستوى وصل للجهاز
+        let now = || {
+            tx.send(Msg::Save).unwrap();
+            wait(150);
+            let (k, l) = (read_kept::<State>(&data_file()).unwrap(), std::fs::read_to_string(d.join("log.txt")).unwrap());
+            chs.map(|ch| (k.vol[ch], l.lines().rev().find_map(|x| x.strip_prefix(&format!("806 {ch} ")).map(|x| u8::from_str_radix(&x[..2], 16).unwrap())).unwrap()))
+        };
+        let same = |v: [u8; 4]| v.map(|x| (x, x));
+        wait(1200);
+        assert_eq!(now(), same([148, 143, 200, 180]), "start");
+        // أول سن يتحرك: هو بس يتغير، والباقي على صوته حتى بعد وقت
+        hand("fader 0 158\n");
+        assert_eq!(now(), same([158, 143, 200, 180]), "one moved");
+        wait(2500);
+        assert_eq!(now(), same([158, 143, 200, 180]), "later");
+        // الثاني، وبعدها ينزل لتحت من صدق
+        hand("fader 1 90\n");
+        assert_eq!(now(), same([158, 90, 200, 180]), "second moved");
+        hand("fader 1 0\n");
+        assert_eq!(now().map(|x| x.0), [158, 0, 200, 180], "really down");
+        // انفصل ورجع وهو يعرف اثنين منها بس
+        tx.send(Msg::Lost(0)).unwrap();
+        std::fs::write(d.join("in.txt"), "fader 0 70\n").unwrap();
+        wait(4500);
+        assert_eq!(now().map(|x| x.0), [70, 0, 200, 180], "back");
+        tx.send(Msg::Quit).unwrap();
+        t.join().unwrap();
+        std::env::remove_var("WXLR_FAKE_COLD");
+        let _ = std::fs::remove_dir_all(&d);
     }
     /// أزرار السامبلر على مكسر كبير وهمي، من ضغطة الزر لين إضاءته. الأصوات بمستوى صفر فما ينسمع شي. لحاله:
     /// cargo test sampler_pads -- --ignored
