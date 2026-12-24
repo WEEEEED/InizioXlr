@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.12.2",
+    "ar": ["مغيّر الصوت مع الأغاني: الأغنية ما عاد تتقطع ولا ينخفض صوتها ويرتفع لحاله لما يكون فيه برنامج ثاني يسمع القناة، مثل دسكورد"],
+    "en": ["Voice changer with songs: the song no longer cuts out or goes down and up by itself when another app listens to the channel, such as Discord"]
+  },
+  {
     "v": "1.12.1",
     "ar": ["المكسر الصغير: أول ما تشغّل الكمبيوتر وتحرّك صوت واحد، الباقي يبقى مثل ماهو وما ينزل للصفر"],
     "en": ["GoXLR Mini: right after the PC starts, moving one fader no longer drops the other sounds to zero"]

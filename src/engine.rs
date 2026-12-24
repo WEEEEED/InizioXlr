@@ -126,6 +126,7 @@ pub struct Engine {
     song_vol: u8, // مستوى القناة اللي تطلع منها، لو كانت لنا لحالنا
     song_retry: Option<Instant>,
     song_tries: u32,
+    song_flips: u32, // كم مرة ورا بعض انأخذت منا القناة بعد لحظات من ما بدينا
     song_since: Option<Instant>,
     song_err: String,
     // الأغنية توطى مع الكلام
@@ -262,6 +263,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         song_vol: 255,
         song_retry: None,
         song_tries: 0,
+        song_flips: 0,
         song_since: None,
         song_err: String::new(),
         duck: None,
@@ -1500,6 +1502,7 @@ impl Engine {
         if !want {
             self.song_retry = None;
             self.song_tries = 0;
+            self.song_flips = 0;
             self.song_err.clear();
         }
         if want == self.song.is_some() {
@@ -1574,7 +1577,16 @@ impl Engine {
                     if self.song_way.out == 0 {
                         self.song_game = Some(Instant::now());
                     }
-                    self.song_retry = Some(Instant::now());
+                    let quick = self.song_since.is_some_and(|t| t.elapsed() < Duration::from_secs(5));
+                    self.song_flips = if quick { self.song_flips.saturating_add(1) } else { 0 };
+                    let rest = song::rest(self.song_flips);
+                    self.song_retry = Some(Instant::now() + rest);
+                    if rest.is_zero() {
+                        return;
+                    }
+                    // ترجع الأغنية على قناتها وتبقى، ونقول له ليش ما تتغير
+                    self.song_err = why;
+                    self.push_state();
                     return;
                 }
                 if self.song_since.take().is_some_and(|t| t.elapsed() > Duration::from_secs(10)) {

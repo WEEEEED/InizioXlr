@@ -117,35 +117,113 @@ pub fn tell(tries: u32, why: &str) -> bool {
 }
 /// فيه برنامج ثاني صوته على القناة
 pub const BUSY: &str = "busy";
-/// البرامج اللي طلع منها صوت على كل قناة، وكم مرة لقيناه. اللي يسجّل القناة بس (مثل برامج البث) يبان شغال وهو ساكت دايم، فما نحسبه
-static HEARD: Mutex<Vec<(usize, u32, u32)>> = Mutex::new(vec![]);
-/// كم مرة نلقى صوته لين نعتبره ماخذ القناة: في Game على طول، وغيرها بعد ثانيتين، عشان تنبيه قصير ما يقطع الأغنية
-const POLL: Duration = Duration::from_millis(150);
-const DING: u32 = 14;
-/// `first`: قبل ما نبدأ، وقتها أي صوت يكفي
+/// كم نرتاح قبل ما ندوّر قناة ثانية بعد ما انأخذت منا: أول مرتين على طول، ولو صارت ورا بعض نترك الأغنية على حالها شوي،
+/// لأن كل نقلة تقطيعة يسمعها الشخص. `flips`: كم مرة انأخذت بعد لحظات من ما بدينا
+pub fn rest(flips: u32) -> Duration {
+    Duration::from_secs([0, 0, 5, 20, 60][flips.min(4) as usize])
+}
+/// برنامج طلع منه صوت على القناة
+struct Heard {
+    out: usize,
+    pid: u32,
+    sure: u32,  // كم مرة لقينا صوته هو
+    maybe: u32, // كم مرة لقينا صوت ما ندري هو له أو لبرنامج يسمعه: ينمسح أول ما يسكت
+}
+static HEARD: Mutex<Vec<Heard>> = Mutex::new(vec![]);
+/// كم مرة نلقى صوته لين نعتبره ماخذ القناة: في Game بعد أقل من نص ثانية، وغيرها بعد ثانيتين، عشان تنبيه قصير ما يقطع الأغنية.
+/// مرة وحدة ما تكفي: اللي يسمع القناة يتأخر مقياسه عنا أول ما نبدأ
+const POLL: Duration = Duration::from_millis(100);
+const NEED: [u32; OUTS.len()] = [3, 14, 14];
+/// كل شيكة كم نظرة، وبينهم مدة تكفي المقياس يتجدد
+const LOOKS: usize = 5;
+const LOOK: Duration = Duration::from_millis(12);
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Is {
+    Quiet,
+    Ear, // يسمع القناة بس
+    Maybe, // هو أو اللي معه: واحد يشغّل والثاني يسمعه
+    Player,
+}
+/// البرنامج اللي يلتقط صوت القناة (دسكورد مع «صوت صافي»، برامج البث) يبان في ويندوز كأنه يشغّل عليها، ومقياسه نسخة من القناة
+/// كلها: كان ينحسب لعبة، فنترك له القناة ونرجع لها مرات بالثانية والأغنية تتقطع. لو كل صوت القناة منا واللي عنده نفسه، فهو يسمعنا
+fn is(own: f32, line: f32, ours: f32, more: bool) -> Is {
+    let whole = |v: f32| (v - line).abs() <= line * 0.02;
+    if own <= 0.00001 {
+        Is::Quiet
+    } else if !whole(own) {
+        Is::Player
+    } else if ours > 0.00001 && whole(ours) {
+        Is::Ear
+    } else if more {
+        Is::Maybe
+    } else {
+        Is::Player
+    }
+}
+/// حكم النظرات كلها. المقاييس ما تتجدد بنفس اللحظة، فنظرة وحدة ما تكفي
+fn verdict(v: &[Is]) -> Is {
+    if v.contains(&Is::Ear) {
+        Is::Ear
+    } else if v.len() < 3 || v[v.len() - 3..].contains(&Is::Quiet) {
+        Is::Quiet
+    } else if v[v.len() - 3..].contains(&Is::Maybe) {
+        Is::Maybe
+    } else {
+        Is::Player
+    }
+}
+/// `first`: قبل ما نبدأ، وقتها أي صوت يكفي. لو توها وقفت أغنيتنا يبقى صداها عند اللي يسمع القناة شوي، فنعطيه وقت يسكت
 unsafe fn others(d: &IMMDevice, out: usize, first: bool) -> bool {
     let Ok(l) = d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None).and_then(|m| m.GetSessionEnumerator()) else { return false };
+    let Ok(line) = d.Activate::<IAudioMeterInformation>(CLSCTX_ALL, None) else { return false };
     let me = std::process::id();
-    let mut heard = HEARD.lock().unwrap_or_else(|e| e.into_inner());
-    let mut on = vec![];
-    let mut busy = false;
+    let (mut all, mut ours) = (vec![], vec![]);
     for k in 0..l.GetCount().unwrap_or(0) {
         let Ok(s) = l.GetSession(k).and_then(|s| s.cast::<IAudioSessionControl2>()) else { continue };
         let pid = s.GetProcessId().unwrap_or(0);
-        if pid == 0 || pid == me || s.IsSystemSoundsSession() == S_OK || !s.GetState().is_ok_and(|x| x == AudioSessionStateActive) {
+        if pid == 0 || s.IsSystemSoundsSession() == S_OK || !s.GetState().is_ok_and(|x| x == AudioSessionStateActive) {
             continue;
         }
-        on.push(pid);
-        let now = s.cast::<IAudioMeterInformation>().and_then(|m| m.GetPeakValue()).is_ok_and(|p| p > 0.00001);
-        let i = heard.iter().position(|h| h.0 == out && h.1 == pid).unwrap_or_else(|| {
-            heard.push((out, pid, 0));
+        let Ok(m) = s.cast::<IAudioMeterInformation>() else { continue };
+        if pid == me {
+            ours.push(m);
+        } else {
+            all.push((pid, m, vec![]));
+        }
+    }
+    let peak = |m: &IAudioMeterInformation| m.GetPeakValue().unwrap_or(0.0);
+    for i in 0..if all.is_empty() { 0 } else if first { LOOKS * 5 } else { LOOKS } {
+        if first && i > 2 && all.iter().all(|a| a.2[i - 3..].iter().all(|x| *x == Is::Quiet)) {
+            break;
+        }
+        if i > 0 {
+            std::thread::sleep(LOOK);
+        }
+        let (whole, mine) = (peak(&line), if first { 0.0 } else { ours.iter().map(peak).fold(0f32, f32::max) });
+        let own: Vec<f32> = all.iter().map(|a| peak(&a.1)).collect();
+        for (k, a) in all.iter_mut().enumerate() {
+            a.2.push(is(own[k], whole, mine, own.iter().enumerate().any(|(n, p)| n != k && *p > 0.00001)));
+        }
+    }
+    let mut heard = HEARD.lock().unwrap_or_else(|e| e.into_inner());
+    let mut busy = false;
+    for (pid, _, v) in &all {
+        let i = heard.iter().position(|h| h.out == out && h.pid == *pid).unwrap_or_else(|| {
+            heard.push(Heard { out, pid: *pid, sure: 0, maybe: 0 });
             heard.len() - 1
         });
-        heard[i].2 = heard[i].2.saturating_add(now as u32);
-        busy |= heard[i].2 >= if out == 0 { 1 } else { DING } || (first && now);
+        let (h, now) = (&mut heard[i], verdict(v));
+        match now {
+            Is::Player => h.sure = h.sure.saturating_add(1),
+            Is::Maybe => h.maybe = h.maybe.saturating_add(1),
+            Is::Ear => (h.sure, h.maybe) = (0, 0),
+            Is::Quiet => h.maybe = 0,
+        }
+        busy |= h.sure.saturating_add(h.maybe) >= NEED[out] || (first && matches!(now, Is::Player | Is::Maybe));
     }
     // سكت وقفل صوته: التنبيه الجاي ينحسب من جديد
-    heard.retain(|h| h.0 != out || out == 0 || on.contains(&h.1));
+    heard.retain(|h| h.out != out || out == 0 || all.iter().any(|a| a.0 == h.pid));
     busy
 }
 
@@ -662,6 +740,136 @@ mod tests {
         assert!(again(99, "linit") == Duration::from_secs(5) && tell(4, "linit"));
         // كل القنوات مشغولة: يقول له من البداية، ويشيك كل شوي
         assert!(tell(1, BUSY) && again(50, BUSY) < Duration::from_secs(2));
+    }
+    /// برنامج ثاني على القناة: يسمعها بس مثل دسكورد مع «صوت صافي»، أو يشغّل عليها صوت مثل اللعبة
+    #[test]
+    #[ignore]
+    fn helper() {
+        let (name, plays) = (std::env::var("WXLR_SONGGAME").unwrap(), std::env::var("WXLR_HELPER").unwrap() == "plays");
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).unwrap();
+            let d = crate::voice::by_name(&en, &name).unwrap();
+            let c: IAudioClient = d.Activate(CLSCTX_ALL, None).unwrap();
+            let (b, ch, sr) = shape(&c, None).unwrap();
+            c.Initialize(AUDCLNT_SHAREMODE_SHARED, if plays { 0 } else { AUDCLNT_STREAMFLAGS_LOOPBACK }, 2_000_000, 0, b.as_ptr() as *const WAVEFORMATEX, None).unwrap();
+            let size = c.GetBufferSize().unwrap();
+            c.Start().unwrap();
+            let mut ph = 0f32;
+            loop {
+                std::thread::sleep(Duration::from_millis(10));
+                if plays {
+                    let r: IAudioRenderClient = c.GetService().unwrap();
+                    let n = size - c.GetCurrentPadding().unwrap();
+                    if n == 0 {
+                        continue;
+                    }
+                    let p = r.GetBuffer(n).unwrap();
+                    for f in std::slice::from_raw_parts_mut(p as *mut f32, n as usize * ch).chunks_exact_mut(ch) {
+                        ph = (ph + 440.0 / sr as f32).fract();
+                        f.fill((ph * std::f32::consts::TAU).sin() * 0.002);
+                    }
+                    r.ReleaseBuffer(n, 0).unwrap();
+                } else {
+                    let r: IAudioCaptureClient = c.GetService().unwrap();
+                    while r.GetNextPacketSize().unwrap() > 0 {
+                        let (mut p, mut n, mut fl) = (std::ptr::null_mut(), 0, 0);
+                        r.GetBuffer(&mut p, &mut n, &mut fl, None, None).unwrap();
+                        r.ReleaseBuffer(n).unwrap();
+                    }
+                }
+            }
+        }
+    }
+    /// على مخرج ما أحد يسمعه، ولازم يكون فيه أي صوت على Music وقتها:
+    /// WXLR_SONGGAME="Steam Streaming Speakers" cargo test a_listener_is_not_a_game -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn a_listener_is_not_a_game() {
+        struct Kid(std::process::Child);
+        impl Drop for Kid {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let kid = |what: &str| Kid(std::process::Command::new(std::env::current_exe().unwrap()).args(["song::tests::helper", "--exact", "--ignored"]).env("WXLR_HELPER", what).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let go = |id: u32| {
+            let s = Songs::start(id, Fx::default(), vec![Way { out: 0, shared: false, boost: 1.0 }], tx.clone());
+            (0..LINES.len()).for_each(|k| s.gain(k, 1.0));
+            s.out(255);
+            s
+        };
+        // كم بقت الأغنية على القناة، وليش وقفت
+        let hear = |ms: u64| -> (bool, Option<String>, Duration) {
+            let (t, mut live) = (Instant::now(), false);
+            while let Some(left) = Duration::from_millis(ms).checked_sub(t.elapsed()) {
+                match rx.recv_timeout(left) {
+                    Ok(Msg::Song(_, Ok(_))) => live = true,
+                    Ok(Msg::Song(_, Err(e))) => return (live, Some(e), t.elapsed()),
+                    _ => {}
+                }
+            }
+            (live, None, t.elapsed())
+        };
+        let ear = kid("listens");
+        std::thread::sleep(Duration::from_millis(700));
+        // يسمعنا بس: تبقى، ولو وقفناها ورجعنا تبقى بعد
+        for i in 0..3 {
+            let s = go(i);
+            let r = hear(3000);
+            println!("listener {i}: {r:?}");
+            assert!(r.0 && r.1.is_none(), "{r:?}");
+            drop(s);
+            while rx.try_recv().is_ok() {}
+        }
+        // لعبة صدق فتحت وهي شغالة، والمستمع موجود: نترك القناة لها
+        let s = go(10);
+        assert!(hear(1500).1.is_none());
+        let game = kid("plays");
+        let r = hear(6000);
+        println!("game: {r:?}");
+        assert_eq!(r.1.as_deref(), Some(BUSY));
+        drop(s);
+        let s = go(11);
+        let r = hear(2000);
+        println!("game before us: {r:?}");
+        assert!(!r.0 && r.1.as_deref() == Some(BUSY));
+        drop(s);
+        // قفلت اللعبة: القناة لنا والمستمع ما يخربها
+        drop(game);
+        std::thread::sleep(Duration::from_millis(500));
+        let s = go(12);
+        let r = hear(3000);
+        println!("game closed: {r:?}");
+        assert!(r.0 && r.1.is_none(), "{r:?}");
+        drop(s);
+        drop(ear);
+    }
+    #[test]
+    fn a_listener_only_copies_us() {
+        // على القناة أغنيتنا بس، ودسكورد يلتقطها
+        assert_eq!(is(0.4, 0.4, 0.4, false), Is::Ear);
+        assert_eq!(is(0.0, 0.4, 0.4, false), Is::Quiet);
+        // لعبة معنا: القناة أعلى منا، واللي يسمعها ما ينحسب عليه
+        assert_eq!(is(0.5, 0.6, 0.4, true), Is::Player);
+        assert_eq!(is(0.1, 0.4, 0.4, true), Is::Player);
+        assert_eq!(is(0.6, 0.6, 0.4, true), Is::Maybe);
+        // إحنا ساكتين والصوت من غيرنا
+        assert_eq!(is(0.4, 0.4, 0.0, false), Is::Player);
+        assert_eq!(is(0.4, 0.4, 0.0, true), Is::Maybe);
+        use Is::*;
+        assert_eq!(verdict(&[Player, Player, Ear, Ear, Player]), Ear);
+        assert_eq!(verdict(&[Quiet, Quiet, Player, Player, Player]), Player);
+        assert_eq!(verdict(&[Player, Player, Player, Maybe, Player]), Maybe);
+        assert_eq!(verdict(&[Player, Quiet, Quiet, Quiet, Player]), Quiet);
+        assert_eq!(verdict(&[]), Quiet);
+    }
+    #[test]
+    fn never_hops_back_and_forth() {
+        assert!(rest(0).is_zero() && rest(1).is_zero());
+        assert!(rest(2) >= Duration::from_secs(5) && rest(50) == Duration::from_secs(60));
     }
     #[test]
     fn loudness() {
