@@ -13,6 +13,7 @@ mod net;
 mod prev;
 mod sb;
 mod setup;
+mod silver;
 mod song;
 mod state;
 mod sys;

@@ -1,6 +1,7 @@
 // مغيّر الصوت: يلقط صوت المايك من مخرج "Sample" في الجهاز، يغيّره، ويرجّعه لقناة "Sample"
 // والجهاز يوصّله للستريم والشات بدال صوت المايك الأصلي. كل شي داخل الـ GoXLR بدون كيبل وهمي.
 use crate::engine::Msg;
+use crate::silver::Silver;
 use serde::{Deserialize, Serialize};
 use std::f32::consts::PI;
 use std::ffi::c_void;
@@ -21,12 +22,13 @@ pub struct Fx {
     pub echo: f32,    // 0..100
     pub echo_ms: f32, // 60..800
     pub reverb: f32,  // 0..100
+    pub silver: f32,  // الصدى الفضي 0..100
     pub gain: f32,    // dB -12..12
     pub hq: bool,     // جودة أعلى (تأخير أكثر شوي)
 }
 impl Default for Fx {
     fn default() -> Self {
-        Fx { preset: "deep".into(), pitch: -4.0, formant: -3.0, robot: 0.0, mega: 0.0, grit: 0.0, echo: 0.0, echo_ms: 280.0, reverb: 0.0, gain: 1.0, hq: true }
+        Fx { preset: "deep".into(), pitch: -4.0, formant: -3.0, robot: 0.0, mega: 0.0, grit: 0.0, echo: 0.0, echo_ms: 280.0, reverb: 0.0, silver: 0.0, gain: 1.0, hq: true }
     }
 }
 impl Fx {
@@ -40,6 +42,7 @@ impl Fx {
         self.echo = c(self.echo, 0.0, 100.0);
         self.echo_ms = c(self.echo_ms, 60.0, 800.0);
         self.reverb = c(self.reverb, 0.0, 100.0);
+        self.silver = c(self.silver, 0.0, 100.0);
         self.gain = c(self.gain, -12.0, 12.0);
         self.preset.truncate(24);
         self
@@ -193,6 +196,7 @@ pub struct Chain {
     di: usize,
     dlp: f32,
     rv: Reverb,
+    sv: Option<Box<Silver>>,
     g: f32,
     lim: f32,
     pub peak: f32,
@@ -223,6 +227,7 @@ impl Chain {
             di: 0,
             dlp: 0.0,
             rv: Reverb::new(sr),
+            sv: None,
             g: 1.0,
             lim: 1.0,
             peak: 0.0,
@@ -266,6 +271,11 @@ impl Chain {
         if self.fx.reverb <= 0.0 && f.reverb > 0.0 {
             self.rv.clear();
         }
+        if f.silver <= 0.0 {
+            self.sv = None;
+        } else if self.sv.is_none() {
+            self.sv = Some(Box::new(Silver::new(self.sr)));
+        }
         if self.fx.robot <= 0.0 && f.robot > 0.0 {
             self.comb.fill(0.0);
         }
@@ -295,6 +305,7 @@ impl Chain {
         let ewet = 0.65 * echo;
         let rvb = f.reverb / 100.0;
         let rsize = 0.72 + 0.26 * rvb;
+        let silver = f.silver / 100.0;
         let gt = 10f32.powf(f.gain / 20.0);
         let rel = (-1.0 / (0.25 * sr)).exp();
         let gs = 1.0 - (-1.0 / (0.02 * sr)).exp();
@@ -337,6 +348,9 @@ impl Chain {
             if rvb > 0.0 {
                 let w = self.rv.run(v, rsize, 0.28);
                 v = v * (1.0 - 0.3 * rvb) + w * 0.9 * rvb;
+            }
+            if let Some(s) = &mut self.sv {
+                v = s.run(v, silver);
             }
             self.g += (gt - self.g) * gs;
             v *= self.g;
@@ -908,7 +922,7 @@ pub fn offline(a: &[String]) {
     let mut x: Vec<f32> = inp.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
     let v: Vec<f32> = a[2..].iter().map(|s| s.parse().unwrap_or(0.0)).collect();
     let g = |i: usize, d: f32| v.get(i).copied().unwrap_or(d);
-    let fx = Fx { preset: "t".into(), pitch: g(0, 0.0), formant: g(1, 0.0), robot: g(2, 0.0), mega: g(3, 0.0), grit: g(4, 0.0), echo: g(5, 0.0), echo_ms: g(6, 280.0), reverb: g(7, 0.0), gain: g(8, 0.0), hq: true };
+    let fx = Fx { preset: "t".into(), pitch: g(0, 0.0), formant: g(1, 0.0), robot: g(2, 0.0), mega: g(3, 0.0), grit: g(4, 0.0), echo: g(5, 0.0), echo_ms: g(6, 280.0), reverb: g(7, 0.0), gain: g(8, 0.0), silver: g(9, 0.0), hq: true };
     let mut fx = fx;
     fx.hq = std::env::var("WXFX_FAST").is_err();
     let mut c = Chain::new(48000.0);

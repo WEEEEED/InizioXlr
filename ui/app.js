@@ -80,6 +80,7 @@ const I = {
   robot: '<rect x="5" y="8" width="14" height="12" rx="2"/><path d="M12 4.5V8M9.5 13h.01M14.5 13h.01M9.5 16.5h5M2.5 12.5v4M21.5 12.5v4"/><circle cx="12" cy="3.5" r="1"/>',
   radio: '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="m7 8 10-5"/><circle cx="15.5" cy="14.5" r="3"/><path d="M6.5 12.5h4M6.5 16.5h4"/>',
   mega: '<path d="M3 10v4h3l10 5.5v-15L6 10H3z"/><path d="M19 9a4.5 4.5 0 0 1 0 6M7 14.5l1.2 5h3l-1-4"/>',
+  silver: '<circle cx="4.8" cy="12" r="1.8"/><path d="M9 8.6a5 5 0 0 1 0 6.8M12.6 6a9 9 0 0 1 0 12M16.2 3.4a13 13 0 0 1 0 17.2"/>',
   cave: '<path d="M2.5 20.5h19M4.5 20.5v-9a7.5 7.5 0 0 1 15 0v9"/><path d="M9 20.5V16a3 3 0 0 1 6 0v4.5"/>',
   ghost: '<path d="M5.5 21V10.5a6.5 6.5 0 0 1 13 0V21l-2.2-1.8-2.1 1.8-2.2-1.8-2.2 1.8-2.1-1.8z"/><path d="M9.8 10.5h.01M14.2 10.5h.01"/>',
   alien: '<path d="M12 2.5c-5 0-8.5 3.2-8.5 7.5 0 5.3 5.3 10.6 8.5 11.5 3.2-.9 8.5-6.2 8.5-11.5 0-4.3-3.5-7.5-8.5-7.5z"/><path d="M6.8 11c2.2 0 3.5 1.2 3.5 3.3-2.2 0-3.5-1.2-3.5-3.3zM17.2 11c-2.2 0-3.5 1.2-3.5 3.3 2.2 0 3.5-1.2 3.5-3.3z"/>',
@@ -163,9 +164,9 @@ const L = {
     ask: 'وين تحط التسجيل؟', ask_n: 'اضغط زر الخانة من الكيبورد أو اختارها هنا. Esc يخليه لبعدين',
     sb_err: { nosample: 'قناة Sample طافية في الجهاز', empty: 'هذي الخانة فاضية' },
     voices: 'الأصوات', fx_out: 'الصوت الطالع',
-    pv: { natural: 'طبيعي', deep: 'ضخم', monster: 'وحش', soft: 'ناعم', child: 'طفل', chip: 'سنجاب', robot: 'روبوت', radio: 'راديو', mega: 'ميقافون', cave: 'كهف', ghost: 'شبح', alien: 'فضائي', custom: 'مخصص' },
-    pvn: { natural: 'صوتك نفسه', deep: 'أعمق وأثقل', monster: 'غليظ ومرعب', soft: 'أخف وأنعم', child: 'صغير', chip: 'حاد وسريع', robot: 'آلي معدني', radio: 'لاسلكي', mega: 'مكبر صوت', cave: 'صدى ومكان', ghost: 'بعيد وبارد', alien: 'من الفضاء', custom: 'إعداداتك' },
-    f_pitch: 'الطبقة', f_form: 'الحنجرة', f_robot: 'روبوت', f_mega: 'ميقافون', f_grit: 'خشونة', f_echo: 'صدى', f_time: 'الوقت', f_rev: 'المكان', f_gain: 'المستوى',
+    pv: { natural: 'طبيعي', deep: 'ضخم', monster: 'وحش', soft: 'ناعم', child: 'طفل', chip: 'سنجاب', robot: 'روبوت', radio: 'راديو', mega: 'ميقافون', silver: 'الصدى الفضي', cave: 'كهف', ghost: 'شبح', alien: 'فضائي', custom: 'مخصص' },
+    pvn: { natural: 'صوتك نفسه', deep: 'أعمق وأثقل', monster: 'غليظ ومرعب', soft: 'أخف وأنعم', child: 'صغير', chip: 'حاد وسريع', robot: 'آلي معدني', radio: 'لاسلكي', mega: 'مكبر صوت', silver: 'كهف مسكون', cave: 'صدى ومكان', ghost: 'بعيد وبارد', alien: 'من الفضاء', custom: 'إعداداتك' },
+    f_pitch: 'الطبقة', f_form: 'الحنجرة', f_robot: 'روبوت', f_mega: 'ميقافون', f_grit: 'خشونة', f_echo: 'صدى', f_time: 'الوقت', f_rev: 'المكان', f_silver: 'الفضي', f_gain: 'المستوى',
     g_pitch: 'الطبقة والحنجرة', g_pitch_n: 'تحت = أضخم، فوق = أصغر. دبل كلك يرجع للصفر', g_color: 'لون الصوت', g_color_n: 'روبوت، مكبر صوت، وخشونة', g_space: 'صدى ومكان', g_space_n: 'الصدى يكرر كلامك، والمكان يخليك في كهف أو قاعة', g_out: 'المستوى', g_out_n: 'لو طلع أعلى أو أوطى من العادي',
     quality: 'الجودة', q_fast: 'أسرع', q_hq: 'أنقى', q_n: 'أنقى = صوت أصفى، وأسرع = تأخير أقل',
     fx_reset: 'رجّع صوتي طبيعي', fx_reset_done: 'رجع صوتك طبيعي', sz_n: 'حرّك الشريط عشان تضخّم صوتك أو تصغّره', sz_deep: 'أضخم', sz_high: 'أصغر', sz_nat: 'طبيعي',
@@ -263,9 +264,9 @@ const L = {
     ask: 'Where should the recording go?', ask_n: 'Press a slot key on the keyboard or pick it here. Esc keeps it for later',
     sb_err: { nosample: 'The Sample channel is off on the device', empty: 'This slot is empty' },
     voices: 'Voices', fx_out: 'Output',
-    pv: { natural: 'Natural', deep: 'Deep', monster: 'Monster', soft: 'Soft', child: 'Kid', chip: 'Chipmunk', robot: 'Robot', radio: 'Radio', mega: 'Megaphone', cave: 'Cave', ghost: 'Ghost', alien: 'Alien', custom: 'Custom' },
-    pvn: { natural: 'Your own voice', deep: 'Lower and heavier', monster: 'Big and scary', soft: 'Lighter', child: 'Small', chip: 'Fast and sharp', robot: 'Metal', radio: 'Walkie-talkie', mega: 'Loudspeaker', cave: 'Echo and space', ghost: 'Far and cold', alien: 'Out of space', custom: 'Your settings' },
-    f_pitch: 'Pitch', f_form: 'Throat', f_robot: 'Robot', f_mega: 'Mega', f_grit: 'Grit', f_echo: 'Echo', f_time: 'Time', f_rev: 'Space', f_gain: 'Level',
+    pv: { natural: 'Natural', deep: 'Deep', monster: 'Monster', soft: 'Soft', child: 'Kid', chip: 'Chipmunk', robot: 'Robot', radio: 'Radio', mega: 'Megaphone', silver: 'Haunted Cavern', cave: 'Cave', ghost: 'Ghost', alien: 'Alien', custom: 'Custom' },
+    pvn: { natural: 'Your own voice', deep: 'Lower and heavier', monster: 'Big and scary', soft: 'Lighter', child: 'Small', chip: 'Fast and sharp', robot: 'Metal', radio: 'Walkie-talkie', mega: 'Loudspeaker', silver: 'Silver card echo', cave: 'Echo and space', ghost: 'Far and cold', alien: 'Out of space', custom: 'Your settings' },
+    f_pitch: 'Pitch', f_form: 'Throat', f_robot: 'Robot', f_mega: 'Mega', f_grit: 'Grit', f_echo: 'Echo', f_time: 'Time', f_rev: 'Space', f_silver: 'Haunted', f_gain: 'Level',
     g_pitch: 'Pitch and throat', g_pitch_n: 'Down = deeper, up = higher. Double-click resets', g_color: 'Colour', g_color_n: 'Robot, loudspeaker and grit', g_space: 'Echo and space', g_space_n: 'Echo repeats you, space puts you in a cave or hall', g_out: 'Level', g_out_n: 'If it comes out louder or quieter',
     quality: 'Quality', q_fast: 'Faster', q_hq: 'Cleaner', q_n: 'Cleaner = clearer voice, Faster = less delay',
     fx_reset: 'Back to my voice', fx_reset_done: 'Your voice is back to normal', sz_n: 'Move the bar to make your voice deeper or higher', sz_deep: 'Deeper', sz_high: 'Higher', sz_nat: 'Natural',
@@ -1640,14 +1641,15 @@ function eqCanvas(cv, lab) {
 
 // ---------- الإضاءة ----------
 // ---------- مغيّر الصوت ----------
-// pitch, formant, robot, mega, grit, echo, echo_ms, reverb, gain
+// pitch, formant, robot, mega, grit, echo, echo_ms, reverb, gain, silver
 const FXP = {
   deep: [-4, -3, 0, 0, 0, 0, 280, 0, 1.5], monster: [-9, -6, 0, 0, 25, 0, 280, 22, 1], soft: [4, 3, 0, 0, 0, 0, 280, 0, 1.5], child: [6, 4, 0, 0, 0, 0, 280, 0, 1.5],
   chip: [10, 9, 0, 0, 0, 0, 280, 0, 1], robot: [-2, 0, 85, 0, 0, 0, 280, 10, 0.5], radio: [0, 0, 0, 65, 10, 0, 280, 0, -4], mega: [0, 0, 0, 95, 35, 0, 280, 8, -5],
-  cave: [-1, 0, 0, 0, 0, 45, 320, 45, 0.5], ghost: [2, -4, 15, 0, 0, 25, 400, 70, 2.5], alien: [4, -5, 40, 0, 0, 20, 120, 20, 6]
+  cave: [-1, 0, 0, 0, 0, 45, 320, 45, 0.5], ghost: [2, -4, 15, 0, 0, 25, 400, 70, 2.5], alien: [4, -5, 40, 0, 0, 20, 120, 20, 6],
+  silver: [0, 0, 0, 0, 0, 0, 280, 0, 0, 60]
 };
-const FXK = ['pitch', 'formant', 'robot', 'mega', 'grit', 'echo', 'echo_ms', 'reverb', 'gain'];
-const FXI = { natural: 'mic', deep: 'vdeep', monster: 'monster', soft: 'vhigh', child: 'child', chip: 'chip', robot: 'robot', radio: 'radio', mega: 'mega', cave: 'cave', ghost: 'ghost', alien: 'alien', custom: 'tune' };
+const FXK = ['pitch', 'formant', 'robot', 'mega', 'grit', 'echo', 'echo_ms', 'reverb', 'gain', 'silver'];
+const FXI = { natural: 'mic', deep: 'vdeep', monster: 'monster', soft: 'vhigh', child: 'child', chip: 'chip', robot: 'robot', radio: 'radio', mega: 'mega', silver: 'silver', cave: 'cave', ghost: 'ghost', alien: 'alien', custom: 'tune' };
 const fxSend = () => later('fx', { t: 'fxset', v: S.fx });
 function toggleFx(v) { const on = v ?? !S.fx_on; S.fx_on = on; if (!on) S.fx_live = false; S.fx_err = ''; post({ t: 'fx', on }); syncSoon(); }
 // الأغاني تتغير مع الصوت
@@ -1656,12 +1658,12 @@ function fxPreset(k) {
   if (k === 'natural') { toggleFx(false); return; }
   let vals = FXP[k];
   if (k === 'custom') vals = fxCustomVals();
-  FXK.forEach((x, i) => S.fx[x] = vals[i]);
+  FXK.forEach((x, i) => S.fx[x] = vals[i] ?? 0);
   S.fx.preset = k; post({ t: 'fxset', v: S.fx });
   if (!S.fx_on) toggleFx(true); else syncSoon();
 }
-const FXZ = [0, 0, 0, 0, 0, 0, 280, 0, 0];
-function fxCustomVals() { try { const v = JSON.parse(store('fxc')); if (Array.isArray(v) && v.length === FXK.length) return v; } catch (_) { } return FXZ.slice(); }
+const FXZ = [0, 0, 0, 0, 0, 0, 280, 0, 0, 0];
+function fxCustomVals() { try { const v = JSON.parse(store('fxc')); if (Array.isArray(v) && v.length > 8) return FXZ.map((z, i) => v[i] ?? z); } catch (_) { } return FXZ.slice(); }
 const fxSizeVal = () => S.fx.preset === 'custom' ? S.fx.pitch : fxCustomVals()[0];
 // مخصص: شريط واحد يضخم أو يصغر الصوت (الطبقة والحنجرة مع بعض)
 function fxSize(v) {
@@ -1760,7 +1762,7 @@ function pFx() {
   row.append(
     grp('vdeep', t('g_pitch'), t('g_pitch_n'), [fs('pitch', t('f_pitch'), -12, 12, v => sgn(v), { bi: true, def: 0 }), fs('formant', t('f_form'), -12, 12, v => sgn(v), { bi: true, def: 0 })]),
     grp('robot', t('g_color'), t('g_color_n'), [fs('robot', t('f_robot'), 0, 100, v => v + '%', { wstep: 5, def: 0 }), fs('mega', t('f_mega'), 0, 100, v => v + '%', { wstep: 5, def: 0 }), fs('grit', t('f_grit'), 0, 100, v => v + '%', { wstep: 5, def: 0 })]),
-    grp('cave', t('g_space'), t('g_space_n'), [fs('echo', t('f_echo'), 0, 100, v => v + '%', { wstep: 5, def: 0 }), fs('echo_ms', t('f_time'), 60, 800, v => Math.round(v) + ' ms', { step: 10, wstep: 20, def: 280, dis: () => !S.fx.echo }), fs('reverb', t('f_rev'), 0, 100, v => v + '%', { wstep: 5, def: 0 })]),
+    grp('cave', t('g_space'), t('g_space_n'), [fs('echo', t('f_echo'), 0, 100, v => v + '%', { wstep: 5, def: 0 }), fs('echo_ms', t('f_time'), 60, 800, v => Math.round(v) + ' ms', { step: 10, wstep: 20, def: 280, dis: () => !S.fx.echo }), fs('reverb', t('f_rev'), 0, 100, v => v + '%', { wstep: 5, def: 0 }), fs('silver', t('f_silver'), 0, 100, v => v + '%', { wstep: 5, def: 0 })]),
     grp('vol', t('g_out'), t('g_out_n'), [fs('gain', t('f_gain'), -12, 12, v => sgn(v, ' dB'), { bi: true, def: 0, step: 0.5, wstep: 1 })]));
   $('.advi', adv).appendChild(row);
   root.append(hero, pp, cz, adv);
@@ -2503,7 +2505,7 @@ function mockState() {
     anim: { mode: 5, m1: 50, m2: 50, wf: 0, speed: 50 }, bright: true, mic: { kind: 1, gain: [40, 52, 30], gate: { on: true, thr: -39, atten: 100, attack: 0, release: 19, amount: 0 }, comp: { on: true, thr: 0, ratio: 9, attack: 1, release: 9, makeup: 0 }, eq: [2, 0, -2, 1, 3, 2], freq: [90, 160, 480, 1500, 4500, 7800], deess: 0, bleep: -20, gate_mode: 2, comp_select: 1 },
     mp: { list: ['DEFAULT (2)', 'GoXLR mini - Condenser', 'GoXLR mini - Dynamic', 'GoXLR mini - Headset', 'Stream'], cur: 'DEFAULT (2)', dirty: false },
     monitor: 0, source: '', mic_test: false, bleep_on: false, pressed: 0, mix2: false,
-    fx: { preset: 'monster', pitch: -9, formant: -6, robot: 0, mega: 0, grit: 25, echo: 0, echo_ms: 280, reverb: 22, gain: 1, hq: true }, fx_on: true, fx_live: true, fx_err: '',
+    fx: { preset: 'monster', pitch: -9, formant: -6, robot: 0, mega: 0, grit: 25, echo: 0, echo_ms: 280, reverb: 22, silver: 0, gain: 1, hq: true }, fx_on: true, fx_live: true, fx_err: '',
     duck: { on: /[#&]duck=1/.test(location.hash), me: true, them: true, music: true, system: false }, duck_low: /[#&]low=1/.test(location.hash),
     sb: { slots: [{ name: 'ضحكة', file: 'laugh.mp3', gain: 100 }, { name: '', file: 'rec-19a2.wav', gain: 120 }, { name: 'Airhorn', file: 'airhorn.mp3', gain: 80 }, { name: '', file: '', gain: 100 }, { name: '', file: '', gain: 100 }], vol: 80, src: 2, back: /[#&]back=1/.test(location.hash), back_s: +((/[#&]backs=(\d+)/.exec(location.hash) || [])[1] || 30) },
     full: { ready: true, ex: Array.from({ length: 18 }, () => ({ on: '', off: '', offs: 0 })), dial: [['', '', ''], ['', '', ''], ['', '', ''], ['', '', '']], scr: ['', '', '', ''], pick: ['', '', '', ''], cur: 3, fx_on: true, bank: 0,

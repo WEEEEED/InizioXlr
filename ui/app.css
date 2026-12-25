@@ -694,8 +694,9 @@ body.na .mbtn.all,body.na .qb.blink,body.na .bigm.all{filter:none}
 .fxq{display:flex;align-items:center;gap:8px;justify-content:flex-end}
 .fxq small{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--tx3)}
 .fxpp{padding:12px 12px 12px;display:flex;flex-direction:column;gap:10px}
-.fxgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;background:var(--sub);border-radius:var(--r);padding:9px}
+.fxgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;background:var(--sub);border-radius:var(--r);padding:9px}
 .fxv{height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px;background:var(--item);border-radius:2px;color:var(--tx);transition:background var(--t1),color var(--t1);position:relative;min-width:0;animation:rise .35s var(--e) both;animation-delay:calc(var(--i)*18ms)}
+.fxv[data-k=silver]{grid-column:span 2}
 .pg.still .fxv{animation:none}
 .fxv .fi{display:grid;place-items:center;color:var(--tx2);margin-bottom:2px}
 .fxv .fi .ic{width:18px;height:18px}
@@ -710,7 +711,7 @@ body.na .mbtn.all,body.na .qb.blink,body.na .bigm.all{filter:none}
 .vt.bi::before{content:"";position:absolute;left:50%;width:12px;margin-left:-6px;top:50%;height:1px;background:var(--tx3)}
 .qb.qfx.wait{animation:fxwait 1s var(--e) infinite alternate}
 body.na .fxh.on .fxpw,body.na .qb.qfx.wait{animation:none}
-@media (max-width:1180px){.fxgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:1180px){.fxgrid{grid-template-columns:repeat(4,minmax(0,1fr))}.fxv[data-k=silver]{grid-column:span 4}}
 .fxb2{display:flex;gap:6px}
 .fxb2 .qb{flex:none}
 .hs.bi .fl{inset-inline-start:calc(var(--b,.5)*100%);width:calc(var(--h,0)*100%)}

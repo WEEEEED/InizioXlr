@@ -1069,7 +1069,7 @@ dependencies = [
 
 [[package]]
 name = "inizioxlr"
-version = "1.12.2"
+version = "1.13.0"
 dependencies = [
  "cc",
  "embed-resource",

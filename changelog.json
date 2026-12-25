@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.13.0",
+    "ar": ["مغيّر الصوت: زر جديد اسمه «الصدى الفضي»، وهو صدى الكرت الفضي المشهور (كهف مسكون)، قوي ويطوّل بعد كلامك. قوته تزيدها أو تنقصها من التعديل المتقدم"],
+    "en": ["Voice changer: a new button, Haunted Cavern, the silver sound card's famous echo, strong and long. Make it stronger or softer in the advanced settings"]
+  },
+  {
     "v": "1.12.2",
     "ar": ["مغيّر الصوت مع الأغاني: الأغنية ما عاد تتقطع ولا ينخفض صوتها ويرتفع لحاله لما يكون فيه برنامج ثاني يسمع القناة، مثل دسكورد"],
     "en": ["Voice changer with songs: the song no longer cuts out or goes down and up by itself when another app listens to the channel, such as Discord"]

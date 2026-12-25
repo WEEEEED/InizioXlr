@@ -502,7 +502,7 @@ unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, gain: &G
         }
         let top = l[..n].iter().chain(&r[..n]).fold(0f32, |a, v| a.max(v.abs()));
         quiet = if top > 0.00001 { 0 } else { quiet.saturating_add(n) };
-        let idle = quiet > sr as usize * 6; // بعد ما يخلص الصدى نرتاح
+        let idle = quiet > sr as usize * 14; // بعد ما يخلص الصدى نرتاح
         if !idle {
             fx.process(&mut l[..n], &mut r[..n]);
         }

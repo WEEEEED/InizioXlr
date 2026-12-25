@@ -23,8 +23,11 @@ pub const EXTS: [&str; 8] = ["mp3", "wav", "m4a", "aac", "wma", "flac", "ogg", "
 const WAVE_N: usize = 600;
 /// نعومة بداية ونهاية القص عشان ما تطلع طقة (3 ملي ثانية)
 const FADE: usize = 144;
-/// الصدى يكمل بعد نهاية الصوت لين يهدأ، وأكثر شي 4 ثواني
+/// الصدى يكمل بعد نهاية الصوت لين يهدأ، وأكثر شي 4 ثواني (والفضي 12 لأنه طويل)
 const TAIL: usize = RATE as usize * 4;
+const LONG: usize = RATE as usize * 12;
+/// آخر نص ثانية منه تنزل بهدوء
+const LAST: f32 = RATE as f32 / 2.0;
 /// هدوء بهذا الطول بعد النهاية = خلص الصدى (أطول من أبعد صدى)
 const CALM: usize = RATE as usize * 9 / 10;
 
@@ -356,7 +359,7 @@ fn slot_at(v: &mut Vec<Slot>, i: usize) -> &mut Slot {
 struct Voiced {
     st: Stereo,
     in_: usize,
-    wet: bool,
+    wet: usize, // كم يكمل الصدى بعد نهاية الصوت
     calm: usize,
     l: Vec<f32>,
     r: Vec<f32>,
@@ -400,7 +403,7 @@ impl Play {
             self.fx = None;
             return;
         };
-        let wet = f.echo > 0.0 || f.reverb > 0.0;
+        let wet = if f.silver > 0.0 { LONG } else if f.echo > 0.0 || f.reverb > 0.0 { TAIL } else { 0 };
         if let Some(v) = &mut self.fx {
             let was = v.st.latency();
             v.st.set(f);
@@ -443,11 +446,12 @@ impl Play {
     fn mix(&mut self, o: &mut [f32], g: f32) {
         let n = o.len() / 2;
         if let Some(mut v) = self.fx.take() {
-            let end = if v.wet { self.end + TAIL } else { self.end };
+            let end = self.end + v.wet;
             let k = if self.loops { n } else { end.saturating_sub(self.pos).min(n) };
             self.feed(&mut v, k);
-            for (d, (l, r)) in o.chunks_exact_mut(2).zip(v.l.iter().zip(&v.r)) {
-                let g = g * self.step();
+            for (i, (d, (l, r))) in o.chunks_exact_mut(2).zip(v.l.iter().zip(&v.r)).enumerate() {
+                let last = if v.wet > 0 && !self.loops { ((end - self.pos - i) as f32 / LAST).min(1.0) } else { 1.0 };
+                let g = g * self.step() * last;
                 d[0] += l * g;
                 d[1] += r * g;
             }
@@ -490,7 +494,7 @@ impl Play {
             return false;
         }
         match &self.fx {
-            Some(v) if v.wet => self.pos >= self.end + TAIL || v.calm > CALM,
+            Some(v) if v.wet > 0 => self.pos >= self.end + v.wet || v.calm > CALM,
             _ => self.pos >= self.end,
         }
     }
@@ -1474,5 +1478,15 @@ mod tests {
         assert!(x.len() > r + r / 2 && x.len() <= r + TAIL + 240, "{}", x.len());
         assert!(x[r + 9600..r + 14400].iter().any(|v| v.abs() > 0.01));
         assert!(x[x.len() - 480..].iter().all(|v| v.abs() < 0.002));
+    }
+
+    #[test]
+    fn silver_tail_is_long_and_ends_softly() {
+        let r = RATE as usize;
+        let c = tone(300.0, 0, r);
+        let x = run(&mut slot(&c, (0, 0), Fx { silver: 60.0, ..fx(0.0, 0.0, 0.0) }));
+        assert!(x.len() > r * 6 && x.len() <= r + LONG + 240, "{}", x.len());
+        assert!(x[r * 5..r * 5 + 4800].iter().any(|v| v.abs() > 0.01));
+        assert!(x[x.len() - 240..].iter().all(|v| v.abs() < 0.002));
     }
 }
