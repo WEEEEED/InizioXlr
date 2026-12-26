@@ -2,6 +2,7 @@
 // والجهاز يوصّله للستريم والشات بدال صوت المايك الأصلي. كل شي داخل الـ GoXLR بدون كيبل وهمي.
 use crate::engine::Msg;
 use crate::silver::Silver;
+use crate::solo::Solo;
 use serde::{Deserialize, Serialize};
 use std::f32::consts::PI;
 use std::ffi::c_void;
@@ -32,6 +33,10 @@ impl Default for Fx {
     }
 }
 impl Fx {
+    /// صوت الشخص مثل ما هو
+    pub fn plain() -> Fx {
+        Fx { preset: String::new(), pitch: 0.0, formant: 0.0, gain: 0.0, ..Fx::default() }
+    }
     pub fn clamped(mut self) -> Fx {
         let c = |v: f32, a: f32, b: f32| if v.is_finite() { v.clamp(a, b) } else { 0.0 };
         self.pitch = c(self.pitch, -12.0, 12.0);
@@ -655,18 +660,26 @@ unsafe fn ensure_of(en: &IMMDeviceEnumerator, stop: &AtomicBool, flows: &[(EData
     }
 }
 
+/// وش يصير للصوت: المؤثرات، و«صوتي بس» وشدته لو كان شغال
+#[derive(Clone)]
+pub struct Way {
+    pub fx: Fx,
+    pub solo: Option<u8>,
+}
 pub struct Voice {
     stop: Arc<AtomicBool>,
-    fx: Arc<Mutex<(Fx, u32)>>,
+    mute: Arc<AtomicBool>,
+    way: Arc<Mutex<(Way, u32)>>,
     peak: Arc<AtomicU32>,
     th: Option<std::thread::JoinHandle<()>>,
 }
 impl Voice {
-    pub fn start(id: u32, fx: Fx, tx: Sender<Msg>) -> Voice {
+    pub fn start(id: u32, way: Way, muted: bool, tx: Sender<Msg>) -> Voice {
         let stop = Arc::new(AtomicBool::new(false));
-        let shared = Arc::new(Mutex::new((fx, 1u32)));
+        let mute = Arc::new(AtomicBool::new(muted));
+        let shared = Arc::new(Mutex::new((way, 1u32)));
         let peak = Arc::new(AtomicU32::new(0));
-        let (s2, f2, p2) = (stop.clone(), shared.clone(), peak.clone());
+        let (s2, m2, f2, p2) = (stop.clone(), mute.clone(), shared.clone(), peak.clone());
         let th = std::thread::Builder::new()
             .name("voice".into())
             .spawn(move || {
@@ -680,7 +693,7 @@ impl Voice {
                     }
                     return;
                 }
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { stream(id, &s2, &f2, &p2, &tx) }));
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { stream(id, &s2, &m2, &f2, &p2, &tx) }));
                 let why = match r {
                     Ok(Ok(())) => String::new(),
                     Ok(Err(e)) => e,
@@ -689,13 +702,17 @@ impl Voice {
                 let _ = tx.send(Msg::Fx(id, Some(why)));
             })
             .ok();
-        Voice { stop, fx: shared, peak, th }
+        Voice { stop, mute, way: shared, peak, th }
     }
-    pub fn set(&self, fx: &Fx) {
-        if let Ok(mut g) = self.fx.lock() {
-            g.0 = fx.clone();
+    pub fn set(&self, way: Way) {
+        if let Ok(mut g) = self.way.lock() {
+            g.0 = way;
             g.1 = g.1.wrapping_add(1);
         }
+    }
+    /// المايك مكتوم: ما يطلع من هنا شي، حتى لو توجيه السامبل رجع للساوند بورد
+    pub fn mute(&self, m: bool) {
+        self.mute.store(m, Ordering::SeqCst);
     }
     pub fn peak_db(&self) -> f32 {
         let p = f32::from_bits(self.peak.load(Ordering::Relaxed));
@@ -724,19 +741,50 @@ impl Drop for Ev {
     }
 }
 
-unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, peak: &AtomicU32, tx: &Sender<Msg>) -> Res {
+/// «صوتي بس» يبدأ ويوقف ويتغير وهو شغال
+fn solo_way(s: &mut Option<Box<Solo>>, want: Option<u8>) -> bool {
+    let was = s.is_some();
+    match (want, s.as_mut()) {
+        (Some(v), Some(s)) => s.set(v),
+        (Some(v), None) => {
+            let mut n = Box::new(Solo::new());
+            n.set(v);
+            *s = Some(n);
+        }
+        (None, _) => *s = None,
+    }
+    was != s.is_some()
+}
+
+unsafe fn stream(id: u32, stop: &AtomicBool, muted: &AtomicBool, shared: &Mutex<(Way, u32)>, peak: &AtomicU32, tx: &Sender<Msg>) -> Res {
     let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).at("mmdev")?;
-    let (cdev, rdev) = ensure(&en, stop)?;
+    // نسخة المطور بس: WXLR_FXON = قناة ما أحد يسمعها، نلقط اللي يشتغل عليها بدل المكسر
+    #[cfg(debug_assertions)]
+    let on = std::env::var("WXLR_FXON").ok().map(|n| by_name(&en, &n).ok_or("nosample")).transpose()?;
+    #[cfg(not(debug_assertions))]
+    let on: Option<IMMDevice> = None;
+    let hear = on.is_some();
+    let (cdev, rdev) = match on {
+        Some(d) => (d.clone(), d),
+        None => ensure(&en, stop)?,
+    };
     if stop.load(Ordering::SeqCst) {
         return Ok(());
     }
     // اللقط من مخرج السامبلر
     let cc: IAudioClient = cdev.Activate(CLSCTX_ALL, None).at("cact")?;
     let cf = cc.GetMixFormat().at("cfmt")?;
+    // المكسر دايم على 48 ألف. لو جا يوم غيرها ويندوز يحوّلها لنا، لأن «صوتي بس» ما يشتغل إلا عليها
+    let mut cfl = AUDCLNT_STREAMFLAGS_EVENTCALLBACK | if hear { AUDCLNT_STREAMFLAGS_LOOPBACK } else { 0 };
+    if (*cf).nSamplesPerSec != 48000 {
+        (*cf).nSamplesPerSec = 48000;
+        (*cf).nAvgBytesPerSec = 48000 * (*cf).nBlockAlign as u32;
+        cfl |= AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+    }
     let (sr, cch, cbits) = ((*cf).nSamplesPerSec, (*cf).nChannels as usize, (*cf).wBitsPerSample);
     let ev = Ev(CreateEventW(None, false, false, None).at("event")?);
-    let r = cc.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, 200_000, 0, cf, None).at("cinit");
+    let r = cc.Initialize(AUDCLNT_SHAREMODE_SHARED, cfl, 200_000, 0, cf, None).at("cinit");
     CoTaskMemFree(Some(cf as *const c_void));
     r?;
     if cbits != 32 || cch == 0 {
@@ -774,10 +822,14 @@ unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, peak: &A
 
     let mut chain = Chain::new(sr as f32);
     let mut gen = 0u32;
+    let mut solo: Option<Box<Solo>> = None;
     if let Ok(g) = shared.lock() {
-        chain.set(&g.0);
+        chain.set(&g.0.fx);
+        solo_way(&mut solo, g.0.solo);
         gen = g.1;
     }
+    // يفتح ويسكر بدون طقة
+    let mut open = 0f32;
     let mut ti = 0u32;
     let _ = AvSetMmThreadCharacteristicsW(windows::core::w!("Pro Audio"), &mut ti);
     cc.Start().at("cstart")?;
@@ -789,7 +841,9 @@ unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, peak: &A
     #[cfg(debug_assertions)]
     let dlog = std::env::var("WXLR_FXLOG").ok();
     #[cfg(debug_assertions)]
-    let mute = std::env::var_os("WXLR_MUTE").is_some();
+    let mute = std::env::var_os("WXLR_MUTE").is_some() || hear;
+    #[cfg(debug_assertions)]
+    let mut fout = std::env::var("WXLR_FXOUT").ok().and_then(|p| std::fs::File::create(p).ok());
     let mut mono: Vec<f32> = Vec::with_capacity(8192);
     let mut last = Instant::now();
     let res = loop {
@@ -853,13 +907,30 @@ unsafe fn stream(id: u32, stop: &AtomicBool, shared: &Mutex<(Fx, u32)>, peak: &A
         let t0 = Instant::now();
         if let Ok(g) = shared.try_lock() {
             if g.1 != gen {
-                chain.set(&g.0);
+                chain.set(&g.0.fx);
+                if solo_way(&mut solo, g.0.solo) {
+                    open = 0.0;
+                }
                 gen = g.1;
+            }
+        }
+        if let Some(s) = &mut solo {
+            s.run(&mut mono);
+        }
+        let to = if muted.load(Ordering::SeqCst) { 0.0 } else { 1.0 };
+        if open != to || to == 0.0 {
+            for v in mono.iter_mut() {
+                open += (to - open).clamp(-1.0 / 240.0, 1.0 / 240.0);
+                *v *= open;
             }
         }
         chain.process(&mut mono);
         #[cfg(debug_assertions)]
         {
+            if let Some(f) = &mut fout {
+                use std::io::Write;
+                let _ = f.write_all(&mono.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>());
+            }
             dbg.8 += t0.elapsed();
             dbg.6 = dbg.6.max(chain.peak);
         }
@@ -960,8 +1031,52 @@ pub fn channels() {
 
 #[cfg(test)]
 mod tests {
-    use super::rank;
+    use super::*;
     const P: &str = r"{2}.\\?\tusbaudio_enum#vid_1220&pid_8fe4&rev_0100&ks#8&d95b8a4&0&2#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\";
+    /// المسار الحقيقي كامل على قناة ما أحد يسمعها: نشغل عليها ملف (f32، 48 ألف) والمحرك يلقطه ويكتب اللي بيطلع:
+    /// WXLR_FXON="Steam Streaming Speakers" WXLR_FXIN=in.f32 WXLR_FXOUT=out.f32 cargo test the_live_path -- --ignored --nocapture
+    /// WXLR_FXSTEPS = "ثانية:شي" ومنها solo70 و plain و mute و open
+    #[test]
+    #[ignore]
+    fn the_live_path() {
+        let x: Vec<f32> = std::fs::read(std::env::var("WXLR_FXIN").unwrap()).unwrap().chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
+        let mut steps: Vec<(f32, String)> = std::env::var("WXLR_FXSTEPS").unwrap_or_default().split(',').filter_map(|s| s.split_once(':').map(|(a, b)| (a.parse().unwrap(), b.to_string()))).collect();
+        assert!(std::env::var("WXLR_FXON").is_ok());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let v = Voice::start(1, Way { fx: Fx::plain(), solo: Some(70) }, false, tx);
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).unwrap();
+            let c: IAudioClient = by_name(&en, &std::env::var("WXLR_FXON").unwrap()).unwrap().Activate(CLSCTX_ALL, None).unwrap();
+            let w = WAVEFORMATEX { wFormatTag: 3, nChannels: 1, nSamplesPerSec: 48000, nAvgBytesPerSec: 192000, nBlockAlign: 4, wBitsPerSample: 32, cbSize: 0 };
+            c.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 2_000_000, 0, &w, None).unwrap();
+            let (size, r) = (c.GetBufferSize().unwrap(), c.GetService::<IAudioRenderClient>().unwrap());
+            c.Start().unwrap();
+            let mut at = 0;
+            while at < x.len() {
+                std::thread::sleep(Duration::from_millis(10));
+                let n = (size - c.GetCurrentPadding().unwrap()).min((x.len() - at) as u32);
+                if n == 0 {
+                    continue;
+                }
+                std::slice::from_raw_parts_mut(r.GetBuffer(n).unwrap() as *mut f32, n as usize).copy_from_slice(&x[at..at + n as usize]);
+                r.ReleaseBuffer(n, 0).unwrap();
+                at += n as usize;
+                if steps.first().is_some_and(|s| at as f32 / 48000.0 >= s.0) {
+                    match steps.remove(0).1.as_str() {
+                        "plain" => v.set(Way { fx: Fx::plain(), solo: None }),
+                        "mute" => v.mute(true),
+                        "open" => v.mute(false),
+                        s => v.set(Way { fx: Fx::plain(), solo: s.strip_prefix("solo").map(|n| n.parse().unwrap()) }),
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(500));
+            let _ = c.Stop();
+        }
+        let said: Vec<_> = rx.try_iter().map(|m| matches!(m, Msg::Fx(1, None))).collect();
+        assert_eq!(said, [true]);
+    }
     #[test]
     fn channels_by_place() {
         let dev = "TC-HELICON GoXLR Mini";

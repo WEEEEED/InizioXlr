@@ -76,3 +76,13 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## RNNoise
+
+"Only my voice" (`src/solo.rs`) tells speech from noise with
+[RNNoise](https://github.com/xiph/rnnoise) 0.2 by Xiph.Org, Mozilla, Jean-Marc
+Valin and others, used under its BSD 3-Clause licence. The sources are in
+`native/rnnoise`, with one small change in `denoise.c`
+(`rnnoise_model_from_buffer` clears the model's file pointer), and the network's
+weights are packed in `native/rnnoise/model.bin`. The licence is kept beside the
+code in `native/rnnoise/COPYING`.

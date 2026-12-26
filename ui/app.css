@@ -383,6 +383,9 @@ body.light .rtk:hover{background:rgba(0,0,0,.05)}
 .lwp.on .lwo{display:flex}
 .lwb{display:flex;align-items:center;gap:6px;flex:none}
 .lwb .qb{padding:0 14px;height:30px;font-size:12.5px}
+.slo .row{flex:1 1 300px;max-width:520px;border:0;padding:0}
+.slo small{flex:1 1 260px;font-size:12.5px;line-height:1.45;color:var(--tx2)}
+.slo.err p{color:var(--bad)}
 .lwb small{font-size:12.5px;color:var(--tx2);margin-inline-end:6px}
 .monb{display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center}
 .monb .note{flex:1;min-width:200px}

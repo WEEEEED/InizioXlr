@@ -14,6 +14,7 @@ mod prev;
 mod sb;
 mod setup;
 mod silver;
+mod solo;
 mod song;
 mod state;
 mod sys;

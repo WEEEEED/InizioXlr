@@ -4,7 +4,7 @@ use crate::goxlr::{Dev, R};
 use crate::sb::{self, Back, Board, Cmd, Now, Rec, SbEv};
 use crate::song::{self, Songs};
 use crate::state::*;
-use crate::voice::{Fx, Voice};
+use crate::voice::{Fx, Voice, Way};
 use crate::{duck, level, micprof, sys, tusb, Ev, Proxy};
 use serde_json::{json, Value};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -26,6 +26,7 @@ pub enum Msg {
     Duck(bool),
     /// الكمبيوتر يطفي: نحفظ الحين
     Save,
+    End, // ويندوز يطفي
     Quit,
 }
 
@@ -116,6 +117,7 @@ pub struct Engine {
     fx_retry: Option<Instant>,
     fx_tries: u8, // كم محاولة باقية قبل ما نقول إنه ما اشتغل
     fx_err: String,
+    solo_err: String, // «صوتي بس» ما قدر يشتغل، ونعيد المحاولة
     // الأغاني مع مغيّر الصوت
     song: Option<Songs>,
     song_id: u32,
@@ -254,6 +256,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         fx_retry: None,
         fx_tries: 0,
         fx_err: String::new(),
+        solo_err: String::new(),
         song: None,
         song_id: 0,
         song_live: false,
@@ -335,6 +338,11 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
                 break;
             }
             Ok(Msg::Save) => e.save(),
+            Ok(Msg::End) => {
+                // ويندوز يطفي: المايك يرجع لطريقه العادي على الجهاز، عشان يشتغل من أول ما يقوم الكمبيوتر
+                e.save();
+                e.fx_stop();
+            }
             Ok(Msg::Ui(v)) => e.ui(v),
             Ok(Msg::Input) => {
                 if e.dev.is_some() {
@@ -366,7 +374,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
             e.try_connect();
             next_connect = e.plug.at.filter(|t| *t > now).unwrap_or(now + Duration::from_millis(1500));
         }
-        if e.fx_on && e.voice.is_none() && e.dev.is_some() && e.fx_retry.is_some_and(|t| now >= t) {
+        if e.wants_voice() && e.voice.is_none() && e.dev.is_some() && e.fx_retry.is_some_and(|t| now >= t) {
             e.fx_retry = None;
             e.fx_start();
         }
@@ -468,6 +476,7 @@ impl Engine {
     }
     fn flush(&mut self) {
         let now = Instant::now();
+        self.sb_loud();
         if self.push_at.is_some_and(|t| now >= t) {
             self.push_at = None;
             self.push_state();
@@ -489,6 +498,8 @@ impl Engine {
         v["fx_on"] = json!(self.fx_on);
         v["fx_live"] = json!(self.fx_live);
         v["fx_err"] = json!(self.fx_err);
+        v["solo_live"] = json!(self.fx_live && self.st.solo.on);
+        v["solo_err"] = json!(self.solo_err);
         v["song_live"] = json!(self.song_live);
         v["song_err"] = json!(self.song_err);
         v["duck_low"] = json!(self.duck_low);
@@ -650,7 +661,7 @@ impl Engine {
             return;
         }
         self.set_status(info);
-        if self.fx_on {
+        if self.wants_voice() {
             // توه انوصل أو الكمبيوتر توه صحى: قنوات الصوت في ويندوز ممكن ترجع بعد الجهاز بشوي
             self.fx_tries = FX_TRIES;
             if self.voice.is_none() {
@@ -1322,6 +1333,9 @@ impl Engine {
     }
     fn mic_state(&mut self) -> R {
         let m = self.mic_muted();
+        if let Some(v) = &self.voice {
+            v.mute(m);
+        }
         self.dev()?.set_muted(MIC, m)?;
         self.dev()?.set_effects(&[(0x0158, m as i32)])
     }
@@ -1366,6 +1380,13 @@ impl Engine {
         let vod = self.mini && self.feat.mix2 && crate::voice::VOD.load(std::sync::atomic::Ordering::SeqCst);
         let mut r = match i {
             0 => [false; 6],
+            // المايك مكتوم: ما فيه صوت نوديه، فالساوند بورد يرجع يوصل للي يوصل لهم بالعادة
+            // (نسخة السماعات تطلع من System، شوف sb_mon)
+            7 if self.mic_muted() => {
+                let mut r = self.route_bits(7);
+                r[0] = false;
+                r
+            }
             7 => self.route_bits(0),
             _ if self.song_live && song::OUTS.iter().any(|l| l.0 == i) => {
                 let (out, inc) = self.song_now().plan(&self.song_way);
@@ -1463,11 +1484,39 @@ impl Engine {
         r
     }
 
-    // ---------- مغيّر الصوت ----------
+    // ---------- مغيّر الصوت و«صوتي بس» ----------
+    // الاثنين بنفس الطريق: صوت المايك يجي للبرنامج ويرجع من السامبل. fx_live يعني الطريق شغال، أياً كان السبب
+    fn wants_voice(&self) -> bool {
+        self.fx_on || self.st.solo.on
+    }
+    /// الصوت متغير الحين
+    fn fx_now(&self) -> bool {
+        self.fx_live && self.fx_on
+    }
+    fn way(&self) -> Way {
+        Way { fx: if self.fx_on { self.st.fx.clone() } else { Fx::plain() }, solo: self.st.solo.on.then_some(self.st.solo.v) }
+    }
+    /// بعد ما يتغير أي واحد منهم: يشغل الطريق أو يوقفه أو يعطيه الجديد
+    fn voice_sync(&mut self) {
+        if !self.wants_voice() {
+            self.fx_retry = None;
+            self.fx_stop();
+            return;
+        }
+        match &self.voice {
+            Some(v) => {
+                v.set(self.way());
+                self.song_sync();
+                self.sb_mon_sync();
+            }
+            None if self.dev.is_some() => self.fx_start(),
+            None => {}
+        }
+    }
     fn fx_start(&mut self) {
         self.fx_id = self.fx_id.wrapping_add(1);
         self.fx_err.clear();
-        self.voice = Some(Voice::start(self.fx_id, self.st.fx.clone(), self.tx.clone()));
+        self.voice = Some(Voice::start(self.fx_id, self.way(), self.mic_muted(), self.tx.clone()));
     }
     fn fx_stop(&mut self) {
         let was = self.fx_live;
@@ -1498,7 +1547,7 @@ impl Engine {
     // ---------- الأغاني مع مغيّر الصوت ----------
     /// يشغلها أو يوقفها على حسب الزر ومغيّر الصوت. الزر نفسه ما يغيّره إلا الشخص: لو صارت مشكلة نحاول مرة ثانية لحالنا
     fn song_sync(&mut self) {
-        let want = self.st.fx_songs && self.fx_live && self.dev.is_some();
+        let want = self.st.fx_songs && self.fx_now() && self.dev.is_some();
         if !want {
             self.song_retry = None;
             self.song_tries = 0;
@@ -1685,13 +1734,14 @@ impl Engine {
         }
         match r {
             None => {
-                if !self.fx_on {
+                if !self.wants_voice() {
                     self.voice = None;
                     return;
                 }
                 self.fx_live = true;
                 self.fx_tries = 0;
                 self.fx_err.clear();
+                self.solo_err.clear();
                 if self.dev.is_some() {
                     let r = self.fx_routes();
                     self.guard(r);
@@ -1709,7 +1759,7 @@ impl Engine {
                     self.guard(r);
                 }
                 self.sb_mon_sync();
-                if self.fx_on {
+                if self.wants_voice() {
                     if was {
                         self.fx_tries = FX_TRIES;
                     }
@@ -1718,8 +1768,15 @@ impl Engine {
                         self.fx_tries -= 1;
                         self.fx_retry = Some(Instant::now() + Duration::from_secs(2));
                     } else {
-                        self.fx_on = false;
-                        self.fx_err = if why.is_empty() { "fail".into() } else { why };
+                        let why = if why.is_empty() { "fail".to_string() } else { why };
+                        if std::mem::take(&mut self.fx_on) {
+                            self.fx_err = why.clone();
+                        }
+                        // «صوتي بس» خيار ثابت: ما نطفيه على الشخص. صوته يمشي عادي لين يضبط
+                        if self.st.solo.on {
+                            self.solo_err = why;
+                            self.fx_retry = Some(Instant::now() + Duration::from_secs(15));
+                        }
                     }
                 }
             }
@@ -1734,13 +1791,7 @@ impl Engine {
         self.fx_err.clear();
         self.fx_retry = None;
         self.fx_tries = 0;
-        if on {
-            if self.dev.is_some() && self.voice.is_none() {
-                self.fx_start();
-            }
-        } else {
-            self.fx_stop();
-        }
+        self.voice_sync();
         self.push_state();
     }
 
@@ -1771,10 +1822,16 @@ impl Engine {
             b.send(Cmd::Trim(i, k, t.a, t.b));
         }
     }
-    /// مستوى الساوند بورد. وقت مغيّر الصوت كتم السامبل يسكّت الأصوات من هنا، وصوت الشخص يبقى
+    /// مستوى الساوند بورد. وصوت الشخص طالع من السامبل تبقى كاملة، فكتمها ومستواها يمشون على الأصوات من هنا
     fn sb_want(&self) -> f32 {
-        let off = self.my_voice(SAMPLE) && self.fader_of(SAMPLE).is_some_and(|f| self.fader_mutes_channel(f));
-        if off { 0.0 } else { self.st.sb.vol as f32 / 100.0 }
+        let v = self.st.sb.vol as f32 / 100.0;
+        if !self.my_voice(SAMPLE) {
+            v
+        } else if self.fader_of(SAMPLE).is_some_and(|f| self.fader_mutes_channel(f)) {
+            0.0
+        } else {
+            v * song::loud(self.st.vol[SAMPLE])
+        }
     }
     fn sb_loud(&mut self) {
         let v = self.sb_want();
@@ -1798,7 +1855,7 @@ impl Engine {
     }
     /// الأصوات تطلع على اللي مختاره في مغيّر الصوت
     fn sb_fx(&self) -> Option<Fx> {
-        self.fx_live.then(|| self.st.fx.clone())
+        self.fx_now().then(|| self.st.fx.clone())
     }
     fn sb_mon_sync(&self) {
         if let Some(b) = &self.board {
@@ -2571,7 +2628,7 @@ impl Engine {
                 if !self.visible {
                     return;
                 }
-                let fx = self.voice.as_ref().filter(|_| self.fx_live).map(|v| v.peak_db()).unwrap_or(-72.0);
+                let fx = self.voice.as_ref().filter(|_| self.fx_now()).map(|v| v.peak_db()).unwrap_or(-72.0);
                 self.js(format!("LV({:.1},{:.1})", l, fx));
             }
             Err(e) => self.lost(&e),
@@ -2693,6 +2750,17 @@ impl Engine {
                 self.song_tries = 0;
                 self.song_sync();
             }
+            "solo" => {
+                if let Ok(v) = serde_json::from_value::<crate::solo::Set>(m["v"].clone()) {
+                    let was = std::mem::replace(&mut self.st.solo, v.clamped());
+                    if was.on != self.st.solo.on {
+                        self.solo_err.clear();
+                        self.fx_retry = None;
+                        self.fx_tries = 0;
+                    }
+                    self.voice_sync();
+                }
+            }
             "duck" => {
                 if let Ok(v) = serde_json::from_value::<duck::Set>(m["v"].clone()) {
                     self.st.duck = v;
@@ -2703,7 +2771,7 @@ impl Engine {
                 if let Ok(f) = serde_json::from_value::<Fx>(m["v"].clone()) {
                     self.st.fx = f.clamped();
                     if let Some(v) = &self.voice {
-                        v.set(&self.st.fx);
+                        v.set(self.way());
                     }
                     if let Some(v) = &self.song {
                         v.set(&self.st.fx);
@@ -2922,9 +2990,7 @@ impl Engine {
                 self.sb_play.clear();
                 self.sb_err.clear();
                 self.sb_boot();
-                if let Some(v) = &self.voice {
-                    v.set(&self.st.fx);
-                }
+                self.voice_sync();
                 if let Some(v) = &self.song {
                     v.set(&self.st.fx);
                 }
@@ -3486,6 +3552,82 @@ mod tests {
             std::env::set_var("WXLR_FAKE_FX", "0");
             wait(2600);
             assert_eq!(last("806"), Some(255), "mini {mini}");
+            tx.send(Msg::Quit).unwrap();
+            t.join().unwrap();
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+    /// «صوتي بس» على مكسر وهمي: المايك يمشي من طريق البرنامج، ويرجع لطريقه العادي لو طفى أو ما ضبط. لحاله:
+    /// cargo test solo_and_the_device -- --ignored
+    #[cfg(debug_assertions)]
+    #[test]
+    #[ignore]
+    fn solo_and_the_device() {
+        use tao::platform::windows::EventLoopBuilderExtWindows;
+        let el = tao::event_loop::EventLoopBuilder::<Ev>::with_user_event().with_any_thread(true).build();
+        for mini in [true, false] {
+            let d = std::env::temp_dir().join(format!("wxlr-solo-{}-{mini}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(d.join("mics")).unwrap();
+            for (k, v) in [("WXLR_DATA", d.join("data")), ("WXLR_FAKE", d.clone()), ("WXLR_MICS", d.join("mics")), ("USERPROFILE", d.clone()), ("APPDATA", d.clone())] {
+                std::env::set_var(k, v);
+            }
+            std::env::set_var("WXLR_FAKE_FX", "0");
+            if mini { std::env::set_var("WXLR_FAKE_MINI", "1") } else { std::env::remove_var("WXLR_FAKE_MINI") }
+            std::fs::create_dir_all(d.join("data")).unwrap();
+            let mut st = State::default();
+            st.vol[SAMPLE] = 120;
+            // المايك للستريم والشات، والسامبل للكل
+            (st.route[0], st.route[7]) = ([false, true, true, false, false, true], [true, true, true, false, false, true]);
+            (st.prof_ok, st.comp_ok, st.smp_own) = (true, true, true);
+            std::fs::write(d.join("data").join("state.json"), serde_json::to_vec(&st).unwrap()).unwrap();
+            let (px, (tx, rx)) = (el.create_proxy(), std::sync::mpsc::channel());
+            let t = { let tx = tx.clone(); std::thread::spawn(move || run(rx, tx, px, false, 5)) };
+            let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
+            let ui = |v: Value| { tx.send(Msg::Ui(v)).unwrap(); wait(400) };
+            let log = || std::fs::read_to_string(d.join("log.txt")).unwrap();
+            let vol = || { let l = log(); let r = l.lines().rev().find_map(|x| x.strip_prefix(&format!("806 {SAMPLE} ")).map(|x| u8::from_str_radix(&x[..2], 16).unwrap())); r };
+            // وين يوصل صف من صفوف التوجيه الحين: السماعات، الستريم، الشات، السامبلر
+            let to = |i: usize| {
+                let l = log();
+                let h = l.lines().rev().find_map(|x| x.strip_prefix(&format!("804 {} ", IN_ID[i].0))).unwrap().to_string();
+                [0, 1, 2, 3].map(|o: usize| &h[OUT_POS[o].0 * 2..OUT_POS[o].0 * 2 + 2] == "20")
+            };
+            let (mic, all, box_) = ([false, true, true, false], [true, true, true, false], [false, false, false, true]);
+            wait(1200);
+            assert_eq!((to(0), to(7), vol()), (mic, all, Some(120)), "off: nothing changes, mini {mini}");
+            ui(json!({"t": "solo", "v": {"on": true, "v": 60}}));
+            assert_eq!((to(0), to(7), vol()), (box_, mic, Some(255)), "on, mini {mini}");
+            // مغيّر الصوت يشتغل ويطفي، و«صوتي بس» يبقى
+            ui(json!({"t": "fx", "on": true}));
+            ui(json!({"t": "fx", "on": false}));
+            assert_eq!((to(0), to(7), vol()), (box_, mic, Some(255)), "after the voice changer, mini {mini}");
+            // المايك مكتوم: صوت الشخص ما يوصل لأحد، والساوند بورد يبقى يوصل (والسماعات لها نسختها)
+            ui(json!({"t": "cough"}));
+            assert_eq!((to(0), to(7)), (box_, [false, true, true, false]), "muted, mini {mini}");
+            ui(json!({"t": "cough"}));
+            assert_eq!((to(0), to(7)), (box_, mic), "unmuted, mini {mini}");
+            // انفصل ورجع
+            tx.send(Msg::Lost(0)).unwrap();
+            wait(4500);
+            assert_eq!((to(0), to(7), vol()), (box_, mic, Some(255)), "plugged again, mini {mini}");
+            // ما ضبط: الصوت يمشي عادي، والخيار يبقى شغال ويرجع يحاول
+            std::env::set_var("WXLR_FAKE_FX", "999");
+            ui(json!({"t": "solo", "v": {"on": false, "v": 60}}));
+            assert_eq!((to(0), to(7), vol()), (mic, all, Some(120)), "off again, mini {mini}");
+            ui(json!({"t": "solo", "v": {"on": true, "v": 200}}));
+            assert_eq!((to(0), to(7), vol()), (mic, all, Some(120)), "failed, mini {mini}");
+            tx.send(Msg::Save).unwrap();
+            wait(150);
+            assert_eq!(read_kept::<State>(&data_file()).unwrap().solo, crate::solo::Set { on: true, v: 100 });
+            std::env::set_var("WXLR_FAKE_FX", "0");
+            wait(16000);
+            assert_eq!((to(0), to(7), vol()), (box_, mic, Some(255)), "came back by itself, mini {mini}");
+            // ويندوز يطفي: المايك يرجع لطريقه العادي، والخيار محفوظ
+            tx.send(Msg::End).unwrap();
+            wait(500);
+            assert_eq!((to(0), to(7), vol()), (mic, all, Some(120)), "windows ends, mini {mini}");
+            assert!(read_kept::<State>(&data_file()).unwrap().solo.on);
             tx.send(Msg::Quit).unwrap();
             t.join().unwrap();
             let _ = std::fs::remove_dir_all(&d);

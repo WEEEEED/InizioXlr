@@ -16,21 +16,21 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 static TX: OnceLock<Mutex<Sender<Msg>>> = OnceLock::new();
 
-fn save_now() {
+fn tell(m: Msg) {
     if let Some(tx) = TX.get() {
-        let _ = tx.lock().unwrap_or_else(|e| e.into_inner()).send(Msg::Save);
+        let _ = tx.lock().unwrap_or_else(|e| e.into_inner()).send(m);
     }
 }
 
 unsafe extern "system" fn on_msg(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match m {
         WM_QUERYENDSESSION => {
-            save_now();
+            tell(Msg::Save);
             LRESULT(1)
         }
         WM_ENDSESSION => {
             if wp.0 != 0 {
-                save_now();
+                tell(Msg::End);
                 // المحرك يرد كل 12 جزء من الثانية، والملف صغير
                 std::thread::sleep(Duration::from_millis(400));
             }

@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.14.0",
+    "ar": ["المايك: خيار جديد اسمه «صوتي بس»، يطلع كلامك وأنت قدام المايك بس، والكيبورد والتصفيق والطرق من الجنب ما تنسمع. تشغله من صفحة المايك، ومعه شدة تزيدها أو تنقصها"],
+    "en": ["Mic: a new option, Only my voice. Only your words at the mic go out, and keys, claps and knocks from the side are not heard. Turn it on from the Mic page and set its strength"]
+  },
+  {
     "v": "1.13.0",
     "ar": ["مغيّر الصوت: زر جديد اسمه «الصدى الفضي»، وهو صدى الكرت الفضي المشهور (كهف مسكون)، قوي ويطوّل بعد كلامك. قوته تزيدها أو تنقصها من التعديل المتقدم"],
     "en": ["Voice changer: a new button, Haunted Cavern, the silver sound card's famous echo, strong and long. Make it stronger or softer in the advanced settings"]

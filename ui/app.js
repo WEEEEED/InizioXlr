@@ -113,6 +113,7 @@ const L = {
     hp_mon: 'اللي تسمعه في السماعات', hp_mon_n: 'تقدر تسمع الستريم نفسه عشان تتأكد وش يسمعون', mon: ['مكسة السماعات', 'الستريم', 'شات مايك', '', 'لاين أوت'],
     route_n: 'المربع المضيء يعني الصوت رايح لهذا المخرج', route_x: 'ما ينفع', from: 'من', to: 'إلى',
     rt_title: 'التوجيه', rt_in: 'المداخل', rt_out: 'المخارج', rt_outs: ['السماعات', 'ميكس الستريم', 'شات مايك', 'السامبلر', 'لاين أوت', 'ميكس الستريم 2'],
+    solo: 'صوتي بس', solo_n: 'يطلع كلامك وأنت قدام المايك بس. الكيبورد والتصفيق والطرق من الجنب ما تنسمع', solo_v: 'الشدة', solo_vn: 'زيدها لو ينسمع كيبورد أو ناس حولك، ونقصها لو ينقطع كلامك', solo_me: 'لو تسمع نفسك بالسماعات، صوتك يجيك متأخر شوي',
     dk: 'خفض الأغنية وقت الكلام', dk_n: 'إذا تكلمت أنت أو أحد معك، في أي روم أو برنامج، الأغنية تصير خفيفة مرة وترجع لحالها إذا سكتوا', dk_low: 'واطية الحين', dk_me: 'إذا تكلمت أنا', dk_them: 'إذا تكلم اللي معي', dk_ch: 'الأغنية على',
     kind: 'نوع المايك', kinds: ['دايناميك', 'كوندنسر 48V', 'جاك 3.5'], gain: 'الكسب', gain_n: 'تكلم عادي وخل الشريط يوصل للأصفر بدون الأحمر',
     gate: 'البوابة', gate_n: 'تسكت المايك لما ما تتكلم', thr: 'الحد', atten: 'القوة', attack: 'الفتح', release: 'القفل',
@@ -213,6 +214,7 @@ const L = {
     hp_mon: 'What you hear in headphones', hp_mon_n: 'Listen to the stream mix itself to check what viewers hear', mon: ['Headphone mix', 'Stream', 'Chat Mic', '', 'Line Out'],
     route_n: 'A lit square means the sound goes to that output', route_x: 'Not possible', from: 'From', to: 'To',
     rt_title: 'Routing', rt_in: 'Inputs', rt_out: 'Outputs', rt_outs: ['Headphones', 'Broadcast Stream Mix', 'Chat Mic', 'Sampler', 'Line Out', 'Stream Mix 2'],
+    solo: 'Only my voice', solo_n: 'Only your words at the mic go out. Keys, claps and knocks from the side are not heard', solo_v: 'Strength', solo_vn: 'Raise it if keys or people around you are heard, lower it if your words get cut', solo_me: 'If you hear yourself in the headphones, your voice comes a little late',
     dk: 'Lower the song while talking', dk_n: 'When you or anyone with you talks, in any room or app, the song goes very low and comes back by itself when it is quiet', dk_low: 'Lowered now', dk_me: 'When I talk', dk_them: 'When others talk', dk_ch: 'Song plays on',
     kind: 'Mic type', kinds: ['Dynamic', 'Condenser 48V', 'Jack 3.5'], gain: 'Gain', gain_n: 'Talk normally and reach yellow without red',
     gate: 'Gate', gate_n: 'Silences the mic when you are quiet', thr: 'Thresh', atten: 'Amount', attack: 'Attack', release: 'Release',
@@ -1583,12 +1585,27 @@ function pMic() {
   row.append(micProfiles(), c1, arrow(), c2, arrow(), c3, c4);
   root.appendChild(row);
   mpDo('list');
+  root.appendChild(soloBox());
   // الإيكولايزر
   const c5 = el(`<div class="panel eqp"><div class="ph">${ic('eq')}<span>${esc(t('eq'))}</span><small>${esc(t('eq_n'))}</small><div class="sp"></div><button class="btn sm">${ic('refresh')}${esc(t('reset'))}</button></div><div class="eqw"><canvas></canvas></div><div class="eqb"></div></div>`);
   $('.ph .btn', c5).onclick = () => { S.mic.eq = [0, 0, 0, 0, 0, 0]; post({ t: 'mic', k: 'eqreset', v: 0 }); sync(); };
   eqCanvas($('canvas', c5), $('.eqb', c5));
   root.appendChild(c5);
   return root;
+}
+// «صوتي بس»: كلام الشخص بس يطلع من المايك
+function soloBox() {
+  const n = el(`<div class="panel lwp slo"><div class="lwh"><div class="lwt"><b>${esc(t('solo'))}</b><p></p></div></div><div class="lwo"></div></div>`), p = $('p', n);
+  const send = () => later('solo', { t: 'solo', v: S.solo });
+  $('.lwh', n).prepend(swt(() => S.solo.on, v => { S.solo.on = v; S.solo_live = false; S.solo_err = ''; send(); sync(); }));
+  $('.lwo', n).append(hs({ label: t('solo_v'), min: 0, max: 100, wstep: 5, kstep: 5, get: () => S.solo.v, set: v => { S.solo.v = v; send(); }, fmt: v => v + '%' }), el('<small></small>'));
+  bind(() => {
+    const on = !!S.solo.on, err = on && S.solo_err;
+    n.classList.toggle('on', on); n.classList.toggle('err', !!err);
+    p.textContent = err ? T().fx_err[err.split(':')[0]] || T().fx_err.fail : on && !S.solo_live && D.conn ? t('fx_wait') : t('solo_n');
+    $('small', n).textContent = t('solo_vn') + (S.route[0][0] ? '. ' + t('solo_me') : '');
+  });
+  return n;
 }
 function eqCanvas(cv, lab) {
   let act = -1, hov = -1;
@@ -2506,6 +2523,7 @@ function mockState() {
     mp: { list: ['DEFAULT (2)', 'GoXLR mini - Condenser', 'GoXLR mini - Dynamic', 'GoXLR mini - Headset', 'Stream'], cur: 'DEFAULT (2)', dirty: false },
     monitor: 0, source: '', mic_test: false, bleep_on: false, pressed: 0, mix2: false,
     fx: { preset: 'monster', pitch: -9, formant: -6, robot: 0, mega: 0, grit: 25, echo: 0, echo_ms: 280, reverb: 22, silver: 0, gain: 1, hq: true }, fx_on: true, fx_live: true, fx_err: '',
+    solo: { on: /[#&]solo=1/.test(location.hash), v: 70 }, solo_live: !/[#&]swait=1/.test(location.hash), solo_err: /[#&]serr=1/.test(location.hash) ? 'nosample' : '',
     duck: { on: /[#&]duck=1/.test(location.hash), me: true, them: true, music: true, system: false }, duck_low: /[#&]low=1/.test(location.hash),
     sb: { slots: [{ name: 'ضحكة', file: 'laugh.mp3', gain: 100 }, { name: '', file: 'rec-19a2.wav', gain: 120 }, { name: 'Airhorn', file: 'airhorn.mp3', gain: 80 }, { name: '', file: '', gain: 100 }, { name: '', file: '', gain: 100 }], vol: 80, src: 2, back: /[#&]back=1/.test(location.hash), back_s: +((/[#&]backs=(\d+)/.exec(location.hash) || [])[1] || 30) },
     full: { ready: true, ex: Array.from({ length: 18 }, () => ({ on: '', off: '', offs: 0 })), dial: [['', '', ''], ['', '', ''], ['', '', ''], ['', '', '']], scr: ['', '', '', ''], pick: ['', '', '', ''], cur: 3, fx_on: true, bank: 0,
@@ -2537,6 +2555,7 @@ function mock(m) {
   else if (m.t === 'cfg') { C[m.k] = m.v; }
   else if (m.t === 'skin') { C.skin = m.v; }
   else if (m.t === 'assign') { S.faders[m.f].ch = m.ch; ST(S); }
+  else if (m.t === 'solo') { setTimeout(() => { S.solo_live = m.v.on; ST(S); }, 600); }
   else if (m.t === 'fx') { setTimeout(() => { S.fx_live = m.on; ST(S); }, 600); }
   else if (m.t === 'rec') { if (S.rec_on) { S.rec_on = false; S.pend = { file: 'rec-x.wav', secs: 3.4 }; S.ask = true; } else { S.rec_on = true; S.rec_ms = 0; } ST(S); }
   else if (m.t === 'back') { S.sb.back = m.v; ST(S); }
