@@ -112,6 +112,7 @@ pub struct Engine {
     // مغيّر الصوت
     fx_on: bool,
     fx_live: bool,
+    near: bool, // آخر توجيه انرسل كان والشخص يسمع نفسه من المايك مباشرة
     voice: Option<Voice>,
     fx_id: u32,
     fx_retry: Option<Instant>,
@@ -251,6 +252,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         level: -72.2,
         fx_on: false,
         fx_live: false,
+        near: false,
         voice: None,
         fx_id: 0,
         fx_retry: None,
@@ -1359,6 +1361,11 @@ impl Engine {
             _ => {}
         }
     }
+    /// «صوتي بس» لحاله: الشخص يسمع نفسه من المايك مباشرة، لأن الصوت اللي يمر على البرنامج يوصله متأخر. الباقين لهم الصافي.
+    /// مع مغيّر الصوت يبي يسمع صوته المتغير، ومع «اسمع الستريم» يبي يسمع اللي يوصلهم، فهذولي من البرنامج
+    fn hears_mic(&self) -> bool {
+        self.fx_live && !self.fx_on && self.st.monitor == 0
+    }
     /// التوجيه بعد مغيّر الصوت: المايك يروح للسامبلر بس، والسامبل (الصوت المتغير) ياخذ مكان المايك
     fn route_fx(&self, i: usize) -> [bool; 6] {
         if !self.fx_live {
@@ -1400,6 +1407,13 @@ impl Engine {
             }
             _ => self.route_bits(i),
         };
+        if self.hears_mic() {
+            match i {
+                0 => r[0] = self.route_bits(0)[0],
+                7 => r[0] = false,
+                _ => {}
+            }
+        }
         r[3] = i == 0;
         if vod {
             r[5] = i == 0;
@@ -1428,6 +1442,9 @@ impl Engine {
     }
     fn send_route(&mut self, i: usize) -> R {
         let r = self.route_fx(i);
+        if i == 0 {
+            self.near = self.hears_mic();
+        }
         let len = if self.feat.mix2 { 26 } else { 22 };
         let (mut l, mut rr) = (vec![0u8; len], vec![0u8; len]);
         for o in 0..6 {
@@ -1506,6 +1523,11 @@ impl Engine {
         match &self.voice {
             Some(v) => {
                 v.set(self.way());
+                // مغيّر الصوت اشتغل أو طفى و«صوتي بس» شغال: سماعة الشخص تتبدل
+                if self.dev.is_some() && self.near != self.hears_mic() {
+                    let r = self.route(0);
+                    self.guard(r);
+                }
                 self.song_sync();
                 self.sb_mon_sync();
             }
@@ -3607,6 +3629,32 @@ mod tests {
             assert_eq!((to(0), to(7)), (box_, [false, true, true, false]), "muted, mini {mini}");
             ui(json!({"t": "cough"}));
             assert_eq!((to(0), to(7)), (box_, mic), "unmuted, mini {mini}");
+            // يسمع نفسه: سماعته من المايك مباشرة بدون تأخير، والباقين من البرنامج، ولا يجيه صوته مرتين
+            let near = [true, false, false, true];
+            ui(json!({"t": "route", "i": 0, "o": 0, "v": true}));
+            assert_eq!((to(0), to(7)), (near, mic), "hears himself, mini {mini}");
+            ui(json!({"t": "fx", "on": true}));
+            assert_eq!((to(0), to(7)), (box_, all), "with the voice changer he hears the changed voice, mini {mini}");
+            ui(json!({"t": "fx", "on": false}));
+            assert_eq!((to(0), to(7)), (near, mic), "the voice changer off again, mini {mini}");
+            ui(json!({"t": "monitor", "v": 1}));
+            assert_eq!((to(0), to(7)), (box_, all), "listens to the stream, mini {mini}");
+            ui(json!({"t": "monitor", "v": 0}));
+            assert_eq!((to(0), to(7)), (near, mic), "back to his own, mini {mini}");
+            ui(json!({"t": "cough"}));
+            assert_eq!((to(0), to(7)), (box_, [false, true, true, false]), "muted while hearing himself, mini {mini}");
+            ui(json!({"t": "cough"}));
+            assert_eq!((to(0), to(7)), (near, mic), "unmuted while hearing himself, mini {mini}");
+            ui(json!({"t": "solo", "v": {"on": false, "v": 60}}));
+            assert_eq!((to(0), to(7)), ([true, true, true, false], all), "off while hearing himself, mini {mini}");
+            ui(json!({"t": "solo", "v": {"on": true, "v": 60}}));
+            assert_eq!((to(0), to(7)), (near, mic), "on while hearing himself, mini {mini}");
+            ui(json!({"t": "route", "i": 0, "o": 0, "v": false}));
+            assert_eq!((to(0), to(7)), (box_, mic), "does not hear himself, mini {mini}");
+            ui(json!({"t": "mictest", "v": true}));
+            assert_eq!((to(0), to(7)), (near, mic), "the hear yourself button, mini {mini}");
+            ui(json!({"t": "mictest", "v": false}));
+            assert_eq!((to(0), to(7)), (box_, mic), "the button off, mini {mini}");
             // انفصل ورجع
             tx.send(Msg::Lost(0)).unwrap();
             wait(4500);
