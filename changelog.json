@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.14.2",
+    "ar": ["«صوتي بس»: التصفيق والكيبورد ما عاد تسمعها بسماعتك وأنت ساكت، وتسمع نفسك بدون تأخير"],
+    "en": ["Only my voice: claps and keys are no longer heard in your own headphones while you are quiet, and you still hear yourself with no delay"]
+  },
+  {
     "v": "1.14.1",
     "ar": ["«صوتي بس»: إذا تسمع نفسك بالسماعات ما عاد فيه تأخير، تسمع المايك مباشرة. والناس يوصلهم كلامك بس"],
     "en": ["Only my voice: if you hear yourself in the headphones there is no delay any more, you hear the mic directly. The others still get only your words"]

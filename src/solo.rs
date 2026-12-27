@@ -150,17 +150,22 @@ pub struct Solo {
     ear: Ear,
     late: VecDeque<[f32; N]>,
     gain: f32,
+    say: u32,
     inb: Vec<f32>,
     out: VecDeque<f32>,
     slack: bool,
 }
 impl Solo {
     pub fn new() -> Solo {
-        Solo { net: Net::new(), ear: Ear::new(), late: (0..LOOK).map(|_| [0.0; N]).collect(), gain: 0.0, inb: Vec::with_capacity(N * 4), out: VecDeque::with_capacity(N * 8), slack: false }
+        Solo { net: Net::new(), ear: Ear::new(), late: (0..LOOK).map(|_| [0.0; N]).collect(), gain: 0.0, say: 0, inb: Vec::with_capacity(N * 4), out: VecDeque::with_capacity(N * 8), slack: false }
     }
     /// 0 إلى 100: كل ما زاد صار أدق وأقفل
     pub fn set(&mut self, v: u8) {
         self.ear.set(v.min(100) as f32 / 100.0);
+    }
+    /// الشخص يتكلم الحين. يبقى شوي بعد ما يقفل، عشان سماعته ما تفتح وتقفل بين كلمة وكلمة
+    pub fn talking(&self) -> bool {
+        self.say > 0 || self.net.is_none()
     }
     pub fn run(&mut self, x: &mut [f32]) {
         self.inb.extend_from_slice(x);
@@ -190,6 +195,7 @@ impl Solo {
         let v = net.run(x, &mut y);
         let e = db(&y);
         let open = self.ear.hear(v, e);
+        self.say = if open { 16 } else { self.say.saturating_sub(1) };
         self.late.push_back(y);
         let mut o = self.late.pop_front().unwrap_or(y);
         // يفتح في 5 ملي ثانية، ويقفل في 40

@@ -18,6 +18,8 @@ pub enum Msg {
     Visible(bool),
     /// خبر من خيط مغيّر الصوت: None = اشتغل، Some(سبب) = وقف
     Fx(u32, Option<String>),
+    /// «صوتي بس»: الشخص بدا يتكلم أو سكت
+    Talk(u32, bool),
     /// نفس الشي من خيط الأغاني
     Song(u32, Result<song::Way, String>),
     /// خبر من الساوند بورد أو التسجيل
@@ -112,6 +114,7 @@ pub struct Engine {
     // مغيّر الصوت
     fx_on: bool,
     fx_live: bool,
+    talk: bool, // «صوتي بس» يسمعه يتكلم الحين
     near: bool, // آخر توجيه انرسل كان والشخص يسمع نفسه من المايك مباشرة
     voice: Option<Voice>,
     fx_id: u32,
@@ -252,6 +255,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         level: -72.2,
         fx_on: false,
         fx_live: false,
+        talk: false,
         near: false,
         voice: None,
         fx_id: 0,
@@ -359,6 +363,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
             }
             Ok(Msg::Visible(b)) => e.visible = b,
             Ok(Msg::Fx(id, r)) => e.fx_msg(id, r),
+            Ok(Msg::Talk(id, on)) => e.talk_msg(id, on),
             Ok(Msg::Song(id, r)) => e.song_msg(id, r),
             Ok(Msg::Sb(ev)) => e.sb_msg(ev),
             Ok(Msg::Duck(low)) => {
@@ -1362,6 +1367,7 @@ impl Engine {
         }
     }
     /// «صوتي بس» لحاله: الشخص يسمع نفسه من المايك مباشرة، لأن الصوت اللي يمر على البرنامج يوصله متأخر. الباقين لهم الصافي.
+    /// وسماعته تنفتح وهو يتكلم بس (talk)، فالكيبورد والتصفيق وهو ساكت ما يسمعهم هو بعد.
     /// مع مغيّر الصوت يبي يسمع صوته المتغير، ومع «اسمع الستريم» يبي يسمع اللي يوصلهم، فهذولي من البرنامج
     fn hears_mic(&self) -> bool {
         self.fx_live && !self.fx_on && self.st.monitor == 0
@@ -1409,7 +1415,7 @@ impl Engine {
         };
         if self.hears_mic() {
             match i {
-                0 => r[0] = self.route_bits(0)[0],
+                0 => r[0] = self.talk && self.route_bits(0)[0],
                 7 => r[0] = false,
                 _ => {}
             }
@@ -1538,6 +1544,7 @@ impl Engine {
     fn fx_start(&mut self) {
         self.fx_id = self.fx_id.wrapping_add(1);
         self.fx_err.clear();
+        self.talk = false;
         self.voice = Some(Voice::start(self.fx_id, self.way(), self.mic_muted(), self.tx.clone()));
     }
     fn fx_stop(&mut self) {
@@ -1749,6 +1756,16 @@ impl Engine {
         self.send_vol(SAMPLE, v)?;
         let m = !self.fx_live && f.is_some_and(|f| self.fader_mutes_channel(f));
         self.dev()?.set_muted(SAMPLE, m)
+    }
+    fn talk_msg(&mut self, id: u32, on: bool) {
+        if id != self.fx_id || self.voice.is_none() {
+            return;
+        }
+        self.talk = on;
+        if self.dev.is_some() && self.hears_mic() && self.route_bits(0)[0] {
+            let r = self.send_route(0);
+            self.guard(r);
+        }
     }
     fn fx_msg(&mut self, id: u32, r: Option<String>) {
         if id != self.fx_id || self.voice.is_none() {
@@ -3629,9 +3646,20 @@ mod tests {
             assert_eq!((to(0), to(7)), (box_, [false, true, true, false]), "muted, mini {mini}");
             ui(json!({"t": "cough"}));
             assert_eq!((to(0), to(7)), (box_, mic), "unmuted, mini {mini}");
-            // يسمع نفسه: سماعته من المايك مباشرة بدون تأخير، والباقين من البرنامج، ولا يجيه صوته مرتين
+            // يسمع نفسه: سماعته من المايك مباشرة بدون تأخير وهو يتكلم بس، والباقين من البرنامج، ولا يجيه صوته مرتين
             let near = [true, false, false, true];
+            // الرقم يزيد كل ما بدا الطريق من جديد، والرسايل من طريق قديم ما تنحسب
+            let talk = |on: bool| { (0..40).for_each(|id| tx.send(Msg::Talk(id, on)).unwrap()); wait(150) };
+            talk(true);
+            assert_eq!((to(0), to(7)), (box_, mic), "talks, and does not hear himself, mini {mini}");
+            talk(false);
             ui(json!({"t": "route", "i": 0, "o": 0, "v": true}));
+            assert_eq!((to(0), to(7)), (box_, mic), "hears himself, quiet, mini {mini}");
+            talk(true);
+            assert_eq!((to(0), to(7)), (near, mic), "hears himself, talks, mini {mini}");
+            talk(false);
+            assert_eq!((to(0), to(7)), (box_, mic), "hears himself, quiet again, mini {mini}");
+            talk(true);
             assert_eq!((to(0), to(7)), (near, mic), "hears himself, mini {mini}");
             ui(json!({"t": "fx", "on": true}));
             assert_eq!((to(0), to(7)), (box_, all), "with the voice changer he hears the changed voice, mini {mini}");
@@ -3648,6 +3676,8 @@ mod tests {
             ui(json!({"t": "solo", "v": {"on": false, "v": 60}}));
             assert_eq!((to(0), to(7)), ([true, true, true, false], all), "off while hearing himself, mini {mini}");
             ui(json!({"t": "solo", "v": {"on": true, "v": 60}}));
+            assert_eq!((to(0), to(7)), (box_, mic), "on while hearing himself, starts quiet, mini {mini}");
+            talk(true);
             assert_eq!((to(0), to(7)), (near, mic), "on while hearing himself, mini {mini}");
             ui(json!({"t": "route", "i": 0, "o": 0, "v": false}));
             assert_eq!((to(0), to(7)), (box_, mic), "does not hear himself, mini {mini}");

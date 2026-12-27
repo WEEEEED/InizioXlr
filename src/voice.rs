@@ -846,6 +846,7 @@ unsafe fn stream(id: u32, stop: &AtomicBool, muted: &AtomicBool, shared: &Mutex<
     let mut fout = std::env::var("WXLR_FXOUT").ok().and_then(|p| std::fs::File::create(p).ok());
     let mut mono: Vec<f32> = Vec::with_capacity(8192);
     let mut last = Instant::now();
+    let mut talk = false;
     let res = loop {
         if stop.load(Ordering::SeqCst) {
             break Ok(());
@@ -916,6 +917,12 @@ unsafe fn stream(id: u32, stop: &AtomicBool, muted: &AtomicBool, shared: &Mutex<
         }
         if let Some(s) = &mut solo {
             s.run(&mut mono);
+        }
+        // المحرك يفتح للشخص سماعته ويقفلها على هذا
+        let now = solo.as_ref().is_some_and(|s| s.talking());
+        if now != talk {
+            talk = now;
+            let _ = tx.send(Msg::Talk(id, now));
         }
         let to = if muted.load(Ordering::SeqCst) { 0.0 } else { 1.0 };
         if open != to || to == 0.0 {
@@ -1043,6 +1050,7 @@ mod tests {
         let mut steps: Vec<(f32, String)> = std::env::var("WXLR_FXSTEPS").unwrap_or_default().split(',').filter_map(|s| s.split_once(':').map(|(a, b)| (a.parse().unwrap(), b.to_string()))).collect();
         assert!(std::env::var("WXLR_FXON").is_ok());
         let (tx, rx) = std::sync::mpsc::channel();
+        let mut said = vec![];
         let v = Voice::start(1, Way { fx: Fx::plain(), solo: Some(70) }, false, tx);
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -1052,9 +1060,16 @@ mod tests {
             c.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 2_000_000, 0, &w, None).unwrap();
             let (size, r) = (c.GetBufferSize().unwrap(), c.GetService::<IAudioRenderClient>().unwrap());
             c.Start().unwrap();
-            let mut at = 0;
+            let (mut at, t0) = (0, Instant::now());
             while at < x.len() {
-                std::thread::sleep(Duration::from_millis(10));
+                std::thread::sleep(Duration::from_millis(2));
+                for m in rx.try_iter() {
+                    if let Msg::Talk(_, on) = m {
+                        println!("talk {} {:.3}", on as u8, t0.elapsed().as_secs_f32());
+                    } else {
+                        said.push(m);
+                    }
+                }
                 let n = (size - c.GetCurrentPadding().unwrap()).min((x.len() - at) as u32);
                 if n == 0 {
                     continue;
@@ -1074,8 +1089,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(500));
             let _ = c.Stop();
         }
-        let said: Vec<_> = rx.try_iter().map(|m| matches!(m, Msg::Fx(1, None))).collect();
-        assert_eq!(said, [true]);
+        assert!(matches!(said[..], [Msg::Fx(1, None)]));
     }
     #[test]
     fn channels_by_place() {
