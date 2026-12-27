@@ -756,6 +756,18 @@ fn solo_way(s: &mut Option<Box<Solo>>, want: Option<u8>) -> bool {
     was != s.is_some()
 }
 
+/// علامة من ويندوز (AUDCLNT_STREAMFLAGS_PREVENT_LOOPBACK_CAPTURE): الصوت يوصل للجهاز كامل، والبرنامج اللي يلقط
+/// «صوت الكمبيوتر» ما ياخذه. بدونها شير الشاشة في الدسكورد ياخذ صوت الشخص من هنا، فيسمعونه مرتين
+const NOT_IN_SHARES: u32 = 0x0100_0000;
+/// يفتح التشغيل بهذي العلامة، وبدونها لو ويندوز قديم ما يعرفها
+unsafe fn out_of_shares(dev: &IMMDevice, flags: u32, buf: i64, w: *const WAVEFORMATEX) -> windows::core::Result<IAudioClient> {
+    let open = |fl: u32| {
+        let c: IAudioClient = dev.Activate(CLSCTX_ALL, None)?;
+        c.Initialize(AUDCLNT_SHAREMODE_SHARED, fl, buf, 0, w, None).map(|_| c)
+    };
+    open(flags | NOT_IN_SHARES).or_else(|_| open(flags))
+}
+
 unsafe fn stream(id: u32, stop: &AtomicBool, muted: &AtomicBool, shared: &Mutex<(Way, u32)>, peak: &AtomicU32, tx: &Sender<Msg>) -> Res {
     let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).at("mmdev")?;
@@ -813,7 +825,8 @@ unsafe fn stream(id: u32, stop: &AtomicBool, muted: &AtomicBool, shared: &Mutex<
     if rbits != 32 || rch == 0 {
         return Err("rbits".into());
     }
-    rc.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 500_000, 0, w, None).at("rinit")?;
+    drop(rc);
+    let rc = out_of_shares(&rdev, flags, 500_000, w).at("rinit")?;
     let rbuf = rc.GetBufferSize().at("rbuf")?;
     let ren: IAudioRenderClient = rc.GetService().at("rsvc")?;
     let pre = (per_frames * 3 / 2).min(rbuf);
@@ -1090,6 +1103,90 @@ mod tests {
             let _ = c.Stop();
         }
         assert!(matches!(said[..], [Msg::Fx(1, None)]));
+    }
+    /// شير الشاشة ما ياخذ صوت الشخص، والجهاز يوصله. على قناة ما أحد يسمعها:
+    /// WXLR_FXON="Steam Streaming Speakers" cargo test a_share_does_not_hear -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn a_share_does_not_hear_the_person() {
+        use windows::core::{implement, w, Interface, Ref, IUnknown, HRESULT};
+        #[implement(IActivateAudioInterfaceCompletionHandler)]
+        struct Done(Sender<()>);
+        impl IActivateAudioInterfaceCompletionHandler_Impl for Done_Impl {
+            fn ActivateCompleted(&self, _: Ref<IActivateAudioInterfaceAsyncOperation>) -> windows::core::Result<()> {
+                let _ = self.0.send(());
+                Ok(())
+            }
+        }
+        const FMT: WAVEFORMATEX = WAVEFORMATEX { wFormatTag: 3, nChannels: 2, nSamplesPerSec: 48000, nAvgBytesPerSec: 384000, nBlockAlign: 8, wBitsPerSample: 32, cbSize: 0 };
+        const CONV: u32 = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+        // قوة نغمة وحدة بالديسيبل
+        let tone = |x: &[f32], hz: f64| {
+            let (a, b) = x.iter().enumerate().fold((0f64, 0f64), |(a, b), (i, s)| {
+                let p = std::f64::consts::TAU * hz * i as f64 / 48000.0;
+                (a + *s as f64 * p.cos(), b + *s as f64 * p.sin())
+            });
+            20.0 * (2.0 * a.hypot(b) / x.len().max(1) as f64).max(1e-9).log10()
+        };
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).unwrap();
+            let dev = by_name(&en, &std::env::var("WXLR_FXON").unwrap()).unwrap();
+            // نغمتين: وحدة من طريق صوت الشخص، والثانية صوت عادي من الكمبيوتر
+            let voice = out_of_shares(&dev, CONV, 2_000_000, &FMT).unwrap();
+            let other: IAudioClient = dev.Activate(CLSCTX_ALL, None).unwrap();
+            other.Initialize(AUDCLNT_SHAREMODE_SHARED, CONV, 2_000_000, 0, &FMT, None).unwrap();
+            let mut outs = [(voice, 1234.0f64, 0u64), (other, 2345.0, 0)].map(|(c, hz, t)| (c.GetBufferSize().unwrap(), c.GetService::<IAudioRenderClient>().unwrap(), c, hz, t));
+            // اللقط الأول مثل الشير، والثاني اللي يوصل للجهاز
+            let mut p = AUDIOCLIENT_ACTIVATION_PARAMS { ActivationType: AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK, ..Default::default() };
+            p.Anonymous.ProcessLoopbackParams = AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS { TargetProcessId: std::process::id(), ProcessLoopbackMode: PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE };
+            let blob: [usize; 3] = [65, std::mem::size_of_val(&p), &p as *const _ as usize]; // PROPVARIANT من نوع VT_BLOB
+            let (tx, rx) = std::sync::mpsc::channel();
+            let h: IActivateAudioInterfaceCompletionHandler = Done(tx).into();
+            let op = ActivateAudioInterfaceAsync(w!("VAD\\Process_Loopback"), &IAudioClient::IID, Some(blob.as_ptr() as *const _), &h).unwrap();
+            rx.recv().unwrap();
+            let (mut hr, mut got) = (HRESULT(0), None::<IUnknown>);
+            op.GetActivateResult(&mut hr, &mut got).unwrap();
+            hr.ok().unwrap();
+            let share: IAudioClient = got.unwrap().cast().unwrap();
+            let whole: IAudioClient = dev.Activate(CLSCTX_ALL, None).unwrap();
+            let mut ins = [(share, 0), (whole, CONV)].map(|(c, fl)| {
+                c.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK | fl, 2_000_000, 0, &FMT, None).unwrap();
+                let cap = c.GetService::<IAudioCaptureClient>().unwrap();
+                c.Start().unwrap();
+                (c, cap, Vec::<f32>::new())
+            });
+            for o in &outs {
+                o.2.Start().unwrap();
+            }
+            let t0 = Instant::now();
+            while t0.elapsed() < Duration::from_secs(3) {
+                for (size, r, c, hz, t) in &mut outs {
+                    let n = *size - c.GetCurrentPadding().unwrap();
+                    if n > 0 {
+                        for f in std::slice::from_raw_parts_mut(r.GetBuffer(n).unwrap() as *mut [f32; 2], n as usize) {
+                            *f = [0.003 * (std::f64::consts::TAU * *hz * *t as f64 / 48000.0).sin() as f32; 2];
+                            *t += 1;
+                        }
+                        r.ReleaseBuffer(n, 0).unwrap();
+                    }
+                }
+                for (_, cap, x) in &mut ins {
+                    while cap.GetNextPacketSize().unwrap() > 0 {
+                        let (mut d, mut n, mut f) = (std::ptr::null_mut(), 0, 0);
+                        cap.GetBuffer(&mut d, &mut n, &mut f, None, None).unwrap();
+                        let s = std::slice::from_raw_parts(d as *const [f32; 2], n as usize);
+                        x.extend(s.iter().map(|v| if f & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 { 0.0 } else { v[0] }));
+                        cap.ReleaseBuffer(n).unwrap();
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let level = |k: usize, hz: f64| tone(&ins[k].2[ins[k].2.len() / 2..], hz);
+            let (person, pc, reaches) = (level(0, 1234.0), level(0, 2345.0), level(1, 1234.0));
+            println!("in a share: the person {person:.1} dB, the PC's sound {pc:.1} dB; at the device: the person {reaches:.1} dB");
+            assert!(person < -90.0 && pc > -53.0 && reaches > -53.0);
+        }
     }
     #[test]
     fn channels_by_place() {

@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.14.4",
+    "ar": ["لو سويت شير وأنت مشغّل «صوتي بس» أو مغيّر الصوت، صوتك ما عاد يطلع مرة ثانية داخل الشير"],
+    "en": ["If you share your screen while Only my voice or the voice changer is on, your own voice no longer comes out a second time inside the share"]
+  },
+  {
     "v": "1.14.3",
     "ar": ["زر «الثيمات» فوق رجع يفتح الثيمات"],
     "en": ["The Themes button at the top opens the themes again"]
