@@ -10,6 +10,7 @@ const store = (k, v) => { try { if (v === undefined) return localStorage.getItem
 
 // ---------- الأيقونات ----------
 const I = {
+  fig: '<circle cx="12" cy="7.5" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   mixer: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
   route: '<circle cx="5" cy="6" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="12" r="2.2"/><path d="M7.2 6H10a4 4 0 0 1 4 4 2 2 0 0 0 2 2h.8M7.2 18H10a4 4 0 0 0 4-4"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>',
@@ -130,6 +131,7 @@ const L = {
     speed: 'السرعة', bright: 'ألوان ساطعة في الجهاز', bright_n: 'كل لون يطلع بأقوى إضاءة عشان يبان واضح', pick_hint: 'اضغط على أي جزء في صورة الجهاز وغيّر لونه على طول', an_hw: 'من الجهاز', an_sw: 'من البرنامج',
     m1: 'الشدة', m2: 'النطاق', wf: 'اتجاه الشلال', wfs: ['لتحت', 'لفوق', 'بدون'], noanim: 'حركة الإضاءة تحتاج إصدار أحدث للجهاز',
     look: 'الشكل', skins: 'الثيمات', skins_n: 'شكل البرنامج كامل: الخلفية والألوان والحدود', skin0: 'الأصلي', skdev: 'لوّن الجهاز مثل الثيم', skdev_n: 'يغيّر إضاءة المكسر نفسه لألوان الثيم', skdev_ok: 'تلوّن الجهاز', anim: 'الأنميشن', anim_n: 'حركات ناعمة بكل مكان', accent: 'لون البرنامج', lang: 'اللغة', mode: 'الوضع',
+    figs: 'الفيقرات', figs_n: 'شخصية أنمي فوق سن كل صوت، تطلع وتنزل معه', fig_known: 'المعروفة', fig_own: 'من تصميمنا', fig_none: 'بدون',
     run: 'التشغيل', autostart: 'يشتغل مع الويندوز', autostart_n: 'يفتح بالخلفية ويضبط الجهاز أول ما يشتغل الكمبيوتر',
     takeover: 'يسكر أي مكسر ثاني تلقائي', takeover_n: 'لو اشتغل GoXLR App أو GoXLR Utility يسكره عشان ما يتضاربون',
     trayo: 'يبقى عند الساعة', tray_n: 'زر الإغلاق يخفيه بدل ما يقفله', osd: 'شريط على الشاشة', osd_n: 'يطلع لك شريط صغير لما تستخدم الاختصارات',
@@ -231,6 +233,7 @@ const L = {
     speed: 'Speed', bright: 'Bright colours on the device', bright_n: 'Every colour at full brightness so it shows clearly', pick_hint: 'Click any part of the device picture to change its colour', an_hw: 'From the device', an_sw: 'From the app',
     m1: 'Strength', m2: 'Range', wf: 'Waterfall', wfs: ['Down', 'Up', 'Off'], noanim: 'Light animation needs newer device firmware',
     look: 'Look', skins: 'Themes', skins_n: 'The whole app: background, colours and edges', skin0: 'Classic', skdev: 'Match the device', skdev_n: 'Sets the mixer lights to the theme colours', skdev_ok: 'Device colours set', anim: 'Animations', anim_n: 'Smooth motion everywhere', accent: 'App colour', lang: 'Language', mode: 'Mode',
+    figs: 'Figures', figs_n: 'An anime character on every slider, moving up and down with it', fig_known: 'Known', fig_own: 'Our own', fig_none: 'None',
     run: 'Startup', autostart: 'Start with Windows', autostart_n: 'Opens in the background and sets up the device at boot',
     takeover: 'Close other mixer apps automatically', takeover_n: 'If GoXLR App or GoXLR Utility starts it gets closed so they do not fight',
     trayo: 'Keep in tray', tray_n: 'The close button hides the window instead of quitting', osd: 'On-screen bar', osd_n: 'A small bar shows up when you use hotkeys',
@@ -986,7 +989,7 @@ function miniSvg(cur) {
   for (let f = 0; f < 4; f++) {
     const fd = S.faders[f], c = DCX(f);
     s += `<g class="hit fdr${f === cur ? ' cur' : ''}" data-t="f${f}" data-f="${f}"><rect class="hl" x="${c - 28}" y="58" width="56" height="251" rx="5" fill="none"/>`;
-    s += `<text x="${c}" y="68.5" text-anchor="middle" font-size="8.2" fill="${f === cur ? '#d9d9d9' : '#8c8c8c'}" font-family="Rx,Segoe UI">${esc(chName(fd.ch))}</text>`;
+    s += `<text class="fnm" x="${c}" y="68.5" text-anchor="middle" font-size="8.2" fill="${f === cur ? '#d9d9d9' : '#8c8c8c'}" font-family="Rx,Segoe UI">${esc(chName(fd.ch))}</text>`;
     s += `<rect x="${c - 2.6}" y="89" width="5.2" height="148" rx="2.6" fill="#0a0a0a" stroke="#242424" stroke-width=".6"/>`;
     for (let i = 0; i < LED_N; i++) {
       const y = (231.5 - (i + 1) * 9 + 1.7).toFixed(1);
@@ -1082,6 +1085,50 @@ function fullSvg(cur) {
   s += `<g class="hit cgh" data-t="cough"><path class="hl" d="M1074 541H1184Q1196 541 1196 553V645L1147 694H1074Q1062 694 1062 682V553Q1062 541 1074 541Z" fill="none"/><path class="cbl" d="${cp}" fill="none" stroke-width="6" filter="url(#dgl)" opacity="0"/><path class="cb" d="${cp}" stroke-width="3"/><g class="cic" transform="translate(1109 597) scale(1.65)" fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${I.micoff}</g></g>`;
   return s + '</svg>';
 }
+// ---------- الفيقرات ----------
+// شخصية فوق سن كل صوت، في صورة الجهاز وفي سلايدات «الميكسر». مطفية لين يشغّلها
+const figSel = () => C.figs && C.figs.length === FIGS.first.length ? C.figs : FIGS.first;
+const figOf = ch => C.fig_on ? FIGS.by[figSel()[ch]] : undefined;
+const figSize = (x, h, w) => { const k = Math.min(h / 288, w / x[1]); return [x[1] * k, 288 * k]; };
+// مسكها من الفيقرة نفسها: السن يمشي مع اليد وما ينط لمكان الماوس
+const onFig = (n, e) => { if (!n) return false; const r = n.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+function figCap(sv, f, full) {
+  const g = $(`[data-c="${f}"]`, sv), x = figOf(S.faders[f].ch), old = $('.fig', g), nm = $('.fnm', g.parentNode);
+  if (old) old.remove();
+  if (nm) nm.setAttribute('y', x ? 266.5 : 68.5); // اسم الصوت تحت السلايد عشان ما تغطيه
+  if (!x) return null;
+  const n = document.createElementNS('http://www.w3.org/2000/svg', 'image'), c = full ? FCX(f) : DCX(f), [w, h] = full ? figSize(x, 104, 106) : figSize(x, 62, 54);
+  for (const [k, v] of Object.entries({ class: 'fig', href: `fig/${x[0]}.webp`, x: c - w / 2, y: (full ? 34 : 12) - h, width: w, height: h })) n.setAttribute(k, v);
+  g.appendChild(n);
+  return n;
+}
+function figPaint() { $$('.dv svg').forEach(s => s._fig && s._fig()); $$('.strip').forEach(s => s._fig && s._fig()); }
+let figTab = 0;
+function figPop(a) {
+  if (popEl && popEl.classList.contains('fgp')) return closePop();
+  closePop();
+  let ch = S.faders[mxF].ch;
+  const p = el(`<div class="skp fgp"><div class="skh"><b>${esc(t('figs'))}</b><small>${esc(t('figs_n'))}</small></div><div class="fgc">${IN_CH.concat(OUT_CH).map(i => `<button data-i="${i}">${esc((T().chs || T().ch)[i])}</button>`).join('')}</div><div class="fgt"></div><div class="fgg"></div></div>`);
+  const g = $('.fgg', p);
+  const upd = () => {
+    $$('.fgc button', p).forEach(b => b.classList.toggle('on', +b.dataset.i === ch));
+    $$('.fgk', g).forEach(b => b.classList.toggle('on', !!C.fig_on && (figSel()[ch] || '') === b.dataset.k));
+  };
+  const list = () => {
+    g.innerHTML = `<button class="fgk no" data-k=""><i></i><span>${esc(t('fig_none'))}</span></button>` + FIGS.filter(f => !!f[4] === !!figTab).map(f => `<button class="fgk" data-k="${f[0]}"><img src="fig/${f[0]}.webp" loading="lazy" draggable="false" alt=""><span>${esc(isRtl() ? f[2] : f[3])}</span></button>`).join('');
+    $$('.fgk', g).forEach(b => b.onclick = () => { const v = [...figSel()]; v[ch] = b.dataset.k; setCfg('figs', v); if (!C.fig_on) setCfg('fig_on', true); figPaint(); sync(); upd(); });
+    g.scrollTop = 0; upd();
+  };
+  $('.skh', p).appendChild(swt(() => !!C.fig_on, v => { setCfg('fig_on', v); figPaint(); upd(); }));
+  $('.fgt', p).appendChild(seg([[0, t('fig_known')], [1, t('fig_own')]], () => figTab, v => { figTab = v; list(); }, true));
+  $$('.fgc button', p).forEach(b => b.onclick = () => { ch = +b.dataset.i; upd(); });
+  $('#pop').appendChild(p); list();
+  // بعيد عن المكسر عشان يشوف الفيقرة وهي تتركب
+  const r = a.getBoundingClientRect(), left = r.left + r.width / 2 > innerWidth / 2;
+  p.style.left = (left ? 12 : innerWidth - p.offsetWidth - 12) + 'px'; p.style.top = '50px';
+  popEl = p; p._src = a;
+  setTimeout(() => document.addEventListener('pointerdown', outside, true));
+}
 function devSvg(holder) {
   const pick = page === 'light', cur = page === 'mixer' ? mxF : -1, full = devFull(), G = full ? FULLG : MINIG;
   holder.classList.toggle('pick', pick); holder.classList.toggle('full', full);
@@ -1093,15 +1140,18 @@ function devSvg(holder) {
     $$('[data-t]', sv).forEach(g => g.classList.toggle('sel', sel.includes(g.dataset.t)));
   } else {
     // سحب الفيدرات من الصورة
-    $$('.dz', sv).forEach(z => {
-      const f = +z.dataset.dz;
-      let drag = false;
+    const grab = (n, z, f) => {
+      let drag = false, off = 0;
       const at = e => { const r = z.getBoundingClientRect(), k = r.height / (G.h + 2 * G.m); return (r.bottom - G.m * k - e.clientY) / (G.h * k) * 255; };
-      z.onpointerdown = e => { if (e.button) return; drag = true; cap(z, e); holder.classList.add('dragging'); setVol(S.faders[f].ch, at(e)); };
-      z.onpointermove = e => { if (drag) setVol(S.faders[f].ch, at(e)); };
-      z.onpointerup = z.onpointercancel = () => { drag = false; holder.classList.remove('dragging'); };
-      z.onwheel = e => { e.preventDefault(); const ch = S.faders[f].ch; setVol(ch, S.vol[ch] + (e.deltaY < 0 ? 5 : -5)); };
-    });
+      n.onpointerdown = e => { if (e.button) return; drag = true; cap(n, e); holder.classList.add('dragging'); const ch = S.faders[f].ch; off = onFig($(`[data-c="${f}"] .fig`, sv), e) ? at(e) - S.vol[ch] : 0; setVol(ch, at(e) - off); };
+      n.onpointermove = e => { if (drag) setVol(S.faders[f].ch, at(e) - off); };
+      n.onpointerup = n.onpointercancel = () => { drag = false; holder.classList.remove('dragging'); };
+      n.onwheel = e => { e.preventDefault(); const ch = S.faders[f].ch; setVol(ch, S.vol[ch] + (e.deltaY < 0 ? 5 : -5)); };
+    };
+    $$('.dz', sv).forEach(z => grab(z, z, +z.dataset.dz));
+    // الفيقرة تنمسك من أي مكان فيها، حتى لو طلعت فوق السلايد
+    sv._fig = () => { for (let f = 0; f < 4; f++) { const n = figCap(sv, f, full); if (n) grab(n, $(`[data-dz="${f}"]`, sv), f); } };
+    sv._fig();
     $$('.mbg', sv).forEach(g => muteHold(g, +g.dataset.mb));
     $('.cgh', sv).onclick = toggleCough;
     // أزرار الكبير ودواليبه تشتغل من الصورة
@@ -1328,7 +1378,8 @@ function pMixer() {
     $('.ml', bm).textContent = x.all ? t('muted_all') : m ? t('muted') : t('mute_now');
   });
   // MIXER: كل القنوات
-  const xb = el(`<div class="panel box mxb"><div class="ph"><span>${esc(t('bx_mixer'))}</span></div><div class="strips"></div></div>`);
+  const xb = el(`<div class="panel box mxb"><div class="ph"><span>${esc(t('bx_mixer'))}</span><button class="btn sm fgo" data-popsrc title="${esc(t('figs_n'))}">${ic('fig')}${esc(t('figs'))}</button></div><div class="strips"></div></div>`);
+  $('.fgo', xb).onclick = e => figPop(e.currentTarget);
   const grp = (cls, list) => { const g = el(`<div class="grp gr ${cls}"></div>`); list.forEach(ch => g.appendChild(strip(ch))); return g; };
   const sts = $('.strips', xb);
   sts.append(grp('gi', IN_CH), grp('go', OUT_CH));
@@ -1399,12 +1450,20 @@ function strip(ch) {
     <div class="vsl" tabindex="0"><div class="tr"><div class="fl"></div>${ch === 0 ? '<div class="lv"></div>' : ''}</div><div class="th"></div></div>
     <div class="svb"><button class="pm dn" title="−">${ic('minus')}</button><div class="sv"></div><button class="pm up" title="+">${ic('plus')}</button></div></div>`);
   const vf = $('.vsl', n), vv = $('.sv', n);
-  let drag = false, cur = -1;
+  let drag = false, cur = -1, off = 0;
   const show = v => { vf.style.setProperty('--p', v / 255); vv.textContent = pct(v) + ' %'; };
-  const at = e => { const r = vf.getBoundingClientRect(); return (r.bottom - 10 - e.clientY) / (r.height - 20) * 255; };
+  // مع الفيقرة يبدأ السلايد أنزل شوي عشان ما تغطي الاسم فوقه
+  const top = () => figOf(ch) ? 34 : 10;
+  const at = e => { const r = vf.getBoundingClientRect(); return (r.bottom - 10 - e.clientY) / (r.height - 10 - top()) * 255; };
+  n._fig = () => {
+    const x = figOf(ch), h = $('.th', n);
+    vf.style.setProperty('--pt', top() + 'px'); vf.classList.toggle('figd', !!x);
+    if (x) { const [w, hh] = figSize(x, 58, 62); h.innerHTML = `<img class="fig" src="fig/${x[0]}.webp" draggable="false" alt="" style="width:${w}px;height:${hh}px;left:${9 - w / 2}px;top:${27 - hh}px">`; } else h.innerHTML = '';
+  };
+  n._fig();
   const put = v => { v = clamp(Math.round(v), 0, 255); if (v === cur) return; cur = v; show(v); setVol(ch, v); };
-  vf.onpointerdown = e => { drag = true; cap(vf, e); vf.classList.add('drag'); put(at(e)); };
-  vf.onpointermove = e => { if (drag) put(at(e)); };
+  vf.onpointerdown = e => { drag = true; cap(vf, e); vf.classList.add('drag'); off = onFig($('.fig', vf), e) ? at(e) - cur : 0; put(at(e) - off); };
+  vf.onpointermove = e => { if (drag) put(at(e) - off); };
   vf.onpointerup = vf.onpointercancel = () => { drag = false; vf.classList.remove('drag'); };
   vf.onwheel = e => { e.preventDefault(); put(cur + (e.deltaY < 0 ? 5 : -5)); };
   vf.onkeydown = e => { const d = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5, PageUp: 25, PageDown: -25 }[e.key]; if (d) { e.preventDefault(); put(cur + d); } };

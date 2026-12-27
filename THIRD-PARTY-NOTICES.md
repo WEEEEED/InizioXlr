@@ -86,3 +86,9 @@ Valin and others, used under its BSD 3-Clause licence. The sources are in
 (`rnnoise_model_from_buffer` clears the model's file pointer), and the network's
 weights are packed in `native/rnnoise/model.bin`. The licence is kept beside the
 code in `native/rnnoise/COPYING`.
+
+## Slider figures
+
+The pictures in `ui/fig` were drawn with [Animagine XL 4.0](https://huggingface.co/cagliostrolab/animagine-xl-4.0)
+(CreativeML Open RAIL++-M licence). They are fan art: the known characters belong to their owners, are not
+covered by this project's MIT licence, and their owners have no part in this app.

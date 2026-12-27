@@ -84,6 +84,9 @@ pub struct Cfg {
     /// ثيم الشكل ولونه (فاضي = الأصلي)
     pub skin: String,
     pub skin_acc: String,
+    /// الفيقرات فوق السنون: شغالة، وشخصية كل قناة (فاضي = الترتيب الأول)
+    pub fig_on: bool,
+    pub figs: Vec<String>,
     pub hotkeys: BTreeMap<String, String>,
     pub seen_intro: bool,
     pub ui2: bool,
@@ -106,7 +109,7 @@ impl Default for Cfg {
         for (a, k) in sb_keys() {
             hk.insert(a.to_string(), k.to_string());
         }
-        Cfg { theme: "dark".into(), anim: true, lang: "ar".into(), autostart: true, takeover: true, tray: true, osd: true, step: 5, accent: "#59b1b6".into(), skin: String::new(), skin_acc: String::new(), hotkeys: hk, seen_intro: false, ui2: false, ui3: false, ui4: false, ui5: false, note: String::new() }
+        Cfg { theme: "dark".into(), anim: true, lang: "ar".into(), autostart: true, takeover: true, tray: true, osd: true, step: 5, accent: "#59b1b6".into(), skin: String::new(), skin_acc: String::new(), fig_on: false, figs: Vec::new(), hotkeys: hk, seen_intro: false, ui2: false, ui3: false, ui4: false, ui5: false, note: String::new() }
     }
 }
 /// لون النافذة قبل ما ترسم الصفحة
@@ -172,6 +175,7 @@ fn asset(p: &str) -> Option<(Cow<'static, [u8]>, &'static str)> {
         "css" => "text/css; charset=utf-8",
         "json" => "application/json",
         "woff2" => "font/woff2",
+        "webp" => "image/webp",
         "svg" => "image/svg+xml",
         _ => "text/html; charset=utf-8",
     };
@@ -181,7 +185,18 @@ fn asset(p: &str) -> Option<(Cow<'static, [u8]>, &'static str)> {
         }
     }
     macro_rules! f { ($($n:literal),*) => { match p { $($n => Some(Cow::Borrowed(&include_bytes!(concat!("../ui/", $n))[..])),)* _ => None } } }
-    f!("index.html", "app.css", "app.js", "skins.js", "osd.html", "font.woff2").map(|b| (b, ty))
+    f!(
+        "index.html", "app.css", "app.js", "skins.js", "figs.js", "osd.html", "font.woff2",
+        "fig/naruto.webp", "fig/sasuke.webp", "fig/kakashi.webp", "fig/itachi.webp", "fig/madara.webp", "fig/minato.webp", "fig/luffy.webp",
+        "fig/zoro.webp", "fig/sanji.webp", "fig/ace.webp", "fig/goku.webp", "fig/vegeta.webp", "fig/tanjiro.webp", "fig/nezuko.webp",
+        "fig/zenitsu.webp", "fig/rengoku.webp", "fig/giyu.webp", "fig/gojo.webp", "fig/sukuna.webp", "fig/itadori.webp", "fig/eren.webp",
+        "fig/levi.webp", "fig/mikasa.webp", "fig/killua.webp", "fig/gon.webp", "fig/saitama.webp", "fig/ichigo.webp", "fig/deku.webp",
+        "fig/bakugo.webp", "fig/todoroki.webp", "fig/light.webp", "fig/l.webp", "fig/denji.webp", "fig/edward.webp", "fig/natsu.webp",
+        "fig/rimuru.webp", "fig/kaneki.webp", "fig/frieren.webp", "fig/ronin.webp", "fig/ninja.webp", "fig/flame.webp", "fig/frost.webp",
+        "fig/kitsune.webp", "fig/oni.webp", "fig/neko.webp", "fig/witch.webp", "fig/gamer.webp", "fig/angel.webp", "fig/reaper.webp",
+        "fig/mecha.webp"
+    )
+    .map(|b| (b, ty))
 }
 fn web(ctx: &mut WebContext, w: &Window, page: &str, clear: bool, px: Proxy) -> wry::Result<WebView> {
     let px2 = px.clone();
@@ -1156,4 +1171,23 @@ fn pick_sound(owner: isize, px: Proxy, i: Option<(usize, bool)>, ar: bool) {
             None => Ev::Dir(out.pop()),
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    /// كل فيقرة في القائمة صورتها داخل البرنامج، وكل صورة لها اسم في القائمة
+    #[test]
+    fn every_figure_has_its_picture() {
+        let list = include_str!("../ui/figs.js");
+        let names: Vec<&str> = list.lines().filter_map(|l| l.strip_prefix("  ['")?.split('\'').next()).collect();
+        assert_eq!(names.len(), 50);
+        for n in &names {
+            let (b, ty) = super::asset(&format!("fig/{n}.webp")).unwrap_or_else(|| panic!("no picture for {n}"));
+            assert_eq!((&b[..4], &b[8..12], ty), (&b"RIFF"[..], &b"WEBP"[..], "image/webp"), "{n}");
+        }
+        let first = list.split("FIGS.first = [").nth(1).unwrap().split(']').next().unwrap();
+        let first: Vec<&str> = first.split(',').map(|x| x.trim().trim_matches('\'')).collect();
+        assert_eq!(first.len(), 11);
+        assert!(first.iter().all(|f| names.contains(f)));
+    }
 }
