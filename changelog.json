@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.14.3",
+    "ar": ["زر «الثيمات» فوق رجع يفتح الثيمات"],
+    "en": ["The Themes button at the top opens the themes again"]
+  },
+  {
     "v": "1.14.2",
     "ar": ["«صوتي بس»: التصفيق والكيبورد ما عاد تسمعها بسماعتك وأنت ساكت، وتسمع نفسك بدون تأخير"],
     "en": ["Only my voice: claps and keys are no longer heard in your own headphones while you are quiet, and you still hear yourself with no delay"]

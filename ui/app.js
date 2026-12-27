@@ -538,7 +538,7 @@ function shell() {
   $$('[data-w]', top).forEach(b => b.onclick = () => post({ t: 'win', a: b.dataset.w }));
   $$('[data-l]', top).forEach(b => b.onclick = () => setLang(b.dataset.l));
   $$('[data-th]', top).forEach(b => b.onclick = e => setTheme(b.dataset.th, e));
-  $('.skb', top).onclick = e => skinPop(e.currentTarget);
+  $('.skb[data-popsrc]', top).onclick = e => skinPop(e.currentTarget);
   $('.anb', top).onclick = () => setAnim(!C.anim);
   $('.dsb', top).onclick = () => post({ t: 'open', u: 'discord' });
   $('.updb', top).onclick = () => updOpen(true);
