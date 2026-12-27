@@ -737,6 +737,7 @@ body.na .fxh.on .fxpw,body.na .qb.qfx.wait{animation:none}
 .hs.bi::before{content:"";position:absolute;left:50%;top:6px;width:1px;height:12px;background:var(--tx3);z-index:0}
 .fxsz{padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px;border:1px solid transparent;transition:border-color var(--t2)}
 .fxsz.on{border-color:var(--acc-line)}
+.fxsv[hidden]{display:none}
 .fxsz.on .ph>span{color:var(--acc)}
 .szb{display:flex;align-items:center;gap:12px;background:var(--sub);border-radius:var(--r);padding:10px}
 .szk{height:38px;min-width:92px;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:12px;font-weight:600;color:var(--tx);background:var(--item);border-radius:2px;transition:background var(--t1);white-space:nowrap}

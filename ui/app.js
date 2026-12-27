@@ -173,6 +173,7 @@ const L = {
     g_pitch: 'الطبقة والحنجرة', g_pitch_n: 'تحت = أضخم، فوق = أصغر. دبل كلك يرجع للصفر', g_color: 'لون الصوت', g_color_n: 'روبوت، مكبر صوت، وخشونة', g_space: 'صدى ومكان', g_space_n: 'الصدى يكرر كلامك، والمكان يخليك في كهف أو قاعة', g_out: 'المستوى', g_out_n: 'لو طلع أعلى أو أوطى من العادي',
     quality: 'الجودة', q_fast: 'أسرع', q_hq: 'أنقى', q_n: 'أنقى = صوت أصفى، وأسرع = تأخير أقل',
     fx_reset: 'رجّع صوتي طبيعي', fx_reset_done: 'رجع صوتك طبيعي', sz_n: 'حرّك الشريط عشان تضخّم صوتك أو تصغّره', sz_deep: 'أضخم', sz_high: 'أصغر', sz_nat: 'طبيعي',
+    sv_n: 'حرّك الشريط عشان تخفف الصدى أو تقويه', sv_low: 'أخف', sv_high: 'أقوى',
     adv: 'تعديل متقدم', adv_n: 'الطبقة والحنجرة والروبوت والصدى وغيرها',
     mpt: 'بروفايلات المايك', mp_none: 'ما فيه بروفايلات للحين', mp_save: 'احفظ التغييرات في البروفايل الشغال', mp_new: 'بروفايل جديد', mp_copy: 'انسخ البروفايل الشغال', mp_del: 'احذف البروفايل الشغال', mp_ren: 'غيّر الاسم', mp_rm: 'احذف', mp_ph: 'اسم البروفايل',
     mp_from: 'يبدأ من', mp_now: 'ضبطي الحالي', mp_def: 'الضبط الأساسي', mp_add: 'أضف', mp_ok: 'احفظ', mp_x: 'إلغاء', mp_drop: 'بدون حفظ', mp_back: 'رجّعه',
@@ -275,6 +276,7 @@ const L = {
     g_pitch: 'Pitch and throat', g_pitch_n: 'Down = deeper, up = higher. Double-click resets', g_color: 'Colour', g_color_n: 'Robot, loudspeaker and grit', g_space: 'Echo and space', g_space_n: 'Echo repeats you, space puts you in a cave or hall', g_out: 'Level', g_out_n: 'If it comes out louder or quieter',
     quality: 'Quality', q_fast: 'Faster', q_hq: 'Cleaner', q_n: 'Cleaner = clearer voice, Faster = less delay',
     fx_reset: 'Back to my voice', fx_reset_done: 'Your voice is back to normal', sz_n: 'Move the bar to make your voice deeper or higher', sz_deep: 'Deeper', sz_high: 'Higher', sz_nat: 'Natural',
+    sv_n: 'Move the slider to make the echo lighter or stronger', sv_low: 'Lighter', sv_high: 'Stronger',
     adv: 'Advanced', adv_n: 'Pitch, throat, robot, echo and more',
     mpt: 'Mic profiles', mp_none: 'No profiles yet', mp_save: 'Save the changes to the active profile', mp_new: 'New profile', mp_copy: 'Copy the active profile', mp_del: 'Delete the active profile', mp_ren: 'Rename', mp_rm: 'Delete', mp_ph: 'Profile name',
     mp_from: 'Start from', mp_now: 'My current settings', mp_def: 'Default settings', mp_add: 'Add', mp_ok: 'Save', mp_x: 'Cancel', mp_drop: 'Don\'t save', mp_back: 'Bring it back',
@@ -1734,6 +1736,7 @@ function fxPreset(k) {
   if (k === 'natural') { toggleFx(false); return; }
   let vals = FXP[k];
   if (k === 'custom') vals = fxCustomVals();
+  if (k === 'silver') { vals = vals.slice(); vals[9] = svVal(); }
   FXK.forEach((x, i) => S.fx[x] = vals[i] ?? 0);
   S.fx.preset = k; post({ t: 'fxset', v: S.fx });
   if (!S.fx_on) toggleFx(true); else syncSoon();
@@ -1750,6 +1753,9 @@ function fxSize(v) {
   fxSend();
   if (!S.fx_on && v !== 0) toggleFx(true); else syncSoon();
 }
+// الصدى الفضي: قوته يختارها الشخص، وتبقى لو راح لصوت ثاني ورجع
+const svVal = () => { const v = parseInt(store('fxsv'), 10); return v >= 0 && v <= 100 ? v : FXP.silver[9]; };
+function svSet(v) { v = clamp(Math.round(v), 0, 100); S.fx.silver = v; store('fxsv', v); fxSend(); syncSoon(); }
 function fxReset() {
   store('fxc', JSON.stringify(FXZ));
   if (S.fx.preset === 'custom') { FXK.forEach((x, i) => S.fx[x] = FXZ[i]); post({ t: 'fxset', v: S.fx }); }
@@ -1819,6 +1825,14 @@ function pFx() {
     grid.appendChild(b);
   });
   pp.appendChild(grid);
+  // الصدى الفضي: يخف ويقوى، ويطلع إذا كان هو المختار
+  const sv = el(`<div class="panel fxsz fxsv on"><div class="ph">${ic('silver')}<span>${esc(T().pv.silver)}</span><small>${esc(t('sv_n'))}</small></div>
+    <div class="szb"><button class="szk dn">${ic('minus')}<span>${esc(t('sv_low'))}</span></button><div class="szs"><div class="szl"><span>0%</span><span>50%</span><span>100%</span></div></div><button class="szk up">${ic('plus')}<span>${esc(t('sv_high'))}</span></button><div class="szv"><b></b></div></div></div>`);
+  $('.szs', sv).prepend(slider({ min: 0, max: 100, wstep: 5, kstep: 5, get: () => S.fx.silver, set: svSet, out: v => $('.szv b', sv).textContent = Math.round(v) + '%' }));
+  rep($('.szk.dn', sv), () => svSet(S.fx.silver - 5));
+  rep($('.szk.up', sv), () => svSet(S.fx.silver + 5));
+  $('.hs', sv).ondblclick = () => svSet(FXP.silver[9]);
+  bind(() => sv.hidden = !(S.fx_on && S.fx.preset === 'silver'));
   // مخصص: تضخيم وتصغير بس
   const cz = el(`<div class="panel fxsz"><div class="ph">${ic('tune')}<span>${esc(T().pv.custom)}</span><small>${esc(t('sz_n'))}</small></div>
     <div class="szb"><button class="szk dn">${ic('vdeep')}<span>${esc(t('sz_deep'))}</span></button><div class="szs"><div class="szl"><span>${esc(t('sz_deep'))}</span><span>${esc(t('sz_nat'))}</span><span>${esc(t('sz_high'))}</span></div></div><button class="szk up">${ic('vhigh')}<span>${esc(t('sz_high'))}</span></button><div class="szv"><b></b><small></small></div></div></div>`);
@@ -1838,10 +1852,10 @@ function pFx() {
   row.append(
     grp('vdeep', t('g_pitch'), t('g_pitch_n'), [fs('pitch', t('f_pitch'), -12, 12, v => sgn(v), { bi: true, def: 0 }), fs('formant', t('f_form'), -12, 12, v => sgn(v), { bi: true, def: 0 })]),
     grp('robot', t('g_color'), t('g_color_n'), [fs('robot', t('f_robot'), 0, 100, v => v + '%', { wstep: 5, def: 0 }), fs('mega', t('f_mega'), 0, 100, v => v + '%', { wstep: 5, def: 0 }), fs('grit', t('f_grit'), 0, 100, v => v + '%', { wstep: 5, def: 0 })]),
-    grp('cave', t('g_space'), t('g_space_n'), [fs('echo', t('f_echo'), 0, 100, v => v + '%', { wstep: 5, def: 0 }), fs('echo_ms', t('f_time'), 60, 800, v => Math.round(v) + ' ms', { step: 10, wstep: 20, def: 280, dis: () => !S.fx.echo }), fs('reverb', t('f_rev'), 0, 100, v => v + '%', { wstep: 5, def: 0 }), fs('silver', t('f_silver'), 0, 100, v => v + '%', { wstep: 5, def: 0 })]),
+    grp('cave', t('g_space'), t('g_space_n'), [fs('echo', t('f_echo'), 0, 100, v => v + '%', { wstep: 5, def: 0 }), fs('echo_ms', t('f_time'), 60, 800, v => Math.round(v) + ' ms', { step: 10, wstep: 20, def: 280, dis: () => !S.fx.echo }), fs('reverb', t('f_rev'), 0, 100, v => v + '%', { wstep: 5, def: 0 }), fs('silver', t('f_silver'), 0, 100, v => v + '%', { wstep: 5, def: 0, set: v => S.fx.preset === 'silver' ? svSet(v) : fxEdit('silver', v) })]),
     grp('vol', t('g_out'), t('g_out_n'), [fs('gain', t('f_gain'), -12, 12, v => sgn(v, ' dB'), { bi: true, def: 0, step: 0.5, wstep: 1 })]));
   $('.advi', adv).appendChild(row);
-  root.append(hero, pp, cz, adv);
+  root.append(hero, pp, sv, cz, adv);
   return root;
 }
 

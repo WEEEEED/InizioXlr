@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.15.1",
+    "ar": ["الصدى الفضي صار تقدر تخففه أو تقويه: اختره في صفحة «مغيّر الصوت» ويطلع لك تحته سلايدر القوة، ويبقى على اختيارك"],
+    "en": ["You can now make the Haunted Cavern echo lighter or stronger: pick it on the Voice Changer page and its strength slider shows up below, and it stays as you set it"]
+  },
+  {
     "v": "1.15.0",
     "ar": ["جديد: الفيقرات. حط شخصية أنمي فوق سن كل صوت، تطلع وتنزل معه. فيه 50 شخصية، تشغلها من زر «الفيقرات» في صفحة الميكسر"],
     "en": ["New: Figures. Put an anime character on every slider and it moves up and down with it. There are 50 to pick from. Turn them on with the Figures button on the Mixer page"]
