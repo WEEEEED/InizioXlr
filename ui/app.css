@@ -1003,9 +1003,10 @@ body.na #ask,body.na #ask .dlg,body.na .rbig,body.na .rbig i{transition:none}
 .dkl .pi{flex:none;height:34px;font-size:12.5px;color:var(--tx)}
 .dkl .pi span{unicode-bidi:plaintext;text-align:start}
 .dkl .pi img{width:22px;height:22px;object-fit:contain;flex:none}.dkl .pi img:not([src]){visibility:hidden}
-.dkm{pointer-events:none;display:none}.dkm .no{opacity:.4}
-.deck .dkm{display:inline}.deck :is(.mbi,.mbx,.blt,.cic){display:none}
-.deck .hit[data-t=bleep]{cursor:pointer}
+.dkm{pointer-events:none;display:none}
+.dk0 [data-dk="0"],.dk1 [data-dk="1"],.dk2 [data-dk="2"],.dk3 [data-dk="3"],.dk4 [data-dk="4"],.dk5 [data-dk="5"]{display:inline}
+.dk0 [data-mb="0"] :is(.mbi,.mbx),.dk1 [data-mb="1"] :is(.mbi,.mbx),.dk2 [data-mb="2"] :is(.mbi,.mbx),.dk3 [data-mb="3"] :is(.mbi,.mbx),.dk4 .blt,.dk5 .cic{display:none}
+.dk4 .hit[data-t=bleep]{cursor:pointer}
 /* تسعة أقسام في المكسر الكبير على شاشة ضيقة */
 @media (max-width:1320px){.tab{letter-spacing:.08em;padding:0 8px}}
 @media (max-width:1180px){.tab{letter-spacing:0;font-size:12px;padding:0 5px}}

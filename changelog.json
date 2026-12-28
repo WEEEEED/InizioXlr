@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.17.1",
+    "ar": ["«ستريم ديك»: الزر الفاضي صار يكتم عادي حتى والقسم شغال. بس الزر اللي تحط عليه شي هو اللي يفتحه وما يكتم"],
+    "en": ["Stream Deck: a button with nothing on it now mutes as usual, even while the page is on. Only a button you put something on opens it and does not mute"]
+  },
+  {
     "v": "1.17.0",
     "ar": ["جديد: قسم «ستريم ديك». أزرار المكسر الستة تفتح لك أي برنامج أو ملف أو موقع بضغطة. وهو شغال ما تكتم، ولما تطفيه يرجع لها الكتم، والسلايدات تبقى مثل ما هي", "الكتم صار فوري: ينكتم أول ما تضغط الزر، بدون ما ينتظر لين تتركه", "البوابة في صفحة المايك: هوا الغرفة ما عاد يفتحها، فما يطلع صوت هوا وأنت ساكت. ولو نزّلت «الحد» لآخره ينطفي العزل تماماً"],
     "en": ["New: a Stream Deck page. The six buttons on the mixer open any app, file or website with one press. While it is on they do not mute, and they mute again when you turn it off. The sliders stay as they are", "Mute is instant now: it mutes the moment you press the button, without waiting for you to let go", "The gate on the Mic page: room noise no longer opens it, so no hiss comes through while you are quiet. With Thresh all the way down the isolation is fully off"]

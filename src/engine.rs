@@ -2691,14 +2691,14 @@ impl Engine {
             }
         }
     }
-    /// «ستريم ديك» شغال: الزر يفتح اللي عليه وبس، وما يكتم
+    /// «ستريم ديك» شغال: الزر اللي عليه شي يفتحه وبس، والفاضي يبقى على شغله (الكتم)
     fn deck_open(&mut self, i: usize) {
         if let Some(k) = self.st.deck.keys.get(i).filter(|k| k.k != deck::NONE) {
             deck::open(k.clone(), self.px.clone());
         }
     }
     fn on_down(&mut self, b: u32) -> R {
-        if let Some(i) = B_DECK.iter().position(|&x| x == b).filter(|_| self.st.deck.on) {
+        if let Some(i) = B_DECK.iter().position(|&x| x == b).filter(|&i| self.st.deck.on && self.st.deck.keys[i].k != deck::NONE) {
             self.taken |= 1 << b;
             self.deck_open(i);
             return Ok(());
@@ -3934,8 +3934,30 @@ mod tests {
             hand(&format!("up {B_COUGH}\n"));
             assert!(!muted(MIC), "a slow press opens, mini {mini}");
             ui(json!({"t": "coughcfg", "toggle": false}));
-            // «ستريم ديك»: ولا زر من الستة يكتم، والفيدرات مثل ما هي
+            // «ستريم ديك» شغال وفاضي: كل زر على شغله
             ui(json!({"t": "deck", "on": true}));
+            hand(&format!("down {b}\n"));
+            assert!(muted(ch), "empty mutes, mini {mini}");
+            hand(&format!("up {b}\n"));
+            hand(&format!("down {b}\n"));
+            hand(&format!("up {b}\n"));
+            hand(&format!("down {B_COUGH}\n"));
+            assert!(muted(MIC), "empty cough, mini {mini}");
+            hand(&format!("up {B_COUGH}\n"));
+            assert!(!muted(MIC) && !muted(ch));
+            // زر واحد عليه شي: هو بس ما يكتم
+            ui(json!({"t": "deckkey", "i": 0, "k": 2, "v": "C:\\no-such-place\\x.txt"}));
+            hand(&format!("down {}\n", B_MUTE[0]));
+            hand(&format!("up {}\n", B_MUTE[0]));
+            hand(&format!("down {b}\n"));
+            hand(&format!("up {b}\n"));
+            assert_eq!((fd(0).0, fd(1).0), (false, true), "one of them, mini {mini}");
+            hand(&format!("down {b}\n"));
+            hand(&format!("up {b}\n"));
+            // كلها عليها شي: ولا زر يكتم، والفيدرات مثل ما هي
+            for i in 0..deck::KEYS {
+                ui(json!({"t": "deckkey", "i": i, "k": 2, "v": "C:\\no-such-place\\x.txt"}));
+            }
             for b in B_DECK {
                 hand(&format!("down {b}\n"));
                 wait(550);

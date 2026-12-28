@@ -108,7 +108,7 @@ const L = {
     hide_dev: 'اخفي الجهاز', show_dev: 'اظهر الجهاز', lang_ar: 'عربي', lang_en: 'English', dark: 'داكن', lightm: 'فاتح',
     fader: 'فيدر', mute: 'كتم', muted: 'مكتوم', muted_all: 'الكل',
     mfn: ['كتم كامل', 'كتم عن الستريم', 'كتم عن الشات', 'كتم عن السماعات', 'كتم عن اللاين أوت', 'كتم عن الستريم 2', 'كتم عن الستريمين'],
-    deck_n: 'أزرار المكسر الستة تفتح لك البرامج والمواقع بضغطة. وهو شغال ما تكتم أبداً، ولما تطفيه يرجع لها الكتم. السلايدات تبقى مثل ما هي',
+    deck_n: 'أزرار المكسر الستة تفتح لك البرامج والمواقع بضغطة. الزر اللي عليه شي يفتحه وما يكتم، والفاضي يكتم عادي. السلايدات تبقى مثل ما هي',
     dk_add: 'اختار', dk_prog: 'برنامج', dk_file: 'ملف', dk_dir: 'مجلد', dk_site: 'موقع', dk_find: 'ابحث عن برنامج', dk_none: 'ما فيه برنامج بهذا الاسم', dk_try: 'جرّب', dk_rm: 'شيل', dk_ok: 'تم',
     dk_site_t: 'وش الموقع اللي يفتحه الزر؟', dk_site_bad: 'اكتب رابط الموقع، مثل youtube.com', dk_gone: 'ما قدرنا نفتحه. اختاره من جديد في صفحة ستريم ديك',
     mfn_h: 'وش يسوي زر الكتم', hold_h: 'ضغطة مطوّلة = كتم كامل لكل شي', mfn_na: 'هذي القناة تنكتم كامل دايم',
@@ -214,7 +214,7 @@ const L = {
     hide_dev: 'Hide device', show_dev: 'Show device', lang_ar: 'عربي', lang_en: 'English', dark: 'Dark', lightm: 'Light',
     fader: 'Fader', mute: 'Mute', muted: 'Muted', muted_all: 'All',
     mfn: ['Mute all', 'Mute to stream', 'Mute to chat', 'Mute to headphones', 'Mute to line out', 'Mute to stream 2', 'Mute to both streams'],
-    deck_n: 'The six buttons on the mixer open your apps and sites with one press. While this is on they never mute, and they mute again when you turn it off. The sliders stay as they are',
+    deck_n: 'The six buttons on the mixer open your apps and sites with one press. A button with something on it opens it and does not mute, an empty one mutes as usual. The sliders stay as they are',
     dk_add: 'Choose', dk_prog: 'App', dk_file: 'File', dk_dir: 'Folder', dk_site: 'Website', dk_find: 'Find an app', dk_none: 'No app with that name', dk_try: 'Try', dk_rm: 'Remove', dk_ok: 'Done',
     dk_site_t: 'Which site should this button open?', dk_site_bad: 'Type the site, like youtube.com', dk_gone: 'Could not open it. Choose it again on the Stream Deck page',
     mfn_h: 'What the mute button does', hold_h: 'Hold = mute everything', mfn_na: 'This channel always mutes fully',
@@ -891,14 +891,14 @@ function mfnMenu(a, f) {
   menu(a, [{ h: noR ? t('mfn_na') : t('mfn_h') }, ...T().mfn.map((l, i) => ({ v: i, l, on: S.faders[f].mfn === i && !noR, dis: noR || (i >= 5 && !S.mix2) })), '-', { h: t('hold_h') }], v => post({ t: 'mutefn', f, v }));
 }
 // زر الكتم: يشتغل من أول ما ينضغط، ولو بقى ماسكه نص ثانية يصير كتم كامل.
-// deck: زر في صورة الجهاز، فلو «ستريم ديك» شغال يفتح اللي عليه بدل الكتم
+// deck: زر في صورة الجهاز، فلو «ستريم ديك» شغال وعليه شي يفتحه بدل الكتم
 function muteHold(b, f, deck) {
   let ht = 0, down = false;
   const say = k => post({ t: 'mute', f, k });
   const end = k => { if (!down) return; down = false; clearTimeout(ht); b.classList.remove('pressing'); say(k); };
   b.onpointerdown = e => {
     if (e.button) return;
-    if (deck && S.deck.on) return dkHit(f);
+    if (deck && dkOn(f)) return dkHit(f);
     down = true; b.classList.add('pressing');
     const x = S.faders[f], on = x.muted || x.all;
     // مكتوم عن جهة وحدة: المحرك ينتظر لين يتركه
@@ -1178,8 +1178,8 @@ function devSvg(holder) {
     sv._fig = () => { for (let f = 0; f < 4; f++) { const n = figCap(sv, f, full); if (n) grab(n, $(`[data-dz="${f}"]`, sv), f); } };
     sv._fig();
     $$('.mbg', sv).forEach(g => muteHold(g, +g.dataset.mb, true));
-    onPress($('.cgh', sv), () => S.deck.on ? dkHit(5) : toggleCough());
-    onPress($('.hit[data-t="bleep"]', sv), () => { if (S.deck.on) dkHit(4); });
+    onPress($('.cgh', sv), () => dkOn(5) ? dkHit(5) : toggleCough());
+    onPress($('.hit[data-t="bleep"]', sv), () => { if (dkOn(4)) dkHit(4); });
     // أزرار الكبير ودواليبه تشتغل من الصورة
     $$('.xb', sv).forEach(g => {
       const i = +g.dataset.x, p = i - 13;
@@ -1223,7 +1223,7 @@ function devSvg(holder) {
       const on = fd.muted || fd.all, g = $(`[data-mb="${f}"]`, sv);
       paint($('.mb', g), $('.mbl', g), bc(on, fd.offs, fd.on, fd.off), on, [$('.mbi', g)], [$('.mbx', g)]);
       g.classList.toggle('blinkr', !!fd.all && C.anim);
-      $('.mbt', g).textContent = S.deck.on ? S.deck.keys[f].n : fd.all ? t('muted_all') : on ? t('muted') : t('mute');
+      $('.mbt', g).textContent = dkOn(f) ? S.deck.keys[f].n : fd.all ? t('muted_all') : on ? t('muted') : t('mute');
     }
     $('.dline', sv).setAttribute('stroke', '#' + L.global); $('.dglow', sv).setAttribute('stroke', '#' + L.global);
     $('.lg', sv).setAttribute('stroke', '#' + L.accent); $('.lgg', sv).setAttribute('stroke', '#' + L.accent);
@@ -2513,18 +2513,19 @@ function dkPics() {
 }
 window.DKI = o => { Object.assign(DKP, o); if (popEl && popEl._pics) popEl._pics(o); sync(); };
 window.DKA = l => { DKL = l; if (popEl && popEl._list) popEl._list(); };
+// الزر يفتح شي: القسم شغال وعليه شي. الفاضي يبقى على شغله
+const dkOn = i => !!(S.deck.on && S.deck.keys[i].k);
 // ضغطة على زر في صورة الجهاز
-function dkHit(i) { if (S.deck.keys[i].k) post({ t: 'deckgo', i }); else go('deck'); }
+const dkHit = i => post({ t: 'deckgo', i });
 function dkDraw(sv) {
-  const on = !!S.deck.on;
-  sv.classList.toggle('deck', on);
-  if (!on) return;
+  for (let i = 0; i < 6; i++) sv.classList.toggle('dk' + i, dkOn(i));
+  if (!S.deck.on) return;
   dkPics();
   $$('.dkm', sv).forEach(g => {
     const z = S.deck.keys[+g.dataset.dk], pic = DKP[dkId(z)], h = (pic || '') + dkId(z);
     if (g._h === h) return;
     g._h = h;
-    g.innerHTML = pic ? '<image width="24" height="24"/>' : `<g class="${z.k ? '' : 'no'}" fill="none" stroke="#e8e8e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${dkGlyph(z)}</g>`;
+    g.innerHTML = pic ? '<image width="24" height="24"/>' : `<g fill="none" stroke="#e8e8e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${dkGlyph(z)}</g>`;
     if (pic) $('image', g).setAttribute('href', pic);
   });
 }
