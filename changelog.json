@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.18.2",
+    "ar": ["البوابة رجعت مثل برنامج GoXLR الأصلي: شغالة على طول على «الحد» اللي أنت حاطه بالضبط، والبرنامج ما يغير فيها شي لحاله. فما يطلع هوا بعد ما تخلص كلامك"],
+    "en": ["The gate is back to how the original GoXLR app has it: always on, at exactly the Thresh you set, and the app never changes it by itself. No more air after you finish talking"]
+  },
+  {
     "v": "1.18.1",
     "ar": ["حلينا تقطيع الصوت: البوابة صارت تفتح مع أول كلمة وتبقى مفتوحة لين تسكت، فما ينقطع كلامك وأنت تتكلم. والهوا يبقى مسكّر وأنت ساكت"],
     "en": ["Fixed the voice cutting out: the gate now opens with your first word and stays open until you stop, so your talk is never cut. Room noise is still shut out while you are quiet"]

@@ -1655,7 +1655,7 @@ function pMic() {
   const gd = () => !S.mic.gate.on;
   const g2 = el('<div class="vsr"></div>');
   g2.append(
-    vs({ label: t('thr'), min: -59, max: 0, get: () => S.mic.gate.thr, set: v => { S.mic.gate.thr = v; micSet('gate.thr', v); }, fmt: v => v + ' dB', lv: [-59, 0], shut: db => S.gate_at != null && db <= S.gate_at, dis: gd }),
+    vs({ label: t('thr'), min: -59, max: 0, get: () => S.mic.gate.thr, set: v => { S.mic.gate.thr = v; micSet('gate.thr', v); }, fmt: v => v + ' dB', lv: [-59, 0], shut: db => S.mic.gate.on && S.mic.gate.thr > -59 && db <= S.mic.gate.thr, dis: gd }),
     vs({ label: t('atten'), min: 0, max: 100, get: () => S.mic.gate.atten, set: v => { S.mic.gate.atten = v; micSet('gate.atten', v); }, fmt: v => v + '%', dis: gd }),
     vs({ label: t('attack'), min: 0, max: 45, get: () => S.mic.gate.attack, set: v => { S.mic.gate.attack = v; micSet('gate.attack', v); }, fmt: v => msf(GT[v]), dis: gd }),
     vs({ label: t('release'), min: 0, max: 45, get: () => S.mic.gate.release, set: v => { S.mic.gate.release = v; micSet('gate.release', v); }, fmt: v => msf(GT[v]), dis: gd }));
@@ -2759,7 +2759,7 @@ window.DEV = d => {
   else sync();
   scrSync();
 };
-window.LV = (db, fx, shut) => { LVL = db; FXL = fx ?? -72; if (S && shut !== undefined) S.gate_at = shut; for (const f of lvs) f(db, FXL); };
+window.LV = (db, fx) => { LVL = db; FXL = fx ?? -72; for (const f of lvs) f(db, FXL); };
 window.HK = bad => { BAD = bad || []; if (booted && S && (page === 'settings' || page === 'sb') && !recState) { skey = structKey(); render(false, true); } };
 window.W = m => { document.body.classList.toggle('max', !!m); const b = $('#mxb'); if (b) b.innerHTML = ic(m ? 'restore' : 'max'); };
 window.PROFILES = p => { P = p; if (S && booted) render(false, page !== 'settings'); };

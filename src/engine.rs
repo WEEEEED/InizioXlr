@@ -5,7 +5,7 @@ use crate::sb::{self, Back, Board, Cmd, Now, Rec, SbEv};
 use crate::song::{self, Songs};
 use crate::state::*;
 use crate::voice::{Fx, Voice, Way};
-use crate::{dc, deck, duck, gate, level, micprof, obs, share, sys, tusb, Ev, Proxy};
+use crate::{dc, deck, duck, level, micprof, obs, share, sys, tusb, Ev, Proxy};
 use serde_json::{json, Value};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
@@ -39,6 +39,8 @@ pub enum Msg {
 /// مدة سؤال "وين تحط التسجيل؟"
 const ASK: Duration = Duration::from_secs(15);
 
+/// أنزل مكان في سلايدر الحد: البوابة مطفية
+const GATE_OFF: i8 = -59;
 const GATE_ATTEN: [i8; 26] = [-6, -7, -8, -9, -10, -11, -12, -13, -14, -15, -16, -17, -18, -19, -20, -21, -22, -23, -24, -25, -26, -27, -28, -30, -32, -61];
 /// سلايدر «القوة» لآخره. فوق 97% وما وصل 100 كان ينقص 30 ديسيبل بس، فيبقى الهوا مسموع
 fn gate_atten(v: u8) -> i8 {
@@ -195,10 +197,6 @@ pub struct Engine {
     deck_key: [Option<(String, bool)>; deck::KEYS],
     /// الشير اللي فتحناه من زر
     deck_share: String,
-    room: gate::Room,
-    room_for: (u8, u16), // نوع المايك وكسبه لما تعلمنا الغرفة
-    gate_sent: i8,       // الحد اللي عند الجهاز
-    heard: Option<Instant>,
     held: [Option<usize>; 4],          // خانة كل زر سامبلر ماسكه الشخص (ممكن يغيّر المجموعة قبل ما يتركه)
     rec_pad: Option<(usize, Instant)>, // تسجيل على زر ماسكه
     rec_to: Option<(usize, bool)>,     // وين يروح التسجيل لما يخلص (false = انرمى)
@@ -357,10 +355,6 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         deck_lit: [None; deck::KEYS],
         deck_key: Default::default(),
         deck_share: String::new(),
-        room: gate::Room::new(),
-        room_for: (0, 0),
-        gate_sent: 0,
-        heard: None,
         held: [None; 4],
         rec_pad: None,
         rec_to: None,
@@ -400,7 +394,6 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
                 if e.let_go() && e.dev.is_some() {
                     let _ = e.cough_apply();
                 }
-                e.gate_rest();
                 e.rec = None;
                 e.back = None;
                 e.board = None;
@@ -414,7 +407,6 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
             Ok(Msg::End) => {
                 // ويندوز يطفي: المايك يرجع لطريقه العادي على الجهاز، عشان يشتغل من أول ما يقوم الكمبيوتر
                 e.save();
-                e.gate_rest();
                 e.fx_stop();
             }
             Ok(Msg::Ui(v)) => e.ui(v),
@@ -486,7 +478,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
                 last_poll = Instant::now();
             }
             let seen = e.visible || (e.duck.is_some() && e.st.duck.me);
-            if (seen || e.gate_on()) && last_level.elapsed() >= Duration::from_millis(if seen { 33 } else { 60 }) {
+            if seen && last_level.elapsed() >= Duration::from_millis(33) {
                 last_level = Instant::now();
                 e.levels();
             }
@@ -582,7 +574,7 @@ impl Engine {
     fn push_state(&self) {
         let mut v = serde_json::to_value(&self.st).unwrap_or(Value::Null);
         v["mic_test"] = json!(self.mic_test);
-        v["gate_at"] = json!(self.gate_on().then_some(self.gate_sent));
+        v["gate_at"] = json!(self.gate_on().then_some(self.st.mic.gate.thr));
         v["bleep_on"] = json!(self.bleep_on);
         v["pressed"] = json!(self.pressed);
         v["mix2"] = json!(self.feat.mix2);
@@ -2519,48 +2511,16 @@ impl Engine {
     // ---------- المايك ----------
     /// -59 آخر السلايدر: ما فيه عزل أبداً، والهوا يطلع مثل ما هو. من -58 وفوق يشتغل
     fn gate_on(&self) -> bool {
-        self.st.mic.gate.on && self.st.mic.gate.thr > gate::OFF
+        self.st.mic.gate.on && self.st.mic.gate.thr > GATE_OFF
     }
-    /// الحد اللي يوصل للجهاز: حد الشخص، وما ينزل داخل ضجة الغرفة
-    fn gate_thr(&self) -> i8 {
-        if !self.gate_on() {
-            return gate::OFF;
-        }
-        if self.room.open() { gate::OFF } else { self.room.limit(self.st.mic.gate.thr) }
-    }
-    /// بدا يتكلم: نفتحها وتبقى مفتوحة لين يسكت، فما ينقطع كلامه. وترجع للحد، ويمشي مع ضجة الغرفة
-    fn gate_follow(&mut self) -> R {
-        let thr = self.gate_thr();
-        let turn = (thr == gate::OFF) != (self.gate_sent == gate::OFF);
-        if !self.gate_on() || (!turn && (thr - self.gate_sent).abs() < 2) {
-            return Ok(());
-        }
-        self.gate_send(thr)
-    }
-    fn gate_send(&mut self, thr: i8) -> R {
-        self.gate_sent = thr;
-        self.dev()?.set_mic_params(&[(0x30200, f32b(thr as f32))])?;
-        self.dev()?.set_effects(&[(0x0011, thr as i32)])
-    }
-    /// البرنامج يقفل وهو يتكلم: ما بيبقى أحد يرجع الحد بعدنا
-    fn gate_rest(&mut self) {
-        if self.gate_on() && self.gate_sent == gate::OFF && self.dev.is_some() {
-            let _ = self.gate_send(self.room.limit(self.st.mic.gate.thr));
-        }
-    }
+    /// العزل مثل برنامج GoXLR: الحد اللي حطه الشخص يروح للجهاز مثل ما هو، ولا نغيره لا وهو ساكت ولا وهو يتكلم
     fn mic_all(&mut self) -> R {
         let m = self.st.mic.clone();
         let mut gain = [0u8; 4];
         let g = m.gain[m.kind.min(2) as usize].min(72);
         gain[2..4].copy_from_slice(&g.to_le_bytes());
-        // الكسب تغيّر: ضجة الغرفة تغيرت معه، فنتعلمها من جديد
-        if self.room_for != (m.kind, g) {
-            self.room_for = (m.kind, g);
-            self.room = gate::Room::new();
-        }
         let on = self.gate_on();
-        let thr = self.gate_thr();
-        self.gate_sent = thr;
+        let thr = m.gate.thr;
         let atten = if on { gate_atten(m.gate.atten) } else { GATE_ATTEN[0] };
         // الجهاز ما عنده أمر يطفي الكومبريسر، فنرسل له ضبط ما يغير الصوت: 1:1 وبدون تعويض
         let comp = if m.comp.on { m.comp.clone() } else { Comp { thr: 0, ratio: 0, makeup: 0, ..m.comp.clone() } };
@@ -2946,18 +2906,11 @@ impl Engine {
                 if let Some(d) = &self.duck {
                     d.mic(if muted { None } else { Some(l) });
                 }
-                let now = Instant::now();
-                let dt = self.heard.replace(now).map_or(0.05, |t| now.duration_since(t).as_secs_f32().min(0.2));
-                // المقياس يقرأ المايك قبل الكتم، فنتعلم الغرفة حتى وهو مكتوم
-                self.room.hear(l, dt, self.st.mic.gate.thr);
-                let r = self.gate_follow();
-                self.guard(r);
                 if !self.visible {
                     return;
                 }
                 let fx = self.voice.as_ref().filter(|_| self.fx_now()).map(|v| v.peak_db()).unwrap_or(-72.0);
-                let shut = if self.gate_on() { self.gate_sent.to_string() } else { "null".into() };
-                self.js(format!("LV({:.1},{:.1},{shut})", l, fx));
+                self.js(format!("LV({:.1},{:.1})", l, fx));
             }
             Err(e) => self.lost(&e),
         }
@@ -4176,41 +4129,31 @@ mod tests {
             ui(json!({"t": "deckkey", "i": 5, "k": 3, "v": "kick.com"}));
             ui(json!({"t": "deckkey", "i": 9, "k": 3, "v": "kick.com"}));
             assert_eq!(kept().deck.keys[5].v, "https://kick.com");
-            // البوابة: ضجة الغرفة -41 (الكسب 52) والحد -50، فالجهاز ياخذ حد أعلى من الضجة. واختياره يبقى
+            // البوابة مثل برنامج GoXLR: حد الشخص هو اللي عند الجهاز، ساكت أو يتكلم أو سكت، وما يوصل للجهاز ولا أمر من نفسنا
+            let gate = || (fx(0x14), fx(0x11), fx(0x15), key("80b", 0x30200).map(f32::from_le_bytes));
             hand("mic -93\n");
-            wait(4500);
-            assert_eq!((fx(0x14), fx(0x11), fx(0x15), kept().mic.gate.thr), (1, -28, -61, -50), "gate, mini {mini}");
-            assert_eq!(key("80b", 0x30200).map(f32::from_le_bytes), Some(-28.0));
-            // يتكلم: تفتح على الآخر وتبقى، حتى لو غيّر شي في المايك وهو يتكلم. ويسكت: ترجع للحد
-            hand("mic -70\n");
-            wait(400);
-            assert_eq!((fx(0x14), fx(0x11), fx(0x15)), (1, -59, -61), "talking, mini {mini}");
-            assert_eq!(key("80b", 0x30200).map(f32::from_le_bytes), Some(-59.0));
-            ui(json!({"t": "mic", "k": "gate.release", "v": 18}));
-            assert_eq!((fx(0x14), fx(0x11), fx(0x17)), (1, -59, 18), "changed while talking, mini {mini}");
-            hand("mic -93\n");
-            wait(1500);
-            assert_eq!((fx(0x14), fx(0x11), kept().mic.gate.thr), (1, -28, -50), "quiet again, mini {mini}");
-            // حده أعلى من الغرفة: حده هو
-            ui(json!({"t": "mic", "k": "gate.thr", "v": -20}));
-            assert_eq!(fx(0x11), -20);
+            assert_eq!(gate(), (1, -50, -61, Some(-50.0)), "gate, mini {mini}");
+            let sent = || log().lines().filter(|l| l.contains("80b")).count();
+            let n = sent();
+            for m in ["mic -70\n", "mic -93\n", "mic -65\n", "mic -93\n"] {
+                hand(m);
+                wait(900);
+                assert_eq!(gate(), (1, -50, -61, Some(-50.0)), "{m} mini {mini}");
+            }
+            assert_eq!(sent(), n, "nothing by itself, mini {mini}");
+            for v in [-20, -35, -58] {
+                ui(json!({"t": "mic", "k": "gate.thr", "v": v}));
+                assert_eq!(gate(), (1, v, -61, Some(v as f32)), "mini {mini}");
+            }
             // آخر السلايدر: مطفية تماماً، وخطوة وحدة فوق ترجع تعزل
             ui(json!({"t": "mic", "k": "gate.thr", "v": -59}));
             assert_eq!((fx(0x14), fx(0x11), fx(0x15)), (0, -59, -6), "off, mini {mini}");
-            wait(1500);
-            assert_eq!((fx(0x14), fx(0x11)), (0, -59));
             ui(json!({"t": "mic", "k": "gate.thr", "v": -58}));
-            assert_eq!((fx(0x14), fx(0x11), fx(0x15)), (1, -28, -61), "on again, mini {mini}");
+            assert_eq!(gate(), (1, -58, -61, Some(-58.0)), "on again, mini {mini}");
             ui(json!({"t": "mic", "k": "gate.on", "v": false}));
             assert_eq!(fx(0x14), 0);
-            // يقفل البرنامج وهو يتكلم: الحد يرجع قبل ما نطلع
-            ui(json!({"t": "mic", "k": "gate.on", "v": true}));
-            hand("mic -70\n");
-            wait(400);
-            assert_eq!(fx(0x11), -59);
             tx.send(Msg::Quit).unwrap();
             t.join().unwrap();
-            assert_eq!(fx(0x11), -28, "after closing, mini {mini}");
             let _ = std::fs::remove_dir_all(&d);
         }
     }

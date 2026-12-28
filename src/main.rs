@@ -6,7 +6,6 @@ mod duck;
 mod engine;
 mod ending;
 mod full;
-mod gate;
 mod goxlr;
 mod level;
 mod micprof;
