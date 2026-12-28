@@ -5,7 +5,7 @@ use crate::sb::{self, Back, Board, Cmd, Now, Rec, SbEv};
 use crate::song::{self, Songs};
 use crate::state::*;
 use crate::voice::{Fx, Voice, Way};
-use crate::{deck, duck, gate, level, micprof, sys, tusb, Ev, Proxy};
+use crate::{dc, deck, duck, gate, level, micprof, obs, share, sys, tusb, Ev, Proxy};
 use serde_json::{json, Value};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
@@ -26,6 +26,10 @@ pub enum Msg {
     Sb(SbEv),
     /// الأغنية وطت (أو رجعت) لأن فيه أحد يتكلم
     Duck(bool),
+    /// صفحة «ستريم ديك» مفتوحة أو لا
+    Page(bool),
+    /// تغير شي في OBS أو دسكورد، فممكن تتغير لمبة زر
+    Deck,
     /// الكمبيوتر يطفي: نحفظ الحين
     Save,
     End, // ويندوز يطفي
@@ -178,6 +182,19 @@ pub struct Engine {
     clr: bool,                         // زر المسح مضغوط: الزر الجاي ينمسح صوته
     mute_p: [Press; 5], // الفيدرات الأربعة وزر كتم المايك
     taken: u32, // أزرار ضغطتها راحت لـ«ستريم ديك»
+    obs: obs::Link,
+    dc: dc::Link,
+    deck_page: bool,
+    /// تغير شي يخص الأزرار
+    deck_look: bool,
+    /// وش طلبنا من الاثنين: نبقى متصلين مع OBS، مع دسكورد، والاختصارات اللي يضيفها
+    deck_want: (bool, bool, Vec<String>),
+    /// لمبة كل زر من حالة اللي عليه. None = ما له حالة
+    deck_lit: [Option<u8>; deck::KEYS],
+    /// زر دسكورد ماسكينه مع زر المكسر
+    deck_key: [Option<(String, bool)>; deck::KEYS],
+    /// الشير اللي فتحناه من زر
+    deck_share: String,
     room: gate::Room,
     room_for: (u8, u16), // نوع المايك وكسبه لما تعلمنا الغرفة
     gate_sent: i8,       // الحد اللي عند الجهاز
@@ -251,6 +268,18 @@ fn f32b(v: f32) -> [u8; 4] {
 
 pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: u8) {
     let st = load_state();
+    // خبر من OBS أو دسكورد: الحالة تجينا، والرسالة تطلع على الشاشة على طول
+    let news = |tx: &Sender<Msg>, px: &Proxy| {
+        let (tx, px) = (tx.clone(), px.clone());
+        move |n| match n {
+            obs::Note::Live => drop(tx.send(Msg::Deck)),
+            obs::Note::Osd(mut v) => {
+                v["k"] = json!("deck");
+                let _ = px.send_event(Ev::Osd(v));
+            }
+        }
+    };
+    let (obs, dc) = (obs::Link::new(news(&tx, &px)), dc::Link::new(news(&tx, &px)));
     let mut e = Engine {
         dev: None,
         st,
@@ -320,6 +349,14 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         clr: false,
         mute_p: [Press::No; 5],
         taken: 0,
+        obs,
+        dc,
+        deck_page: false,
+        deck_look: true,
+        deck_want: (false, false, vec![]),
+        deck_lit: [None; deck::KEYS],
+        deck_key: Default::default(),
+        deck_share: String::new(),
         room: gate::Room::new(),
         room_for: (0, 0),
         gate_sent: 0,
@@ -390,7 +427,10 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
                     e.lost("lost");
                 }
             }
-            Ok(Msg::Visible(b)) => e.visible = b,
+            Ok(Msg::Visible(b)) => {
+                e.visible = b;
+                e.deck_look = true;
+            }
             Ok(Msg::Fx(id, r)) => e.fx_msg(id, r),
             Ok(Msg::Talk(id, on)) => e.talk_msg(id, on),
             Ok(Msg::Song(id, r)) => e.song_msg(id, r),
@@ -398,6 +438,15 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
             Ok(Msg::Duck(low)) => {
                 e.duck_low = low && e.duck.is_some();
                 e.js(format!("DK({})", e.duck_low));
+            }
+            Ok(Msg::Page(on)) => {
+                e.deck_page = on;
+                e.deck_look = true;
+                e.deck_news();
+            }
+            Ok(Msg::Deck) => {
+                e.deck_look = true;
+                e.deck_news();
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
@@ -506,6 +555,7 @@ impl Engine {
         }
     }
     fn mark(&mut self) {
+        self.deck_look = true;
         self.save_at = Some(Instant::now() + Duration::from_millis(900));
         if self.push_at.is_none() {
             self.push_at = Some(Instant::now() + Duration::from_millis(30));
@@ -514,6 +564,7 @@ impl Engine {
     fn flush(&mut self) {
         let now = Instant::now();
         self.sb_loud();
+        self.deck_sync();
         if self.push_at.is_some_and(|t| now >= t) {
             self.push_at = None;
             self.push_state();
@@ -554,6 +605,7 @@ impl Engine {
         v["ask"] = json!(self.ask_until.is_some());
         v["clr"] = json!(self.clr);
         v["rec_pad"] = json!(self.rec_pad.map(|p| p.0));
+        v["deck_lit"] = json!(self.deck_lit);
         v["mp"] = json!({"list": self.mics, "cur": self.mic_cur(), "dirty": self.mic_dirty()});
         // الواجهة ما تحتاج الرسومات ولا أرقام المؤثرات
         v["full"]["pic"] = Value::Null;
@@ -593,6 +645,7 @@ impl Engine {
         self.hold_done = [false; 32];
         self.mute_p = [Press::No; 5];
         self.taken = 0;
+        (0..deck::KEYS).for_each(|i| self.deck_up(i));
         self.bleep_on = false;
         if self.rec_pad.is_some() {
             let _ = self.ex_up(X_PAD);
@@ -1003,6 +1056,13 @@ impl Engine {
         a[B_BLEEP as usize] = st(self.bleep_on, false, self.st.bleep.offs);
         let c = &self.st.cough;
         a[B_COUGH as usize] = st(c.on || c.all, c.all, c.offs);
+        if self.st.deck.on {
+            for (i, l) in self.deck_lit.iter().enumerate() {
+                if let Some(l) = l {
+                    a[B_DECK[i] as usize] = st(*l > 0, *l == 3, 0);
+                }
+            }
+        }
         if !self.mini {
             let fu = &self.st.full;
             let p = fu.preset();
@@ -2693,8 +2753,118 @@ impl Engine {
     }
     /// «ستريم ديك» شغال: الزر اللي عليه شي يفتحه وبس، والفاضي يبقى على شغله (الكتم)
     fn deck_open(&mut self, i: usize) {
-        if let Some(k) = self.st.deck.keys.get(i).filter(|k| k.k != deck::NONE) {
-            deck::open(k.clone(), self.px.clone());
+        let Some(k) = self.st.deck.keys.get(i).cloned() else { return };
+        match k.k {
+            deck::NONE => {}
+            deck::OBS => self.obs.go(k.v),
+            deck::CHAT => self.deck_chat(i, k.v),
+            _ => deck::open(k, self.px.clone()),
+        }
+    }
+    fn deck_say(&self, a: &str) {
+        let _ = self.px.send_event(Ev::Osd(json!({"k": "deck", "a": a, "bad": true})));
+    }
+    /// أمر لدسكورد: مباشر لو دسكورد اينزو مربوط معنا، وإلا باختصاره في دسكورد
+    fn deck_chat(&mut self, i: usize, v: String) {
+        let l = self.dc.live();
+        if l.up {
+            if v.starts_with("share") {
+                if self.deck_shares(&l, &v) {
+                    return self.dc.go("stop".into());
+                }
+                return match share::source(&v) {
+                    Ok(s) => {
+                        self.deck_share = v;
+                        self.dc.go(format!("share\t{s}"));
+                    }
+                    Err(a) => self.deck_say(a),
+                };
+            }
+            if matches!(v.as_str(), "mute" | "deaf" | "cam" | "leave") {
+                return self.dc.go(v);
+            }
+            if matches!(v.as_str(), "ptt" | "ptm") {
+                self.deck_up(i);
+                self.dc.go(format!("{v}\t1"));
+                self.deck_key[i] = Some((v, true));
+                return;
+            }
+            if l.soon.contains(&v.as_str()) {
+                return self.deck_say("dsoon");
+            }
+        } else if v.starts_with("share\n") {
+            // دسكورد العادي ما يخلي أحد يختار له الشاشة أو البرنامج
+            return self.deck_say("dneed");
+        }
+        self.deck_up(i);
+        deck::press(&v, true);
+        self.deck_key[i] = Some((v, false));
+    }
+    fn deck_up(&mut self, i: usize) {
+        match self.deck_key[i].take() {
+            Some((v, false)) => deck::press(&v, false),
+            Some((v, _)) if self.dc.live().up => self.dc.go(format!("{v}\t0")),
+            _ => {}
+        }
+    }
+    /// الشير الشغال هو حق هالزر؟ واللي فتحه بنفسه من دسكورد يقفله أي زر شير
+    fn deck_shares(&self, l: &dc::Live, v: &str) -> bool {
+        l.share && (l.src.is_empty() || self.deck_share == v)
+    }
+    fn deck_light(&self, k: &deck::Key) -> Option<u8> {
+        if k.k == deck::OBS {
+            let l = self.obs.live();
+            return if l.st == "ok" { l.lit(&k.v) } else { l.lit(&k.v).map(|_| 0) };
+        }
+        let l = self.dc.live();
+        if k.k != deck::CHAT || !l.up {
+            return None;
+        }
+        match k.v.as_str() {
+            "mute" => Some(l.mute as u8),
+            "deaf" => Some(l.deaf as u8),
+            "cam" => Some(l.cam as u8),
+            v if v.starts_with("share") => Some(self.deck_shares(&l, v) as u8),
+            _ => None,
+        }
+    }
+    /// نتصل مع OBS ودسكورد بس لو فيه زر عليه شي منهم، أو الصفحة قدام الشخص
+    fn deck_sync(&mut self) {
+        if !std::mem::take(&mut self.deck_look) {
+            return;
+        }
+        let d = &self.st.deck;
+        let see = self.deck_page && self.visible;
+        let any = |k: u8| see || (d.on && d.keys.iter().any(|x| x.k == k));
+        let mut binds: Vec<String> = d.keys.iter().filter(|x| d.on && x.k == deck::CHAT).filter_map(|x| deck::bind(&x.v)).collect();
+        binds.dedup();
+        let want = (any(deck::OBS), any(deck::CHAT), binds);
+        if want.0 != self.deck_want.0 {
+            self.obs.want(want.0);
+        }
+        if want.1 != self.deck_want.1 {
+            self.dc.want(want.1);
+        }
+        if want.2 != self.deck_want.2 {
+            self.dc.binds(want.2.clone());
+        }
+        self.deck_want = want;
+        let lit: [Option<u8>; deck::KEYS] = std::array::from_fn(|i| self.deck_light(&d.keys[i]));
+        if lit != self.deck_lit {
+            self.deck_lit = lit;
+            if self.push_at.is_none() {
+                self.push_at = Some(Instant::now());
+            }
+            if self.dev.is_some() {
+                let r = self.buttons();
+                self.guard(r);
+            }
+        }
+    }
+    /// الصفحة تعرض مشاهد OBS ومصادره، وهل دسكورد مربوط
+    fn deck_news(&mut self) {
+        if self.deck_page {
+            self.js(format!("DKO({},{})", json!(self.obs.live()), json!(self.dc.live())));
         }
     }
     fn on_down(&mut self, b: u32) -> R {
@@ -2736,6 +2906,9 @@ impl Engine {
         // ضغطة أخذها «ستريم ديك»: تركها ما يسوي شي، حتى لو انطفى وهو ماسك
         if self.taken & (1 << b) != 0 {
             self.taken &= !(1 << b);
+            if let Some(i) = B_DECK.iter().position(|&x| x == b) {
+                self.deck_up(i);
+            }
             return Ok(());
         }
         if let Some(f) = B_MUTE.iter().position(|&x| x == b) {
@@ -2853,13 +3026,27 @@ impl Engine {
                     self.cough_apply()?;
                 }
             }
-            "deck" => self.st.deck.on = m["on"].as_bool().unwrap_or(false),
-            "deckkey" => {
-                if let Some(k) = self.st.deck.keys.get_mut(u("i")) {
-                    *k = deck::Key::from(m);
+            "deck" => {
+                self.st.deck.on = m["on"].as_bool().unwrap_or(false);
+                if connected {
+                    self.buttons()?;
                 }
             }
-            "deckgo" => self.deck_open(u("i")),
+            "deckkey" => {
+                if u("i") < deck::KEYS {
+                    self.deck_up(u("i"));
+                    self.st.deck.keys[u("i")] = deck::Key::from(m);
+                }
+            }
+            // من الصفحة: ضغطة كاملة
+            "deckgo" => {
+                self.deck_open(u("i"));
+                if u("i") < deck::KEYS {
+                    self.deck_up(u("i"));
+                }
+            }
+            "decksend" => deck::tap(s("v"), m["wait"].as_u64().unwrap_or(0).min(10)),
+            "decklive" => self.deck_news(),
             "coughcfg" => {
                 if let Some(v) = m["toggle"].as_bool() {
                     self.st.cough.toggle = v;

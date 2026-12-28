@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod apps;
+mod dc;
 mod deck;
 mod duck;
 mod engine;
@@ -12,9 +13,11 @@ mod micprof;
 mod mouse;
 mod names;
 mod net;
+mod obs;
 mod prev;
 mod sb;
 mod setup;
+mod share;
 mod silver;
 mod solo;
 mod song;
@@ -190,7 +193,7 @@ fn asset(p: &str) -> Option<(Cow<'static, [u8]>, &'static str)> {
     }
     macro_rules! f { ($($n:literal),*) => { match p { $($n => Some(Cow::Borrowed(&include_bytes!(concat!("../ui/", $n))[..])),)* _ => None } } }
     f!(
-        "index.html", "app.css", "app.js", "skins.js", "figs.js", "osd.html", "font.woff2",
+        "index.html", "app.css", "app.js", "skins.js", "figs.js", "osd.html", "words.js", "font.woff2",
         "fig/naruto.webp", "fig/sasuke.webp", "fig/kakashi.webp", "fig/itachi.webp", "fig/madara.webp", "fig/minato.webp", "fig/luffy.webp",
         "fig/zoro.webp", "fig/sanji.webp", "fig/ace.webp", "fig/goku.webp", "fig/vegeta.webp", "fig/tanjiro.webp", "fig/nezuko.webp",
         "fig/zenitsu.webp", "fig/rengoku.webp", "fig/giyu.webp", "fig/gojo.webp", "fig/sukuna.webp", "fig/itadori.webp", "fig/eren.webp",
@@ -818,7 +821,15 @@ impl Ui {
                 self.bind();
                 self.push_cfg();
             }
-            "at" => self.at = st("p").chars().filter(char::is_ascii_alphanumeric).collect(),
+            "at" => {
+                self.at = st("p").chars().filter(char::is_ascii_alphanumeric).collect();
+                let _ = self.tx.send(Msg::Page(self.at == "deck"));
+            }
+            "sharelist" => {
+                let px = self.px.clone();
+                std::thread::spawn(move || drop(px.send_event(Ev::Js(format!("DKS({})", share::list())))));
+            }
+            "dcopen" => deck::keybinds(),
             "updno" => self.upd_no = st("v"),
             "hkrec" => {
                 self.keyrec = m["on"] == true;
@@ -988,7 +999,14 @@ impl Ui {
             }
             return;
         }
-        if !self.cfg.osd || (self.w.is_visible() && self.w.is_focused()) {
+        if self.w.is_visible() && self.w.is_focused() {
+            // هو قدامه الصفحة: رسالة الزر تطلع فيها
+            if kind == "deck" {
+                self.js(&format!("DKN({v})"));
+            }
+            return;
+        }
+        if !self.cfg.osd {
             return;
         }
         self.osd_at = None;

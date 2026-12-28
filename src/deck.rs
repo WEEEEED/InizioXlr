@@ -1,12 +1,13 @@
-// «ستريم ديك»: أزرار المكسر الستة (كتم الفيدرات الأربعة، Bleep، كتم المايك) تفتح برنامج أو ملف أو موقع بدل شغلها
-use crate::{apps, Ev, Proxy};
+// «ستريم ديك»: أزرار المكسر الستة (كتم الفيدرات الأربعة، Bleep، كتم المايك) تفتح برنامج أو ملف أو موقع، أو تتحكم في دسكورد
+// و OBS، بدل شغلها
+use crate::{apps, obs, share, Ev, Proxy};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE};
+use windows::Win32::UI::Input::KeyboardAndMouse::{MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, VIRTUAL_KEY};
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY, SW_SHOWNORMAL};
@@ -19,6 +20,59 @@ pub const APP: u8 = 1;
 pub const FILE: u8 = 2;
 /// موقع (v = رابطه)
 pub const SITE: u8 = 3;
+/// أمر لدسكورد (v = اسمه في DISCORD، والشير معه وش يعرض: share::known)
+pub const CHAT: u8 = 4;
+/// أمر لـ OBS (v = زي ما يفهمه obs::known)
+pub const OBS: u8 = 5;
+
+/// دسكورد العادي ما يعطي أحد طريق مباشر لأوامره، بس عنده «اختصارات» يختارها الشخص وتشتغل وهو داخل لعبة. فلكل أمر زر كيبورد
+/// ما هو موجود في أي كيبورد عادي (F13 وفوق)، يتسجل في دسكورد مرة وحدة من نفس زر المكسر. ودسكورد اينزو مربوط مباشرة (dc.rs)
+pub const DISCORD: [(&str, u16); 10] = [
+    ("mute", 0x7c),
+    ("deaf", 0x7d),
+    ("share", 0x7e),
+    ("cam", 0x7f),
+    ("leave", 0x80),
+    ("clip", 0x81),
+    ("hide", 0x82),
+    ("board", 0x83),
+    ("ptt", 0x84),
+    ("ptm", 0x85),
+];
+fn vk(v: &str) -> Option<u16> {
+    let v = v.split('\n').next().unwrap_or("");
+    DISCORD.iter().find(|x| x.0 == v).map(|x| x.1)
+}
+/// الأوامر اللي دسكورد اينزو نفسه ما يسويها إلا باختصار: البلوقن يضيف الاختصار لحاله، ويشتغل من المرة الجاية اللي ينفتح فيها
+pub fn bind(v: &str) -> Option<String> {
+    let a = match v {
+        "clip" => "SAVE_CLIP",
+        "hide" => "TOGGLE_STREAMER_MODE",
+        "board" => "SOUNDBOARD_HOLD",
+        _ => return None,
+    };
+    Some(format!("bind\tf{}\t{a}", vk(v)? - 0x7c + 13))
+}
+/// أي أمر له هالاختصار (f18)
+pub fn bound(f: &str) -> Option<&'static str> {
+    let n = f.strip_prefix('f')?.parse::<u16>().ok()?.checked_add(0x7c - 13)?;
+    DISCORD.iter().find(|x| x.1 == n).map(|x| x.0)
+}
+/// ينزل زر الأمر أو يتركه. الضغط ينزله والترك يتركه، عشان «اضغط عشان تتكلم» يمسك مع الزر
+pub fn press(v: &str, down: bool) {
+    let Some(k) = vk(v).filter(|_| !cfg!(test)) else { return };
+    let ki = KEYBDINPUT { wVk: VIRTUAL_KEY(k), wScan: unsafe { MapVirtualKeyW(k as u32, MAPVK_VK_TO_VSC) } as u16, dwFlags: if down { Default::default() } else { KEYEVENTF_KEYUP }, ..Default::default() };
+    unsafe { SendInput(&[INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki } }], std::mem::size_of::<INPUT>() as i32) };
+}
+/// ضغطة كاملة من الصفحة، بعد شوي لو الشخص بيروح لدسكورد يسجلها
+pub fn tap(v: String, after: u64) {
+    let _ = std::thread::Builder::new().name("deck-key".into()).spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(after));
+        press(&v, true);
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        press(&v, false);
+    });
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
@@ -44,10 +98,20 @@ impl Key {
                 n = host(&v);
             }
         }
-        if v.is_empty() || !(APP..=SITE).contains(&k) {
-            return Key::default();
-        }
-        Key { k, v, n }
+        let ok = match k {
+            APP..=SITE => !v.is_empty(),
+            CHAT => match v.split('\n').collect::<Vec<_>>()[..] {
+                [x] => vk(x).is_some(),
+                ref p => share::known(p),
+            },
+            OBS => {
+                // أسماء المشاهد والمصادر زي ما هي، حتى لو فيها مسافة في آخرها
+                v = m["v"].as_str().unwrap_or("").to_string();
+                obs::known(&v)
+            }
+            _ => false,
+        };
+        if ok { Key { k, v, n } } else { Key::default() }
     }
 }
 /// رابط الموقع كامل. الناس تكتبه بدون https، وغير المواقع ما نقبله
@@ -92,6 +156,10 @@ pub fn open(key: Key, px: Proxy) {
             let _ = px.send_event(Ev::Js("TOAST('dk_gone',1)".into()));
         }
     });
+}
+/// صفحة اختصارات دسكورد: رابطها ثابت، ولو ما عرفها دسكورد يطلع هو نفسه
+pub fn keybinds() {
+    let _ = std::thread::Builder::new().name("deck".into()).spawn(|| unsafe { launch(&Key { k: SITE, v: "discord://-/settings/keybinds".into(), ..Default::default() }) });
 }
 unsafe fn launch(key: &Key) -> bool {
     let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
@@ -276,7 +344,9 @@ mod tests {
         let k = |v: Value| Key::from(&v);
         assert_eq!(k(json!({"k": 3, "v": " www.kick.com/x "})), Key { k: SITE, v: "https://www.kick.com/x".into(), n: "kick.com".into() });
         assert_eq!(k(json!({"k": 1, "v": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "n": "Calculator"})).n, "Calculator");
-        for bad in [json!({"k": 0, "v": "x"}), json!({"k": 9, "v": "x"}), json!({"k": 2, "v": "  "}), json!({"k": 3, "v": "nothing"}), json!({})] {
+        assert_eq!(k(json!({"k": 4, "v": "mute"})), Key { k: CHAT, v: "mute".into(), n: String::new() });
+        assert_eq!(k(json!({"k": 5, "v": "show\nGame \nCam"})).v, "show\nGame \nCam");
+        for bad in [json!({"k": 4, "v": "rm"}), json!({"k": 4}), json!({"k": 5, "v": "scene"}), json!({"k": 5, "v": "ToggleStream"}), json!({"k": 0, "v": "x"}), json!({"k": 9, "v": "x"}), json!({"k": 2, "v": "  "}), json!({"k": 3, "v": "nothing"}), json!({})] {
             assert_eq!(k(bad), Key::default());
         }
     }

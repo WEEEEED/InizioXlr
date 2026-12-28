@@ -15,6 +15,6 @@
 
 A controller app for the GoXLR and GoXLR Mini that replaces the official GoXLR App. The official app must stay installed for its driver.
 
-It has 15 themes, anime figures for the sliders, mic profiles, a voice changer, a soundboard and the full-size mixer's sampler with all its functions, you can drag any app from one channel to another, and the six buttons can open your apps and websites like a stream deck.
+It has 15 themes, anime figures for the sliders, mic profiles, a voice changer, a soundboard and the full-size mixer's sampler with all its functions, you can drag any app from one channel to another, and the six buttons can work like a stream deck: they open your apps and websites, control Discord (mute, deafen, camera, share a screen, an app or the game) and control OBS (stream, recording, replays, scenes, sources, sound). Discord and OBS are reached on your own PC only.
 
 MIT licence, credits in `THIRD-PARTY-NOTICES.md`. Not made by or connected to TC-Helicon.

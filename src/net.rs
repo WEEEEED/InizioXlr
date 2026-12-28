@@ -78,12 +78,12 @@ fn get(url: &str, cap: usize, step: &mut dyn FnMut(u64, u64)) -> Option<Vec<u8>>
     }
 }
 
-pub fn sha256(b: &[u8]) -> String {
+pub fn sha(b: &[u8]) -> Option<[u8; 32]> {
     let mut o = [0u8; 32];
-    if unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, b, &mut o) }.is_err() {
-        return String::new();
-    }
-    o.iter().map(|x| format!("{x:02x}")).collect()
+    unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, b, &mut o) }.is_ok().then_some(o)
+}
+pub fn sha256(b: &[u8]) -> String {
+    sha(b).map(|o| o.iter().map(|x| format!("{x:02x}")).collect()).unwrap_or_default()
 }
 
 /// True when version `a` is newer than `b` (1.10.0 > 1.9.3).

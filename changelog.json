@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.18.0",
+    "ar": ["«ستريم ديك» صار يتحكم في دسكورد: ميوت، دفن، كاميرا، شير، تطلع من الروم، الساوند بورد وأكثر. والشير تختار له شاشة معينة، أو برنامج شغال عندك، أو «اللعبة» وهو يلقطها لحاله", "ويتحكم في OBS: يبدا البث والتسجيل ويقفلهم، يحفظ آخر لقطة، يبدل المشاهد، يظهر المصادر ويخفيها، ويكتم الأصوات. مشاهدك ومصادرك تطلع لك في القائمة لحالها", "لمبة الزر تنور إذا الشي شغال، وتطلع لك رسالة على الشاشة بعد كل ضغطة", "للي عنده لانشر اينزو: ثبّت بلوقن «ستريم ديك» منه وكل شي يشتغل على طول. ودسكورد العادي تربطه مرة وحدة، والبرنامج يوريك كيف"],
+    "en": ["The Stream Deck page now controls Discord: mute, deafen, camera, screen share, leave the room, soundboard and more. For the share you choose a certain screen, an app that is running, or The game, which it finds by itself", "It controls OBS too: start and stop the stream and the recording, save a replay, switch scenes, show and hide sources, mute sounds. Your scenes and sources show up in the list by themselves", "The button lights up while the thing is on, and a message shows on the screen after each press", "With the Inizio launcher: install its Stream Deck plugin and everything works right away. Regular Discord is connected once, and the app shows you how"]
+  },
+  {
     "v": "1.17.1",
     "ar": ["«ستريم ديك»: الزر الفاضي صار يكتم عادي حتى والقسم شغال. بس الزر اللي تحط عليه شي هو اللي يفتحه وما يكتم"],
     "en": ["Stream Deck: a button with nothing on it now mutes as usual, even while the page is on. Only a button you put something on opens it and does not mute"]

@@ -20,6 +20,8 @@ body.light #o{background:rgba(246,247,247,.97);color:#1a211f;border:1px solid co
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .25s cubic-bezier(.2,.8,.2,1)}
 [dir=rtl] .bar i{margin-inline-start:0}
 .v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;min-width:52px;text-align:end;direction:ltr}
+#o.dk .tx b{white-space:normal;font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#o.dk.bad .ic{background:#e0a33e}
 #o.nb .bar{display:none}#o.nb .tx b{margin:0}
 body.na #o,body.na .bar i{transition:none}
 #o.rec .ic{background:#e5484d;color:#fff}
@@ -51,6 +53,7 @@ body.na #q,body.na #q .t i{transition:none;animation:none}
 <body class="dark">
 <div id="o"><div class="ic"></div><div class="tx"><b></b><div class="bar"><i></i></div></div><span class="v"></span></div>
 <div id="q"><div class="h"><i></i><b></b><em></em></div><div class="g"></div><div class="f"></div><div class="t"><i></i></div></div>
+<script src="words.js"></script>
 <script>
 const I={mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>',
 micoff:'<path d="M3 3l18 18M9 9v2a3 3 0 0 0 5.1 2.1M15 9.3V6a3 3 0 0 0-5.7-1.3"/><path d="M19 11a7 7 0 0 1-1.1 3.7M5 11a7 7 0 0 0 11.5 5.4M12 18v3M8 21h8"/>',
@@ -93,7 +96,9 @@ function O(d){
     q.classList.add('on');hide(15000);return;
   }
   q.classList.remove('on');
-  if(k==='sb'){icon=off?'stop':'play';name=d.name||(n.sb+' '+((d.i||0)+1));val=kn(d.key);vk=true;}
+  let pic='';
+  if(k==='deck'){const w=dwSay(d,d.lang);name=w.text;pic=w.icon;off=off&&!d.bad;if(name.length>34)keep=3200;}
+  else if(k==='sb'){icon=off?'stop':'play';name=d.name||(n.sb+' '+((d.i||0)+1));val=kn(d.key);vk=true;}
   else if(k==='rec'){
     if(d.on){icon='rec';name=n.rec;r0=Date.now();val='0:00';keep=0;
       rt=setInterval(()=>{const x=Math.floor((Date.now()-r0)/1000);o.querySelector('.v').textContent=Math.floor(x/60)+':'+String(x%60).padStart(2,'0');},250);
@@ -107,10 +112,10 @@ function O(d){
   else if(k==='hw'){icon='fx';name=d.name||'';val=off?n.off:n.on;}
   else if(k==='fx'){icon='fx';val=off?n.off:n.on;}
   else{icon=k==='mic'?(off?'micoff':'mic'):(off?'volx':(k==='headphones'?'hp':'vol'));bar=(d.v||0)/255;val=off?n.muted:Math.round((d.v||0)/2.55)+'%';}
-  o.querySelector('.ic').innerHTML='<svg viewBox="0 0 24 24">'+I[icon]+'</svg>';
+  o.querySelector('.ic').innerHTML='<svg viewBox="0 0 24 24">'+(pic||I[icon])+'</svg>';
   if(!(k==='rec'&&d.on))o.querySelector('b').textContent=name;
   o.querySelector('.v').textContent=val;o.querySelector('.v').classList.toggle('k',vk);
-  o.classList.toggle('nb',bar===null);o.classList.toggle('off',off&&k!=='rec');o.classList.toggle('rec',k==='rec');
+  o.classList.toggle('nb',bar===null);o.classList.toggle('off',off&&k!=='rec');o.classList.toggle('rec',k==='rec');o.classList.toggle('dk',k==='deck');o.classList.toggle('bad',k==='deck'&&!!d.bad);
   if(bar!==null)o.querySelector('.bar i').style.width=(off?0:bar*100)+'%';
   o.classList.add('on');
   clearTimeout(tm);

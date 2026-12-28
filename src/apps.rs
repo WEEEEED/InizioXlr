@@ -233,7 +233,7 @@ unsafe fn exe(pid: u32) -> Option<String> {
     r.ok()?;
     Some(String::from_utf16_lossy(&b[..n as usize]))
 }
-fn title(path: &str) -> String {
+pub fn title(path: &str) -> String {
     let file = std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     unsafe { description(path) }.filter(|d| !d.is_empty() && d.chars().count() <= 40).unwrap_or(file)
 }
@@ -319,7 +319,7 @@ fn png(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
     part(b"IEND", &[]);
     o
 }
-fn b64(b: &[u8]) -> String {
+pub fn b64(b: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut s = String::with_capacity(b.len() * 4 / 3 + 4);
     for c in b.chunks(3) {

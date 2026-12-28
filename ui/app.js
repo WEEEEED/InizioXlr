@@ -108,8 +108,15 @@ const L = {
     hide_dev: 'اخفي الجهاز', show_dev: 'اظهر الجهاز', lang_ar: 'عربي', lang_en: 'English', dark: 'داكن', lightm: 'فاتح',
     fader: 'فيدر', mute: 'كتم', muted: 'مكتوم', muted_all: 'الكل',
     mfn: ['كتم كامل', 'كتم عن الستريم', 'كتم عن الشات', 'كتم عن السماعات', 'كتم عن اللاين أوت', 'كتم عن الستريم 2', 'كتم عن الستريمين'],
-    deck_n: 'أزرار المكسر الستة تفتح لك البرامج والمواقع بضغطة. الزر اللي عليه شي يفتحه وما يكتم، والفاضي يكتم عادي. السلايدات تبقى مثل ما هي',
-    dk_add: 'اختار', dk_prog: 'برنامج', dk_file: 'ملف', dk_dir: 'مجلد', dk_site: 'موقع', dk_find: 'ابحث عن برنامج', dk_none: 'ما فيه برنامج بهذا الاسم', dk_try: 'جرّب', dk_rm: 'شيل', dk_ok: 'تم',
+    deck_n: 'أزرار المكسر الستة تفتح لك البرامج والمواقع، وتتحكم في دسكورد و OBS بضغطة. الزر اللي عليه شي ما يكتم، والفاضي يكتم عادي. السلايدات تبقى مثل ما هي',
+    dk_t: ['برامج', 'دسكورد', 'OBS'], dk_find2: 'ابحث في OBS', dk_none2: 'ما فيه شي بهذا الاسم', dk_how: 'طريقة الربط',
+    dk_dc1: 'مربوط مع دسكورد اينزو. اختار وخلاص', dk_dc0: '<b>عندك لانشر اينزو؟</b> ثبت بلوقن «ستريم ديك» منه وكل شي هنا يشتغل على طول.<br><b>دسكورد العادي؟</b> اختار الأمر وبيطلع لك كيف تربطه.',
+    dk_sh_t: 'وش يفتح الشير؟', dk_sh_g: 'اللعبة', dk_sh_g1: 'يلقط اللعبة الشغالة لحاله', dk_sh_g2: n => 'الشغالة الحين: ' + n, dk_scr: n => 'شاشة ' + n, dk_scr1: 'الأساسية', dk_sh_a: 'البرامج الشغالة الحين', dk_sh_no: 'اختيار الشاشة والبرنامج يشتغل مع دسكورد اينزو. دسكورد العادي يفتح شير اللعبة بس',
+    dk_g_t: n => `اربط «${n}» مع دسكورد`, dk_g: ['افتح صفحة <em>Keybinds</em> في إعدادات دسكورد', n => `اضغط <em>Add a Keybind</em> واختار <em>${n}</em>`, 'اضغط <em>Record Keybind</em> وبعدها اضغط زر المكسر نفسه، ثم سكّر الإعدادات'], dk_g_o: 'افتحها لي', dk_g_s: 'ما عندك المكسر الحين؟ أرسله أنا بعد 3 ثواني', dk_g_s2: 'روح لدسكورد…', dk_g_n: 'مرة وحدة بس، وبعدها يشتغل حتى وانت داخل اللعبة.',
+    dk_o_ok: 'مربوط مع OBS', dk_o_shut: 'افتح OBS عشان تطلع مشاهدك ومصادرك هنا', dk_o_none: 'ما لقينا OBS في جهازك', dk_o_pass: 'OBS ما قبل كلمة السر. اقفله وافتحه من جديد', dk_o_wait: 'نتصل مع OBS…',
+    dk_o_t: 'اربط OBS مرة وحدة', dk_o: ['افتح OBS واضغط <em>Tools</em> فوق، ثم <em>WebSocket Server Settings</em>', 'حط صح على <em>Enable WebSocket server</em>', 'اضغط <em>OK</em>. وبس، حنا نتصل لحالنا'],
+    dk_o_m: 'تحكم', dk_o_s: 'المشاهد', dk_o_i: n => 'إظهار وإخفاء: ' + n, dk_o_a: 'كتم الصوت', dk_s: { on: 'شغال', off: 'طافي', need: 'اضغط هنا عشان تربطه', shut: 'OBS مقفل', dc: 'دسكورد مقفل أو مو مربوط', soon: 'اقفل دسكورد وافتحه مرة وبيشتغل' },
+    dk_add: 'اختار', dk_prog: 'برنامج', dk_file: 'ملف', dk_dir: 'مجلد', dk_site: 'موقع', dk_find: 'ابحث عن برنامج', dk_none: 'ما فيه برنامج بهذا الاسم', dk_try: 'جرّب', dk_back: 'رجوع', dk_rm: 'شيل', dk_ok: 'تم',
     dk_site_t: 'وش الموقع اللي يفتحه الزر؟', dk_site_bad: 'اكتب رابط الموقع، مثل youtube.com', dk_gone: 'ما قدرنا نفتحه. اختاره من جديد في صفحة ستريم ديك',
     mfn_h: 'وش يسوي زر الكتم', hold_h: 'ضغطة مطوّلة = كتم كامل لكل شي', mfn_na: 'هذي القناة تنكتم كامل دايم',
     cough: 'كتم المايك', cough_mode: 'طريقة زر الكتم', cough_hold: 'اضغط وامسك', cough_toggle: 'ضغطة تشغيل وطفي', cough_fn: 'وين ينكتم',
@@ -214,8 +221,15 @@ const L = {
     hide_dev: 'Hide device', show_dev: 'Show device', lang_ar: 'عربي', lang_en: 'English', dark: 'Dark', lightm: 'Light',
     fader: 'Fader', mute: 'Mute', muted: 'Muted', muted_all: 'All',
     mfn: ['Mute all', 'Mute to stream', 'Mute to chat', 'Mute to headphones', 'Mute to line out', 'Mute to stream 2', 'Mute to both streams'],
-    deck_n: 'The six buttons on the mixer open your apps and sites with one press. A button with something on it opens it and does not mute, an empty one mutes as usual. The sliders stay as they are',
-    dk_add: 'Choose', dk_prog: 'App', dk_file: 'File', dk_dir: 'Folder', dk_site: 'Website', dk_find: 'Find an app', dk_none: 'No app with that name', dk_try: 'Try', dk_rm: 'Remove', dk_ok: 'Done',
+    deck_n: 'The six buttons on the mixer open your apps and sites, and control Discord and OBS with one press. A button with something on it does not mute, an empty one mutes as usual. The sliders stay as they are',
+    dk_t: ['Apps', 'Discord', 'OBS'], dk_find2: 'Find in OBS', dk_none2: 'Nothing with that name', dk_how: 'How to connect',
+    dk_dc1: 'Connected to Inizio Discord. Just choose', dk_dc0: '<b>Have the Inizio launcher?</b> Install its Stream Deck plugin and everything here works right away.<br><b>Regular Discord?</b> Choose what you want and you will see how to connect it.',
+    dk_sh_t: 'What should it share?', dk_sh_g: 'The game', dk_sh_g1: 'Finds the running game by itself', dk_sh_g2: n => 'Running now: ' + n, dk_scr: n => 'Screen ' + n, dk_scr1: 'Main', dk_sh_a: 'Apps running now', dk_sh_no: 'Choosing a screen or an app works with Inizio Discord. Regular Discord only shares the game',
+    dk_g_t: n => `Connect “${n}” to Discord`, dk_g: ['Open <em>Keybinds</em> in the Discord settings', n => `Press <em>Add a Keybind</em> and choose <em>${n}</em>`, 'Press <em>Record Keybind</em>, then press the same mixer button, and close the settings'], dk_g_o: 'Open it for me', dk_g_s: 'Mixer not at hand? Send it after 3 seconds', dk_g_s2: 'Go to Discord…', dk_g_n: 'Only once. After that it works even inside a game.',
+    dk_o_ok: 'Connected to OBS', dk_o_shut: 'Open OBS to see your scenes and sources here', dk_o_none: 'OBS was not found on this PC', dk_o_pass: 'OBS refused the password. Close and open it again', dk_o_wait: 'Connecting to OBS…',
+    dk_o_t: 'Connect OBS once', dk_o: ['Open OBS and press <em>Tools</em> at the top, then <em>WebSocket Server Settings</em>', 'Tick <em>Enable WebSocket server</em>', 'Press <em>OK</em>. That is all, we connect by ourselves'],
+    dk_o_m: 'Control', dk_o_s: 'Scenes', dk_o_i: n => 'Show and hide: ' + n, dk_o_a: 'Mute sound', dk_s: { on: 'On', off: 'Off', need: 'Press here to connect it', shut: 'OBS is closed', dc: 'Discord is closed or not connected', soon: 'Close Discord and open it once' },
+    dk_add: 'Choose', dk_prog: 'App', dk_file: 'File', dk_dir: 'Folder', dk_site: 'Website', dk_find: 'Find an app', dk_none: 'No app with that name', dk_try: 'Try', dk_back: 'Back', dk_rm: 'Remove', dk_ok: 'Done',
     dk_site_t: 'Which site should this button open?', dk_site_bad: 'Type the site, like youtube.com', dk_gone: 'Could not open it. Choose it again on the Stream Deck page',
     mfn_h: 'What the mute button does', hold_h: 'Hold = mute everything', mfn_na: 'This channel always mutes fully',
     cough: 'Mute mic', cough_mode: 'Button behaviour', cough_hold: 'Hold to mute', cough_toggle: 'Press to toggle', cough_fn: 'Mute where',
@@ -1223,7 +1237,7 @@ function devSvg(holder) {
       const on = fd.muted || fd.all, g = $(`[data-mb="${f}"]`, sv);
       paint($('.mb', g), $('.mbl', g), bc(on, fd.offs, fd.on, fd.off), on, [$('.mbi', g)], [$('.mbx', g)]);
       g.classList.toggle('blinkr', !!fd.all && C.anim);
-      $('.mbt', g).textContent = dkOn(f) ? S.deck.keys[f].n : fd.all ? t('muted_all') : on ? t('muted') : t('mute');
+      $('.mbt', g).textContent = dkOn(f) ? dkName(S.deck.keys[f]) : fd.all ? t('muted_all') : on ? t('muted') : t('mute');
     }
     $('.dline', sv).setAttribute('stroke', '#' + L.global); $('.dglow', sv).setAttribute('stroke', '#' + L.global);
     $('.lg', sv).setAttribute('stroke', '#' + L.accent); $('.lgg', sv).setAttribute('stroke', '#' + L.accent);
@@ -2504,9 +2518,15 @@ const PAGES = { mixer: pMixer, route: pRoute, mic: pMic, fx: pFx, smp: pSmp, sb:
 let DKP = {}, DKL = null, dkAsk = {}; // الأيقونات، وقائمة برامج الكمبيوتر، واللي سألنا عن أيقونته
 const dkId = z => z.k + z.v;
 // صورة الزر: أيقونة البرنامج أو الملف، والموقع له كرة، والفاضي زائد
-const dkGlyph = z => I[!z.k ? 'plus' : z.k === 3 ? 'globe' : z.k === 2 ? 'folder' : 'play'];
+const dkGlyph = z => z.k > 3 ? dwIcon(z.k, z.v) : I[!z.k ? 'plus' : z.k === 3 ? 'globe' : z.k === 2 ? 'folder' : 'play'];
+const dkName = z => z.k > 3 ? dwName(z.k, z.v, z.n, C.lang) : z.n;
+// حالة OBS ودسكورد، والشاشات والبرامج الشغالة
+let OBS = { st: '' }, DC = { up: false }, DKW = null;
+window.DKO = (o, d) => { OBS = o; DC = d; if (popEl && popEl._live) popEl._live(); sync(); };
+window.DKS = o => { DKW = o; if (popEl && popEl._list) popEl._list(); };
+window.DKN = d => { const w = dwSay(d, C.lang); toast(w.text, d.bad); };
 function dkPics() {
-  const l = S.deck.keys.filter(z => (z.k === 1 || z.k === 2) && !(dkId(z) in DKP) && !dkAsk[dkId(z)]);
+  const l = S.deck.keys.map(z => z.k === 4 && z.v.startsWith('share\napp\n') ? { k: 2, v: z.v.slice(10) } : z).filter(z => (z.k === 1 || z.k === 2) && !(dkId(z) in DKP) && !dkAsk[dkId(z)]);
   if (!l.length) return;
   l.forEach(z => dkAsk[dkId(z)] = 1);
   post({ t: 'deckpics', l: l.map(z => [z.k, z.v]) });
@@ -2542,39 +2562,117 @@ function dkSite(i) {
     dkSet(i, 3, u, h.replace(/^www\./, ''));
   }, true]], b);
 }
+// الربط مع دسكورد العادي: مرة وحدة من صفحة الاختصارات فيه
+const DKE = { mute: 'Toggle Mute', deaf: 'Toggle Deafen', share: 'Toggle Screen Share', cam: 'Toggle Camera', leave: 'Disconnect from Voice Channel', clip: 'Save Clip', hide: 'Toggle Streamer Mode', board: 'Open Soundboard (Hold)', ptt: 'Push to Talk (Normal)', ptm: 'Push to Mute' };
+function dkSteps(l) { return el(`<ol class="dkg3">${l.map(x => `<li><div>${x}</div></li>`).join('')}</ol>`); }
+function dkGuide(v) {
+  const p = v.split('\n')[0], g = t('dk_g'), b = el('<div></div>'), o = dkSteps([g[0], g[1](esc(DKE[p])), g[2]]);
+  const op = el(`<button class="btn sm">${esc(t('dk_g_o'))}</button>`), se = el(`<button class="btn sm">${esc(t('dk_g_s'))}</button>`), li = $$('li>div', o);
+  op.onclick = () => post({ t: 'dcopen' });
+  se.onclick = () => { se.disabled = true; se.textContent = t('dk_g_s2'); post({ t: 'decksend', v, wait: 3 }); setTimeout(() => { se.disabled = false; se.textContent = t('dk_g_s'); }, 3400); };
+  li[0].append(document.createElement('br'), op); li[2].append(document.createElement('br'), se);
+  b.append(o);
+  mpDlg(t('dk_g_t')(dwOf(C.lang).chat[p]), t('dk_g_n'), [[t('dk_ok'), null, true]], b);
+}
+function dkObsGuide() { mpDlg(t('dk_o_t'), '', [[t('dk_ok'), null, true]], dkSteps(t('dk_o'))); }
+// وش يحتاج الزر عشان يشتغل: فاضي = جاهز
+const dkNeed = z => z.k === 4 ? !DC.up ? 'dc' : (DC.soon || []).includes(z.v) ? 'soon' : '' : z.k === 5 && OBS.st && OBS.st !== 'ok' ? OBS.st : '';
+let dkTab = 0;
 function dkPop(a, i) {
   if (popEl && popEl._src === a) return closePop();
   closePop();
-  const p = el(`<div class="cp dkp"><div class="dkw"></div><input class="inp" spellcheck="false" placeholder="${esc(t('dk_find'))}"><div class="dkl"></div></div>`);
+  const z = S.deck.keys[i], w = dwOf(C.lang);
+  let tab = z.k ? Math.max(0, z.k - 3) : dkTab, sub = false;
+  const p = el(`<div class="cp dkp"><div class="dkt3"></div><div class="dkw"></div><div class="dkh"></div><input class="inp" spellcheck="false"><div class="dkl"></div></div>`);
+  const inp = $('input', p), list = $('.dkl', p), head = $('.dkh', p), files = $('.dkw', p), tabs = $('.dkt3', p);
+  t('dk_t').forEach((n, k) => { const b = el(`<button>${esc(n)}</button>`); b.onclick = () => { dkTab = tab = k; sub = false; inp.value = ''; list.scrollTop = 0; show(); }; tabs.appendChild(b); });
   [['filep', 'dk_file', () => post({ t: 'deckpick', i })], ['folder', 'dk_dir', () => post({ t: 'deckpick', i, dir: true })], ['globe', 'dk_site', () => dkSite(i)]].forEach(([c, k, f]) => {
     const b = el(`<button class="btn sm">${ic(c)}${esc(t(k))}</button>`);
     b.onclick = () => { closePop(); f(); };
-    $('.dkw', p).appendChild(b);
+    files.appendChild(b);
   });
-  const inp = $('input', p), list = $('.dkl', p);
   const imgs = {};
-  const draw = () => {
-    const q = inp.value.trim().toLowerCase(), l = (DKL || []).filter(x => x[0].toLowerCase().includes(q));
-    list.innerHTML = ''; for (const k in imgs) delete imgs[k];
-    if (!l.length) { list.appendChild(el(`<div class="pe">${esc(t(DKL ? 'dk_none' : 'sb_load'))}</div>`)); return; }
-    l.forEach(([n, v]) => {
-      const b = el('<button class="pi"><img alt=""><span></span></button>'), m = $('img', b), id = '1' + v;
-      $('span', b).textContent = b.title = n;
-      if (DKP[id]) m.src = DKP[id]; else imgs[id] = m;
-      b.classList.toggle('on', dkId(S.deck.keys[i]) === id);
-      b.onclick = () => dkSet(i, 1, v, n);
-      list.appendChild(b);
-    });
+  // سطر في القائمة. pic = معرّف أيقونة برنامج، وإلا g = رسمة
+  const line = (n, o = {}) => {
+    const b = el(`<button class="pi${o.more ? ' two' : ''}">${o.pic ? '<img alt="">' : `<div class="gl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${o.g}</svg></div>`}<span></span>${o.sub ? '<div class="ch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></div>' : ''}</button>`), sp = $('span', b);
+    sp.textContent = b.title = n;
+    if (o.more) { const m = el('<small></small>'); m.textContent = o.more; sp.appendChild(m); }
+    if (o.pic) { const m = $('img', b); if (DKP[o.pic]) m.src = DKP[o.pic]; else imgs[o.pic] = m; }
+    b.classList.toggle('on', !!o.on); b.classList.toggle('no', !!o.no);
+    if (!o.no) b.onclick = o.f;
+    list.appendChild(b); return b;
   };
-  inp.oninput = draw;
-  inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') closePop(); if (e.key === 'Enter') { const b = $('.pi', list); if (b) b.click(); } };
+  const title = n => { const s = el('<div class="ps"></div>'); s.textContent = n; list.appendChild(s); };
+  const none = n => list.appendChild(el(`<div class="pe">${esc(n)}</div>`));
+  const is = (k, v) => S.deck.keys[i].k === k && S.deck.keys[i].v === v;
+  const pick = (v, n) => { dkSet(i, 4, v, n); if (!DC.up) dkGuide(v); };
+  const apps = q => {
+    const l = (DKL || []).filter(x => x[0].toLowerCase().includes(q));
+    if (!l.length) return none(t(DKL ? 'dk_none' : 'sb_load'));
+    l.forEach(([n, v]) => line(n, { pic: '1' + v, on: is(1, v), f: () => dkSet(i, 1, v, n) }));
+  };
+  const chat = () => Object.keys(w.chat).forEach(k => k === 'share'
+    ? line(w.sh, { g: DG.share, more: w.sh_m, sub: true, on: z.k === 4 && z.v.startsWith('share'), f: () => { sub = true; list.scrollTop = 0; DKW = null; post({ t: 'sharelist' }); show(); } })
+    : line(w.chat[k], { g: DG[k], more: w.more[k], on: is(4, k), f: () => pick(k, w.chat[k]) }));
+  const share = () => {
+    line(t('dk_sh_g'), { g: DG.game, more: DKW && DKW.game ? t('dk_sh_g2')(DKW.game) : t('dk_sh_g1'), on: is(4, 'share'), f: () => pick('share', w.chat.share) });
+    if (!DKW) return none(t('sb_load'));
+    const no = !DC.up;
+    DKW.screens.forEach(s => { const v = 'share\nscreen\n' + s.n; line(t('dk_scr')(s.n), { g: DG.share, more: `${s.w} × ${s.h}${s.main ? ' · ' + t('dk_scr1') : ''}`, no, on: is(4, v), f: () => pick(v, w.scr(s.n)) }); });
+    if (DKW.apps.length) title(t('dk_sh_a'));
+    const ask = DKW.apps.filter(x => !(('2' + x.v) in DKP) && !dkAsk['2' + x.v]);
+    if (ask.length) { ask.forEach(x => dkAsk['2' + x.v] = 1); post({ t: 'deckpics', l: ask.map(x => [2, x.v]) }); }
+    DKW.apps.forEach(x => { const v = 'share\napp\n' + x.v; line(x.n, { pic: '2' + x.v, more: x.t !== x.n ? x.t : '', no, on: is(4, v), f: () => pick(v, x.n) }); });
+  };
+  const obs = q => {
+    const hit = n => n.toLowerCase().includes(q), put = v => () => dkSet(i, 5, v, v.split('\n').pop());
+    let any = false;
+    const grp = (n, l) => { if (!l.length) return; any = true; title(n); l.forEach(([nm, v, g, more, on]) => line(nm, { g, more, on: is(5, v), f: put(v) }).classList.toggle('lit', !!on)); };
+    grp(t('dk_o_m'), Object.keys(w.obs).filter(k => hit(w.obs[k]) || hit(w.obsm[k])).map(k => [w.obs[k], k, DG[k], w.obsm[k]]));
+    const sc = OBS.scenes || [];
+    grp(t('dk_o_s'), sc.filter(s => hit(s.n)).map(s => [s.n, 'scene\n' + s.n, DG.scene]));
+    sc.forEach(s => { const seen = {}; grp(t('dk_o_i')(s.n), s.items.filter(x => (hit(x.n) || hit(s.n)) && !seen[x.n] && (seen[x.n] = 1)).map(x => [x.n, `show\n${s.n}\n${x.n}`, DG.show])); });
+    grp(t('dk_o_a'), (OBS.inputs || []).filter(x => hit(x[0])).map(x => [x[0], 'mute\n' + x[0], DG.vol]));
+    if (!any) none(t('dk_none2'));
+  };
+  const hint = () => {
+    head.style.display = tab ? '' : 'none';
+    if (!tab) return;
+    const ok = tab === 1 ? DC.up : OBS.st === 'ok';
+    head.classList.toggle('ok', ok);
+    head.innerHTML = '<i></i><div></div>';
+    const d = $('div', head);
+    if (tab === 1 && sub) {
+      d.innerHTML = `<b>${esc(t('dk_sh_t'))}</b>${DC.up ? '' : '<br>' + esc(t('dk_sh_no'))}`;
+      const b = el(`<button class="btn sm">${esc(t('dk_back'))}</button>`); b.onclick = () => { sub = false; show(); }; head.appendChild(b); return;
+    }
+    if (tab === 1) d.innerHTML = t(DC.up ? 'dk_dc1' : 'dk_dc0');
+    else if (OBS.st === 'off') { d.innerHTML = `<b>${esc(t('dk_o_t'))}</b>`; d.appendChild(dkSteps(t('dk_o'))); }
+    else d.textContent = t('dk_o_' + (OBS.st || 'wait'));
+  };
+  const draw = () => {
+    const q = inp.value.trim().toLowerCase(), at = list.scrollTop;
+    list.innerHTML = ''; for (const k in imgs) delete imgs[k];
+    if (tab === 0) apps(q); else if (tab === 2) obs(q); else if (sub) share(); else chat();
+    list.scrollTop = at;
+  };
+  const show = () => {
+    $$('button', tabs).forEach((b, k) => b.classList.toggle('on', k === tab));
+    files.style.display = tab ? 'none' : ''; inp.style.display = tab === 1 ? 'none' : '';
+    inp.placeholder = t(tab ? 'dk_find2' : 'dk_find');
+    hint(); draw(); place(p, a);
+    if (tab !== 1) inp.focus({ preventScroll: true });
+  };
+  inp.oninput = () => { list.scrollTop = 0; draw(); };
+  p.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') closePop(); if (e.key === 'Enter' && e.target === inp) { const b = $('.pi', list); if (b) b.click(); } };
+  let was = '';
+  // حالة جديدة: نرسم بس لو تغير شي نعرضه، عشان القائمة ما ترجف
+  p._live = () => { const n = JSON.stringify([DC.up, OBS.st, (OBS.scenes || []).map(s => [s.n, s.items.map(x => x.n)]), (OBS.inputs || []).map(x => x[0])]); if (n !== was) { was = n; hint(); draw(); } };
   p._list = draw; p._pics = o => { for (const k in o) if (imgs[k] && o[k]) imgs[k].src = o[k]; };
-  draw();
-  $('#pop').appendChild(p); place(p, a);
-  popEl = p; p._src = a;
+  $('#pop').appendChild(p); popEl = p; p._src = a;
+  show();
   // القائمة تنقرا كل مرة: ممكن نزّل برنامج جديد
-  post({ t: 'deckapps' });
-  inp.focus({ preventScroll: true });
+  post({ t: 'deckapps' }); post({ t: 'decklive' });
   setTimeout(() => document.addEventListener('pointerdown', outside, true));
 }
 function pDeck() {
@@ -2584,16 +2682,23 @@ function pDeck() {
   // نفس أماكنها في الجهاز: الأربعة فوق والاثنين تحت
   const g = el('<div class="dkg"></div>');
   for (let i = 0; i < 6; i++) {
-    const c = el(`<div class="panel dkc" data-i="${i}"><small></small><button class="dkb" data-popsrc><span class="dkx"></span><b></b></button><div class="dkf"><button class="btn sm tr">${ic('play')}${esc(t('dk_try'))}</button><button class="btn sm rm" title="${esc(t('dk_rm'))}" aria-label="${esc(t('dk_rm'))}">${ic('trash')}</button></div></div>`);
+    const c = el(`<div class="panel dkc" data-i="${i}"><small></small><button class="dkb" data-popsrc><span class="dkx"></span><b></b></button><button class="dks"></button><div class="dkf"><button class="btn sm tr">${ic('play')}${esc(t('dk_try'))}</button><button class="btn sm rm" title="${esc(t('dk_rm'))}" aria-label="${esc(t('dk_rm'))}">${ic('trash')}</button></div></div>`);
     const b = $('.dkb', c), x = $('.dkx', c);
     b.onclick = () => dkPop(b, i);
     $('.tr', c).onclick = () => post({ t: 'deckgo', i });
     $('.rm', c).onclick = () => dkSet(i, 0, '', '');
+    const st = $('.dks', c);
+    st.onclick = () => { const z = S.deck.keys[i], n = dkNeed(z); if (n === 'dc') dkGuide(z.v); else if (n === 'off') dkObsGuide(); };
     bind(() => {
       const z = S.deck.keys[i], pic = DKP[dkId(z)], h = (pic || '') + dkId(z);
       $('small', c).textContent = i < 4 ? chName(S.faders[i].ch) : t(i === 4 ? 'bleep' : 'cough');
-      $('b', c).textContent = b.title = z.k ? z.n : t('dk_add');
+      $('b', c).textContent = b.title = z.k ? dkName(z) : t('dk_add');
       c.classList.toggle('set', !!z.k);
+      const need = dkNeed(z), lit = (S.deck_lit || [])[i], w = t('dk_s');
+      c.classList.toggle('lit', !need && lit > 0);
+      st.disabled = !(need === 'dc' || need === 'off');
+      st.classList.toggle('go', !st.disabled);
+      st.textContent = need === 'dc' ? t('dk_how') : need === 'off' ? w.need : need ? w[need] || t('dk_o_' + need) : lit == null ? '' : lit ? w.on : w.off;
       if (x._h === h) return;
       x._h = h; x.innerHTML = pic ? '<img alt="">' : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${dkGlyph(z)}</svg>`;
       if (pic) $('img', x).src = pic;
@@ -2778,6 +2883,9 @@ function mock(m) {
   else if (m.t === 'sbdel') { S.sb.slots.pop(); ST(S); }
   else if (m.t === 'mute') { if (m.k === 'hold') { Object.assign(S.faders[m.f], { muted: true, all: true }); ST(S); } }
   else if (m.t === 'deckapps') { setTimeout(() => DKA(['Calculator', 'Discord', 'Google Chrome', 'Notepad', 'OBS Studio', 'Steam', 'برنامج عربي'].map(n => [n, n])), 60); }
+  else if (m.t === 'sharelist') { setTimeout(() => DKS({ screens: [{ n: 1, w: 2560, h: 1440, main: true }, { n: 2, w: 1920, h: 1080 }], apps: [['Google Chrome', 'YouTube'], ['Notepad', 'notes.txt'], ['Rust', 'Rust']].map(([n, x]) => ({ v: 'C:\\' + n + '.exe', n, t: x })), game: 'Rust' }), 60); }
+  else if (m.t === 'decklive') { const q = new URLSearchParams(location.hash.slice(1)), ok = q.get('obs') === 'ok'; DKO({ st: q.get('obs') || 'shut', cur: 'Game', scenes: ok ? [['Game', ['Game Capture', 'Camera', 'Alerts']], ['Just Chatting', ['Camera', 'Chat box']], ['نهاية البث', ['صورة']]].map(([n, l]) => ({ n, items: l.map((x, id) => ({ id, n: x, on: true, g: '' })) })) : [], inputs: ok ? [['Desktop Audio', false], ['Mic/Aux', true]] : [] }, { up: q.get('dc') === '1' }); }
+  else if (m.t === 'deckkey') { S.deck.keys[m.i] = { k: m.k, v: m.v, n: m.n }; S.deck_lit = S.deck.keys.map(z => z.k > 3 ? 1 : null); ST(S); }
   else if (m.t === 'deckpick') { S.deck.keys[m.i] = { k: 2, v: 'C:\\x', n: m.dir ? 'My folder' : 'My file' }; ST(S); }
 }
 
