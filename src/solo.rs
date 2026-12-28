@@ -2,9 +2,13 @@
 //
 // مايك واحد ما يعرف من أي جهة جا الصوت، فنعرفه من شيئين: هل هو كلام إنسان (RNNoise)، وهل هو قريب بعلو كلام الشخص
 // نفسه. المايك مقفول دايم، وينفتح قبل الكلمة بشوي: الصوت متأخر أجزاء من الثانية، فنعرف إنه كلام قبل ما يطلع أوله.
+//
+// واللي يجي مع الكلام في نفس اللحظة يفصله نموذج أقوى (DeepFilterNet3). وصوت الشخص نفسه ما ينلمس: إذا ما فيه إزعاج
+// يطلع صوته الأصلي مثل ما دخل، ونموذج العزل ما ياخذ مكانه إلا لحظة الإزعاج.
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::ffi::c_void;
+use std::sync::mpsc::{channel, Receiver};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 #[serde(default)]
@@ -39,6 +43,12 @@ static MODEL: &Aligned<[u8]> = &Aligned(*include_bytes!("../native/rnnoise/model
 const N: usize = 480;
 /// كم قطعة نأخر الصوت عشان نلحق نفتح قبل أول الكلمة
 const LOOK: usize = 2;
+/// والصوت اللي يطلع كله متأخر كذا قطعة عن اللي دخل: قطعتين من RNNoise نفسه، والباقي LOOK
+const RAW: usize = 2 + LOOK;
+/// كم قطعة يسمعها النموذج الثاني قبل ما نعتمد عليه
+const WARM: u32 = 30;
+/// وكم قطعة فيها صوت يسمعها قبل ما ياخذ مكان الصوت الأصلي: أول ثانيتين ما يعرف صوت الشخص، ويغيره شوي
+const KNOW: u32 = 200;
 
 struct Net {
     m: *mut c_void,
@@ -76,6 +86,76 @@ impl Drop for Net {
             rnnoise_destroy(self.s);
             rnnoise_model_free(self.m);
         }
+    }
+}
+
+/// يفصل كلام الشخص عن اللي معه في نفس اللحظة. صوته يطلع متأخر 3 قطع عن اللي دخل
+struct Deep(deepfilter::tract::DfTract);
+// يتبنى في خيط لحاله وينتقل كامل لخيط الصوت، وما أحد غيره يمسكه
+unsafe impl Send for Deep {}
+const DEEP_LATE: usize = 3;
+impl Deep {
+    fn new() -> Option<Deep> {
+        use deepfilter::tract::{DfParams, DfTract, RuntimeParams};
+        let p = DfParams::from_bytes(include_bytes!("../native/deepfilter/model.tar.gz")).ok()?;
+        // يشتغل كامل طول الوقت: لو يفتح ويقفل لحاله يتغير الصوت بنص الكلمة
+        let d = DfTract::new(p, &RuntimeParams::default().with_thresholds(-10.0, 100.0, 100.0)).ok()?;
+        (d.hop_size == N && d.sr == 48000 && d.lookahead + 1 == DEEP_LATE).then_some(Deep(d))
+    }
+    fn run(&mut self, x: &[f32; N]) -> Option<[f32; N]> {
+        let mut y = [0f32; N];
+        let i = ndarray::ArrayView2::from_shape((1, N), &x[..]).ok()?;
+        let o = ndarray::ArrayViewMut2::from_shape((1, N), &mut y[..]).ok()?;
+        self.0.process(i, o).ok()?;
+        y.iter().all(|v| v.is_finite()).then_some(y)
+    }
+}
+
+/// كم نسمع من كل واحد: الصوت الأصلي (0) أو المعزول (1)
+struct Hand {
+    say: f32, // علو كلامه القريب
+    pure: Option<f32>, // آخر قطعتين كلام صافي ما معه شي، وهذا علوها (ديسيبل)
+    two: bool,
+    keep: u32,
+    want: f32,
+    at: f32,
+}
+impl Hand {
+    fn new() -> Hand {
+        Hand { say: 0.0, pure: None, two: false, keep: 0, want: 0.0, at: 0.0 }
+    }
+    /// يشوف القطعة الجاية: اللي شاله العزل منها كم هو جنب الكلام. الكلام الصافي يطلع تحت -23 ديسيبل، والتصفيق
+    /// والكيبورد فوق -13
+    fn see(&mut self, raw: &[f32; N], clean: &[f32; N]) {
+        let p = |x: &mut dyn Iterator<Item = f32>| x.map(|v| v * v).sum::<f32>() / N as f32;
+        let gone = p(&mut raw.iter().zip(clean).map(|(a, b)| a - b));
+        let now = p(&mut clean.iter().copied());
+        self.say = now.max(self.say * 0.93);
+        let one = now > 3e-5 && gone < now * 0.02;
+        self.pure = (one && self.two).then(|| 10.0 * now.log10());
+        self.two = one;
+        let r = 10.0 * ((gone + 1e-12) / (self.say + 1e-9)).log10();
+        let k = if gone < 1e-6 { 0.0 } else { ((r + 22.0) / 9.0).clamp(0.0, 1.0) };
+        if k >= self.want {
+            (self.want, self.keep) = (k, 12);
+        } else if self.keep > 0 {
+            self.keep -= 1;
+        } else {
+            self.want = (self.want - 0.1).max(k);
+        }
+    }
+    fn mix(&mut self, raw: &[f32; N], clean: &[f32; N]) -> [f32; N] {
+        let step = (self.want - self.at) / N as f32;
+        let mut o = [0f32; N];
+        for i in 0..N {
+            self.at += step;
+            o[i] = raw[i] + (clean[i] - raw[i]) * self.at;
+        }
+        self.at = self.want;
+        if self.at == 0.0 {
+            return *raw;
+        }
+        o
     }
 }
 
@@ -145,8 +225,28 @@ impl Ear {
     }
 }
 
+impl Ear {
+    /// حرف زي القاف والكاف يجي قبل الصوت نفسه، والأول ما يعرفه كلام: نفتح له لو طلع صافي وبعلو الشخص. التصفيق
+    /// والكيبورد ما يطلعون صافيين
+    fn pure(&mut self, e: Option<f32>) -> bool {
+        if let (Some(e), Some(m)) = (e, self.me) {
+            if e > m - self.near * 0.6 {
+                self.left = self.left.max(6);
+            }
+        }
+        self.left > 0
+    }
+}
+
 pub struct Solo {
     net: Option<Net>,
+    deep: Option<Deep>,
+    soon: Option<Receiver<Deep>>, // يتجهز في الخلفية (ثلث ثانية)، ولين يجهز نمشي على الأول لحاله
+    warm: u32,
+    know: u32,
+    hand: Hand,
+    raw: VecDeque<[f32; N]>, // الصوت مثل ما دخل، آخره أول قطعة
+    held: [f32; N],          // المعزول، متأخر قطعة زيادة عشان نشوف الإزعاج قبل ما يطلع
     ear: Ear,
     late: VecDeque<[f32; N]>,
     gain: f32,
@@ -157,7 +257,19 @@ pub struct Solo {
 }
 impl Solo {
     pub fn new() -> Solo {
-        Solo { net: Net::new(), ear: Ear::new(), late: (0..LOOK).map(|_| [0.0; N]).collect(), gain: 0.0, say: 0, inb: Vec::with_capacity(N * 4), out: VecDeque::with_capacity(N * 8), slack: false }
+        let (tx, rx) = channel();
+        let _ = std::thread::Builder::new().name("deep".into()).spawn(move || {
+            if let Some(d) = Deep::new() {
+                let _ = tx.send(d);
+            }
+        });
+        Solo { net: Net::new(), deep: None, soon: Some(rx), warm: 0, know: 0, hand: Hand::new(), raw: (0..=RAW).map(|_| [0.0; N]).collect(), held: [0.0; N], ear: Ear::new(), late: (0..LOOK).map(|_| [0.0; N]).collect(), gain: 0.0, say: 0, inb: Vec::with_capacity(N * 4), out: VecDeque::with_capacity(N * 8), slack: false }
+    }
+    #[cfg(test)]
+    fn ready(mut self) -> Solo {
+        self.deep = self.soon.take().and_then(|r| r.recv().ok());
+        assert!(self.deep.is_some());
+        self
     }
     /// 0 إلى 100: كل ما زاد صار أدق وأقفل
     pub fn set(&mut self, v: u8) {
@@ -189,15 +301,46 @@ impl Solo {
             *v = self.out.pop_front().unwrap_or(0.0);
         }
     }
+    /// يبدل قطعة RNNoise بصوت الشخص الأصلي، والمعزول وقت الإزعاج
+    fn split(&mut self, x: &[f32; N], o: &mut [f32; N]) {
+        if let Some(d) = self.soon.as_ref().and_then(|r| r.try_recv().ok()) {
+            (self.deep, self.soon) = (Some(d), None);
+        }
+        let Some(d) = &mut self.deep else { return };
+        let Some(y) = d.run(x) else {
+            // ما يصير، ولو صار نرجع للأول ولا يوقف الصوت
+            (self.deep, self.hand) = (None, Hand::new());
+            return;
+        };
+        if self.know < KNOW {
+            self.know += (db(x) > -50.0) as u32;
+        } else {
+            self.hand.see(&self.raw[RAW - DEEP_LATE], &y);
+        }
+        let was = std::mem::replace(&mut self.held, y);
+        let new = self.hand.mix(&self.raw[0], &was);
+        self.warm = (self.warm + 1).min(WARM + 1);
+        if self.warm == WARM {
+            // أول مرة: من هذا لذاك بدون طقة
+            for (i, v) in o.iter_mut().enumerate() {
+                *v += (new[i] - *v) * (i + 1) as f32 / N as f32;
+            }
+        } else if self.warm > WARM {
+            *o = new;
+        }
+    }
     fn frame(&mut self, x: &[f32; N]) -> [f32; N] {
         let mut y = [0f32; N];
         let Some(net) = &mut self.net else { return *x };
         let v = net.run(x, &mut y);
         let e = db(&y);
-        let open = self.ear.hear(v, e);
-        self.say = if open { 16 } else { self.say.saturating_sub(1) };
         self.late.push_back(y);
         let mut o = self.late.pop_front().unwrap_or(y);
+        self.raw.pop_front();
+        self.raw.push_back(*x);
+        self.split(x, &mut o);
+        let open = self.ear.hear(v, e) | self.ear.pure(self.hand.pure);
+        self.say = if open { 16 } else { self.say.saturating_sub(1) };
         // يفتح في 5 ملي ثانية، ويقفل في 40
         let step = if open { 1.0 / 240.0 } else { -1.0 / 1920.0 };
         for s in &mut o {
@@ -273,7 +416,7 @@ mod tests {
         let mut s = 0x1234_5678u32;
         let x: Vec<f32> = (0..96000).map(|_| { s ^= s << 13; s ^= s >> 17; s ^= s << 5; (s as f32 / u32::MAX as f32 - 0.5) * 0.4 }).collect();
         let run = |sizes: &[usize]| {
-            let mut c = Solo::new();
+            let mut c = Solo::new().ready();
             assert!(c.net.is_some());
             // مفتوح طول الوقت
             (c.ear.sure, c.ear.near) = (0.0, 1000.0);
@@ -294,12 +437,102 @@ mod tests {
             assert!((0..=N).any(|d| (20000..90000).all(|i| a[i] == b[i + d])), "{s:?}");
         }
     }
+    fn noise(n: usize, k: f32) -> Vec<f32> {
+        let mut s = 0x1234_5678u32;
+        (0..n).map(|_| { s ^= s << 13; s ^= s >> 17; s ^= s << 5; (s as f32 / u32::MAX as f32 - 0.5) * k }).collect()
+    }
+    /// ما فيه إزعاج: يطلع صوته نفسه بالضبط. وإزعاج: المعزول، ويرجع بعده للأصلي
+    #[test]
+    fn a_clean_voice_is_the_very_same_sound() {
+        let n = noise(N * 400, 0.3);
+        let at = |i: usize| -> [f32; N] { n[i * N..(i + 1) * N].try_into().unwrap() };
+        let mut h = Hand::new();
+        for i in 0..100 {
+            // العزل يغير الصوت الصافي شوي (-27 ديسيبل)، وما ياخذ مكانه
+            let (raw, clean) = (at(i), at(i).map(|v| v * 0.955));
+            h.see(&raw, &clean);
+            assert_eq!(h.mix(&raw, &clean), raw);
+        }
+        for i in 100..110 {
+            let (clean, clap) = (at(i), at(i + 200));
+            let raw: [f32; N] = std::array::from_fn(|j| clean[j] + clap[j]);
+            h.see(&raw, &clean);
+            let o = h.mix(&raw, &clean);
+            if i > 100 {
+                assert!(o.iter().zip(&clean).all(|(a, b)| (a - b).abs() < 1e-6));
+            }
+        }
+        let back = (110..200).position(|i| {
+            let clean = at(i);
+            h.see(&clean, &clean);
+            h.mix(&clean, &clean);
+            h.at == 0.0
+        });
+        assert!((10..40).contains(&back.unwrap()), "{back:?}");
+    }
+    /// الأصلي والمعزول على نفس اللحظة بالضبط، والتأخير الكامل 40 ملي ثانية مثل أول
+    #[test]
+    fn both_ways_are_on_time() {
+        let mut c = Solo::new().ready();
+        (c.ear.sure, c.ear.near) = (0.0, 1000.0);
+        let x = noise(48000, 0.4);
+        let mut y = x.clone();
+        y.chunks_mut(N).for_each(|b| c.run(b));
+        // ضجة: المعزول. نشوف القطع نفسها قبل الخلط
+        let mut d = Solo::new().ready();
+        for f in x.chunks_exact(N) {
+            d.frame(f.try_into().unwrap());
+        }
+        assert!(d.raw[0][..] == x[(100 - RAW - 1) * N..(100 - RAW) * N]);
+        // نبضة وحدة تطلع من النموذج بعد DEEP_LATE قطع
+        let mut deep = Deep::new().unwrap();
+        let (mut best, mut say) = ((0.0f32, 0), vec![0f32; N * 60]);
+        for (i, v) in say.iter_mut().enumerate() {
+            let t = i as f32 / 48000.0;
+            *v = (1..20).map(|h| (t * 140.0 * h as f32 * std::f32::consts::TAU).sin() / h as f32).sum::<f32>() * 0.1 * (0.5 - 0.5 * (t * 4.0 * std::f32::consts::TAU).cos());
+        }
+        let o: Vec<f32> = say.chunks_exact(N).flat_map(|f| deep.run(f.try_into().unwrap()).unwrap()).collect();
+        for lag in 0..N * 6 {
+            let m = (N * 20..N * 50).map(|i| o[i + lag] * say[i]).sum::<f32>();
+            if m > best.0 {
+                best = (m, lag);
+            }
+        }
+        assert_eq!(best.1, DEEP_LATE * N);
+    }
+    /// يمرر ملفات f32 على 48 ألف: WXLR_FILES = مجلد، كل i_*.f32 فيه يطلع منه n_*.f32
+    #[test]
+    #[ignore]
+    fn files() {
+        let d = std::env::var("WXLR_FILES").unwrap();
+        let all: Vec<_> = std::fs::read_dir(d).unwrap().flatten().map(|e| e.path()).filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("i_")).collect();
+        std::thread::scope(|t| {
+            for p in &all {
+                t.spawn(move || {
+                    let mut x: Vec<f32> = std::fs::read(p).unwrap().chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
+                    let mut s = Solo::new().ready();
+                    s.set(70);
+                    let (t0, mut worst, n) = (std::time::Instant::now(), 0f64, x.len() / N);
+                    let mut noisy = 0;
+                    for (i, c) in x.chunks_mut(N).enumerate() {
+                        let a = std::time::Instant::now();
+                        s.run(c);
+                        noisy += (s.hand.at > 0.0) as usize;
+                        if i > 50 { worst = worst.max(a.elapsed().as_secs_f64() * 1e3); }
+                    }
+                    println!("{} {:.2} ms a frame, longest {:.2}, separated {:.1}%", p.file_name().unwrap().to_string_lossy(), t0.elapsed().as_secs_f64() * 1e3 / n as f64, worst, noisy as f64 * 100.0 / n as f64);
+                    let to = p.with_file_name(p.file_name().unwrap().to_string_lossy().replacen("i_", "n_", 1));
+                    std::fs::write(to, x.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+                });
+            }
+        });
+    }
     /// بصوت حقيقي: WXLR_SAY كلام و WXLR_NOISE تصفيق وكيبورد، ملفات f32 على 48 ألف
     #[test]
     #[ignore]
     fn real_sounds() {
         let rd = |k: &str| -> Vec<f32> { std::fs::read(std::env::var(k).unwrap()).unwrap().chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect() };
-        let run = |x: &[f32]| { let mut s = Solo::new(); let mut x = x.to_vec(); x.chunks_mut(480).for_each(|c| s.run(c)); x };
+        let run = |x: &[f32]| { let mut s = Solo::new().ready(); let mut x = x.to_vec(); x.chunks_mut(480).for_each(|c| s.run(c)); x };
         let (say, noise) = (rd("WXLR_SAY"), rd("WXLR_NOISE"));
         // قبل أول كلمة ما يعرف قوة صوته بعد، وبعدها يعرفها
         for (when, said) in [("before the first word", 0), ("after 20 s of speech", 960_000)] {

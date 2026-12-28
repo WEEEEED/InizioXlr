@@ -87,6 +87,14 @@ Valin and others, used under its BSD 3-Clause licence. The sources are in
 weights are packed in `native/rnnoise/model.bin`. The licence is kept beside the
 code in `native/rnnoise/COPYING`.
 
+## DeepFilterNet
+
+What sounds together with the voice (keys, claps, knocks) is taken out by
+[DeepFilterNet3](https://github.com/Rikorose/DeepFilterNet) by Hendrik Schröter, used under its MIT licence. The
+real-time part of its library is in `native/deepfilter`, and the network's weights are in
+`native/deepfilter/model.tar.gz`. The licence is kept beside the code in `native/deepfilter/LICENSE-MIT`. It runs on
+[tract](https://github.com/sonos/tract) (MIT or Apache 2.0). Everything runs on the person's own PC.
+
 ## Slider figures
 
 The pictures in `ui/fig` were drawn with [Animagine XL 4.0](https://huggingface.co/cagliostrolab/animagine-xl-4.0)
