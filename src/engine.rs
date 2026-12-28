@@ -400,6 +400,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
                 if e.let_go() && e.dev.is_some() {
                     let _ = e.cough_apply();
                 }
+                e.gate_rest();
                 e.rec = None;
                 e.back = None;
                 e.board = None;
@@ -413,6 +414,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
             Ok(Msg::End) => {
                 // ويندوز يطفي: المايك يرجع لطريقه العادي على الجهاز، عشان يشتغل من أول ما يقوم الكمبيوتر
                 e.save();
+                e.gate_rest();
                 e.fx_stop();
             }
             Ok(Msg::Ui(v)) => e.ui(v),
@@ -2524,20 +2526,27 @@ impl Engine {
         if !self.gate_on() {
             return gate::OFF;
         }
-        self.room.floor().map_or(self.st.mic.gate.thr, |f| self.st.mic.gate.thr.max(f))
+        if self.room.open() { gate::OFF } else { self.room.limit(self.st.mic.gate.thr) }
     }
-    /// الغرفة تغيرت: نعطي الجهاز الحد الجديد وهو ساكت بس، عشان ما نلمس شي وهو يتكلم
+    /// بدا يتكلم: نفتحها وتبقى مفتوحة لين يسكت، فما ينقطع كلامه. وترجع للحد، ويمشي مع ضجة الغرفة
     fn gate_follow(&mut self) -> R {
         let thr = self.gate_thr();
-        if !self.gate_on() || !self.room.calm() || (thr - self.gate_sent).abs() < 2 {
+        let turn = (thr == gate::OFF) != (self.gate_sent == gate::OFF);
+        if !self.gate_on() || (!turn && (thr - self.gate_sent).abs() < 2) {
             return Ok(());
         }
+        self.gate_send(thr)
+    }
+    fn gate_send(&mut self, thr: i8) -> R {
         self.gate_sent = thr;
-        if self.push_at.is_none() {
-            self.push_at = Some(Instant::now());
-        }
         self.dev()?.set_mic_params(&[(0x30200, f32b(thr as f32))])?;
         self.dev()?.set_effects(&[(0x0011, thr as i32)])
+    }
+    /// البرنامج يقفل وهو يتكلم: ما بيبقى أحد يرجع الحد بعدنا
+    fn gate_rest(&mut self) {
+        if self.gate_on() && self.gate_sent == gate::OFF && self.dev.is_some() {
+            let _ = self.gate_send(self.room.limit(self.st.mic.gate.thr));
+        }
     }
     fn mic_all(&mut self) -> R {
         let m = self.st.mic.clone();
@@ -2940,14 +2949,15 @@ impl Engine {
                 let now = Instant::now();
                 let dt = self.heard.replace(now).map_or(0.05, |t| now.duration_since(t).as_secs_f32().min(0.2));
                 // المقياس يقرأ المايك قبل الكتم، فنتعلم الغرفة حتى وهو مكتوم
-                self.room.hear(l, dt);
+                self.room.hear(l, dt, self.st.mic.gate.thr);
                 let r = self.gate_follow();
                 self.guard(r);
                 if !self.visible {
                     return;
                 }
                 let fx = self.voice.as_ref().filter(|_| self.fx_now()).map(|v| v.peak_db()).unwrap_or(-72.0);
-                self.js(format!("LV({:.1},{:.1})", l, fx));
+                let shut = if self.gate_on() { self.gate_sent.to_string() } else { "null".into() };
+                self.js(format!("LV({:.1},{:.1},{shut})", l, fx));
             }
             Err(e) => self.lost(&e),
         }
@@ -4169,8 +4179,18 @@ mod tests {
             // البوابة: ضجة الغرفة -41 (الكسب 52) والحد -50، فالجهاز ياخذ حد أعلى من الضجة. واختياره يبقى
             hand("mic -93\n");
             wait(4500);
-            assert_eq!((fx(0x14), fx(0x11), fx(0x15), kept().mic.gate.thr), (1, -30, -61, -50), "gate, mini {mini}");
-            assert_eq!(key("80b", 0x30200).map(f32::from_le_bytes), Some(-30.0));
+            assert_eq!((fx(0x14), fx(0x11), fx(0x15), kept().mic.gate.thr), (1, -28, -61, -50), "gate, mini {mini}");
+            assert_eq!(key("80b", 0x30200).map(f32::from_le_bytes), Some(-28.0));
+            // يتكلم: تفتح على الآخر وتبقى، حتى لو غيّر شي في المايك وهو يتكلم. ويسكت: ترجع للحد
+            hand("mic -70\n");
+            wait(400);
+            assert_eq!((fx(0x14), fx(0x11), fx(0x15)), (1, -59, -61), "talking, mini {mini}");
+            assert_eq!(key("80b", 0x30200).map(f32::from_le_bytes), Some(-59.0));
+            ui(json!({"t": "mic", "k": "gate.release", "v": 18}));
+            assert_eq!((fx(0x14), fx(0x11), fx(0x17)), (1, -59, 18), "changed while talking, mini {mini}");
+            hand("mic -93\n");
+            wait(1500);
+            assert_eq!((fx(0x14), fx(0x11), kept().mic.gate.thr), (1, -28, -50), "quiet again, mini {mini}");
             // حده أعلى من الغرفة: حده هو
             ui(json!({"t": "mic", "k": "gate.thr", "v": -20}));
             assert_eq!(fx(0x11), -20);
@@ -4180,11 +4200,17 @@ mod tests {
             wait(1500);
             assert_eq!((fx(0x14), fx(0x11)), (0, -59));
             ui(json!({"t": "mic", "k": "gate.thr", "v": -58}));
-            assert_eq!((fx(0x14), fx(0x11), fx(0x15)), (1, -30, -61), "on again, mini {mini}");
+            assert_eq!((fx(0x14), fx(0x11), fx(0x15)), (1, -28, -61), "on again, mini {mini}");
             ui(json!({"t": "mic", "k": "gate.on", "v": false}));
             assert_eq!(fx(0x14), 0);
+            // يقفل البرنامج وهو يتكلم: الحد يرجع قبل ما نطلع
+            ui(json!({"t": "mic", "k": "gate.on", "v": true}));
+            hand("mic -70\n");
+            wait(400);
+            assert_eq!(fx(0x11), -59);
             tx.send(Msg::Quit).unwrap();
             t.join().unwrap();
+            assert_eq!(fx(0x11), -28, "after closing, mini {mini}");
             let _ = std::fs::remove_dir_all(&d);
         }
     }

@@ -95,10 +95,6 @@ impl Talk {
     pub fn new() -> Talk {
         Talk { avg: 0.0, quiet: VecDeque::new(), room: -45.0, hot: 0.0, age: 0.0, long: 0.0, put: 0.0, calc: 0.0 }
     }
-    /// ضجة الغرفة، بعد ما نسمع منها كم قراءة
-    pub fn room(&self, few: usize) -> Option<f32> {
-        (self.quiet.len() >= few && self.age > 1.5).then_some(self.room)
-    }
     pub fn hear(&mut self, db: f32, dt: f32, low: bool) -> bool {
         // مكتوم أو ما فيه قراءة
         if db <= NONE {

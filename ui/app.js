@@ -2759,7 +2759,7 @@ window.DEV = d => {
   else sync();
   scrSync();
 };
-window.LV = (db, fx) => { LVL = db; FXL = fx ?? -72; for (const f of lvs) f(db, FXL); };
+window.LV = (db, fx, shut) => { LVL = db; FXL = fx ?? -72; if (S && shut !== undefined) S.gate_at = shut; for (const f of lvs) f(db, FXL); };
 window.HK = bad => { BAD = bad || []; if (booted && S && (page === 'settings' || page === 'sb') && !recState) { skey = structKey(); render(false, true); } };
 window.W = m => { document.body.classList.toggle('max', !!m); const b = $('#mxb'); if (b) b.innerHTML = ic(m ? 'restore' : 'max'); };
 window.PROFILES = p => { P = p; if (S && booted) render(false, page !== 'settings'); };
