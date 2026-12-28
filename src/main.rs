@@ -1,9 +1,11 @@
 #![windows_subsystem = "windows"]
 mod apps;
+mod deck;
 mod duck;
 mod engine;
 mod ending;
 mod full;
+mod gate;
 mod goxlr;
 mod level;
 mod micprof;
@@ -55,6 +57,8 @@ pub enum Ev {
     SbKeys(Vec<bool>, bool, bool),
     /// الخانة، والملفات اللي اختارها، وهل تنضاف على أصواتها (السامبلر) أو مكان الأول
     Picked(usize, Vec<std::path::PathBuf>, bool),
+    /// «ستريم ديك»: زر واللي اختاره له الشخص
+    Deck(usize, std::path::PathBuf),
     /// مجلد الأصوات اللي اختاره
     Dir(Option<std::path::PathBuf>),
     /// زر ماوس مربوط بأمر
@@ -319,6 +323,10 @@ fn main() {
         return apps::selftest(&a[1..]);
     }
     #[cfg(debug_assertions)]
+    if a.first().map(String::as_str) == Some("--deck") {
+        return deck::selftest(&a[1..]);
+    }
+    #[cfg(debug_assertions)]
     if a.first().map(String::as_str) == Some("--sbtest") {
         return sb::selftest(&a[1..]);
     }
@@ -507,6 +515,10 @@ fn app(hidden: bool, updated: bool) {
                     let _ = u.tx.send(Msg::Ui(json!({"t": "act", "a": a})));
                 }
                 Ev::Picked(i, p, more) => u.sb_import(i, p, more),
+                Ev::Deck(i, p) => {
+                    let n = if p.is_dir() { p.file_name() } else { p.file_stem() }.unwrap_or(p.as_os_str()).to_string_lossy().into_owned();
+                    let _ = u.tx.send(Msg::Ui(json!({"t": "deckkey", "i": i, "k": deck::FILE, "v": p.to_string_lossy(), "n": n})));
+                }
                 Ev::Dir(p) => {
                     if let Some(p) = p {
                         let _ = u.tx.send(Msg::Ui(json!({"t": "sbdir", "p": p.to_string_lossy()})));
@@ -881,6 +893,12 @@ impl Ui {
                 let i = m["i"].as_u64().unwrap_or(0) as usize;
                 pick_sound(self.w.hwnd() as isize, self.px.clone(), Some((i, m["more"] == true)), self.cfg.lang != "en");
             }
+            "deckapps" => deck::apps(self.px.clone()),
+            "deckpics" => {
+                let l = m["l"].as_array().into_iter().flatten().take(deck::KEYS).map(|x| (x[0].as_u64().unwrap_or(0) as u8, x[1].as_str().unwrap_or("").to_string())).collect();
+                deck::pictures(l, self.px.clone());
+            }
+            "deckpick" => pick_open(self.w.hwnd() as isize, self.px.clone(), m["i"].as_u64().unwrap_or(0) as usize, m["dir"] == true, self.cfg.lang != "en"),
             "sbdirpick" => pick_sound(self.w.hwnd() as isize, self.px.clone(), None, self.cfg.lang != "en"),
             // يفتح مجلد الأصوات في ويندوز، ولو فيه ملف يأشر عليه
             "sbopen" => {
@@ -1131,45 +1149,59 @@ fn import_sound(src: &std::path::Path) -> Option<(String, String)> {
     std::fs::copy(src, dir.join(&name)).ok()?;
     Some((name, stem.chars().take(40).collect()))
 }
-/// نافذة اختيار ملف الصوت، أو مجلد الأصوات لو ما فيه خانة (في خيط لحاله عشان البرنامج ما يوقف)
-fn pick_sound(owner: isize, px: Proxy, i: Option<(usize, bool)>, ar: bool) {
-    std::thread::spawn(move || unsafe {
-        use windows::Win32::System::Com::*;
-        use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
-        use windows::Win32::UI::Shell::*;
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-        let mut out = vec![];
-        if let Ok(d) = CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) {
-            let spec = [COMDLG_FILTERSPEC { pszName: if ar { w!("ملفات الصوت") } else { w!("Sound files") }, pszSpec: w!("*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac;*.ogg;*.opus") }];
-            if i.is_some() {
-                let _ = d.SetFileTypes(&spec);
-                let _ = d.SetTitle(if ar { w!("اختار ملف صوت") } else { w!("Choose a sound") });
-            } else {
-                let _ = d.SetTitle(if ar { w!("اختار مجلد الأصوات والتسجيلات") } else { w!("Choose the folder for sounds and recordings") });
-            }
-            if let Ok(o) = d.GetOptions() {
-                let _ = d.SetOptions(o | FOS_FORCEFILESYSTEM | match i {
-                    Some((_, true)) => FOS_FILEMUSTEXIST | FOS_ALLOWMULTISELECT,
-                    Some(_) => FOS_FILEMUSTEXIST,
-                    None => FOS_PICKFOLDERS,
-                });
-            }
-            if d.Show(Some(HWND(owner as _))).is_ok() {
-                if let Ok(l) = d.GetResults() {
-                    for it in (0..l.GetCount().unwrap_or(0)).filter_map(|k| l.GetItemAt(k).ok()) {
-                        if let Ok(p) = it.GetDisplayName(SIGDN_FILESYSPATH) {
-                            out.extend(p.to_string().ok().map(std::path::PathBuf::from));
-                            CoTaskMemFree(Some(p.0 as *const _));
-                        }
+/// نافذة الاختيار في ويندوز (تنادى من خيط لحاله عشان البرنامج ما يوقف)
+unsafe fn choose(owner: isize, title: PCWSTR, types: &[windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC], opts: windows::Win32::UI::Shell::FILEOPENDIALOGOPTIONS) -> Vec<std::path::PathBuf> {
+    use windows::Win32::System::Com::*;
+    use windows::Win32::UI::Shell::*;
+    let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    let mut out = vec![];
+    if let Ok(d) = CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) {
+        if !types.is_empty() {
+            let _ = d.SetFileTypes(types);
+        }
+        let _ = d.SetTitle(title);
+        if let Ok(o) = d.GetOptions() {
+            let _ = d.SetOptions(o | FOS_FORCEFILESYSTEM | opts);
+        }
+        if d.Show(Some(HWND(owner as _))).is_ok() {
+            if let Ok(l) = d.GetResults() {
+                for it in (0..l.GetCount().unwrap_or(0)).filter_map(|k| l.GetItemAt(k).ok()) {
+                    if let Ok(p) = it.GetDisplayName(SIGDN_FILESYSPATH) {
+                        out.extend(p.to_string().ok().map(std::path::PathBuf::from));
+                        CoTaskMemFree(Some(p.0 as *const _));
                     }
                 }
             }
         }
-        CoUninitialize();
+    }
+    CoUninitialize();
+    out
+}
+/// اختيار ملف الصوت، أو مجلد الأصوات لو ما فيه خانة
+fn pick_sound(owner: isize, px: Proxy, i: Option<(usize, bool)>, ar: bool) {
+    std::thread::spawn(move || unsafe {
+        use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+        use windows::Win32::UI::Shell::*;
+        let spec = [COMDLG_FILTERSPEC { pszName: if ar { w!("ملفات الصوت") } else { w!("Sound files") }, pszSpec: w!("*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac;*.ogg;*.opus") }];
         let _ = px.send_event(match i {
-            Some((i, more)) => Ev::Picked(i, out, more),
-            None => Ev::Dir(out.pop()),
+            Some((i, more)) => Ev::Picked(i, choose(owner, if ar { w!("اختار ملف صوت") } else { w!("Choose a sound") }, &spec, if more { FOS_FILEMUSTEXIST | FOS_ALLOWMULTISELECT } else { FOS_FILEMUSTEXIST }), more),
+            None => Ev::Dir(choose(owner, if ar { w!("اختار مجلد الأصوات والتسجيلات") } else { w!("Choose the folder for sounds and recordings") }, &[], FOS_PICKFOLDERS).pop()),
         });
+    });
+}
+/// «ستريم ديك»: الملف أو المجلد اللي يفتحه الزر. الاختصار يبقى اختصار، عشان إعداداته ما تضيع
+fn pick_open(owner: isize, px: Proxy, i: usize, dir: bool, ar: bool) {
+    std::thread::spawn(move || unsafe {
+        use windows::Win32::UI::Shell::*;
+        let title = match (dir, ar) {
+            (false, true) => w!("اختار الملف اللي يفتحه الزر"),
+            (false, false) => w!("Choose the file this button opens"),
+            (true, true) => w!("اختار المجلد اللي يفتحه الزر"),
+            (true, false) => w!("Choose the folder this button opens"),
+        };
+        if let Some(p) = choose(owner, title, &[], if dir { FOS_PICKFOLDERS } else { FOS_FILEMUSTEXIST | FOS_NODEREFERENCELINKS }).pop() {
+            let _ = px.send_event(Ev::Deck(i, p));
+        }
     });
 }
 

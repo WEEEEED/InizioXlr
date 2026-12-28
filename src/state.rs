@@ -164,6 +164,7 @@ pub struct State {
     pub fx_songs: bool, // الأغاني تتغير مع الصوت
     pub solo: crate::solo::Set, // صوتي بس
     pub duck: crate::duck::Set, // الأغنية توطى مع الكلام
+    pub deck: crate::deck::Set, // أزرار المكسر تفتح برامج بدل الكتم
     pub sb: Sb,
     pub bright: bool, // كل لون بأقوى إضاءة في الجهاز
     pub full: crate::full::Full, // المكسر الكبير
@@ -209,6 +210,7 @@ impl Default for State {
             fx_songs: false,
             solo: Default::default(),
             duck: Default::default(),
+            deck: Default::default(),
             sb: Sb::default(),
             bright: true,
             full: crate::full::Full::default(),

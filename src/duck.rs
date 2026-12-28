@@ -74,7 +74,7 @@ impl Ear {
 
 /// يسمع المايك. مقياس الجهاز يعطي لقطات متراقصة: مايك حساس وصاحبه ساكت يقفز بين 50- و 30-، فالقفزة لحالها مو كلام.
 /// نمشي على المتوسط، ونقارنه بضجة الغرفة نفسها اللي نتعلمها وهو ساكت. مضبوطة على قياس مايك حقيقي
-struct Talk {
+pub struct Talk {
     avg: f32, // القوة، مو ديسيبل
     quiet: VecDeque<f32>,
     room: f32,
@@ -92,10 +92,14 @@ impl Talk {
     const NEED: f32 = 0.15;
     /// نتعلم الضجة من آخر 20 ثانية سكوت
     const KEEP: usize = 650;
-    fn new() -> Talk {
+    pub fn new() -> Talk {
         Talk { avg: 0.0, quiet: VecDeque::new(), room: -45.0, hot: 0.0, age: 0.0, long: 0.0, put: 0.0, calc: 0.0 }
     }
-    fn hear(&mut self, db: f32, dt: f32, low: bool) -> bool {
+    /// ضجة الغرفة، بعد ما نسمع منها كم قراءة
+    pub fn room(&self, few: usize) -> Option<f32> {
+        (self.quiet.len() >= few && self.age > 1.5).then_some(self.room)
+    }
+    pub fn hear(&mut self, db: f32, dt: f32, low: bool) -> bool {
         // مكتوم أو ما فيه قراءة
         if db <= NONE {
             (self.avg, self.hot, self.long) = (0.0, 0.0, 0.0);
@@ -455,9 +459,22 @@ pub fn mend() {
     });
 }
 
+/// ضجة مثل اللي يعطيها الجهاز مع مايك حساس: متوسطها ثابت وقراءاتها متراقصة
+#[cfg(test)]
+pub fn noise(level: f32) -> impl FnMut() -> f32 {
+    let mut x = 0x2545_f491u32;
+    move || {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        let u = (x as f32 / u32::MAX as f32).clamp(0.001, 0.999);
+        level + 10.0 * (-u.ln()).log10()
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{noise as room, *};
     use windows::core::{implement, BOOL, GUID};
     use windows::Win32::Media::Audio::Endpoints::*;
 
@@ -539,17 +556,6 @@ mod tests {
             }
         }
         (on as f32 / n as f32, first)
-    }
-    /// ضجة مثل اللي يعطيها الجهاز مع مايك حساس: متوسطها ثابت وقراءاتها متراقصة
-    fn room(level: f32) -> impl FnMut() -> f32 {
-        let mut x = 0x2545_f491u32;
-        move || {
-            x ^= x << 13;
-            x ^= x >> 17;
-            x ^= x << 5;
-            let u = (x as f32 / u32::MAX as f32).clamp(0.001, 0.999);
-            level + 10.0 * (-u.ln()).log10()
-        }
     }
     fn mix(a: f32, b: f32) -> f32 {
         10.0 * (10f32.powf(a / 10.0) + 10f32.powf(b / 10.0)).log10()

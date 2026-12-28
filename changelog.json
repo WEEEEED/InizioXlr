@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.17.0",
+    "ar": ["جديد: قسم «ستريم ديك». أزرار المكسر الستة تفتح لك أي برنامج أو ملف أو موقع بضغطة. وهو شغال ما تكتم، ولما تطفيه يرجع لها الكتم، والسلايدات تبقى مثل ما هي", "الكتم صار فوري: ينكتم أول ما تضغط الزر، بدون ما ينتظر لين تتركه", "البوابة في صفحة المايك: هوا الغرفة ما عاد يفتحها، فما يطلع صوت هوا وأنت ساكت. ولو نزّلت «الحد» لآخره ينطفي العزل تماماً"],
+    "en": ["New: a Stream Deck page. The six buttons on the mixer open any app, file or website with one press. While it is on they do not mute, and they mute again when you turn it off. The sliders stay as they are", "Mute is instant now: it mutes the moment you press the button, without waiting for you to let go", "The gate on the Mic page: room noise no longer opens it, so no hiss comes through while you are quiet. With Thresh all the way down the isolation is fully off"]
+  },
+  {
     "v": "1.16.0",
     "ar": ["«صوتي بس» صار بعزل ذكي بالذكاء الاصطناعي: يشيل الكيبورد والتصفيق والطرق حتى وأنت تتكلم، وصوتك يبقى مثل ما هو"],
     "en": ["Only my voice now has AI noise isolation: it takes out keys, claps and knocks even while you talk, and your voice stays as it is"]

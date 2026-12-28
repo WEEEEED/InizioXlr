@@ -5,7 +5,7 @@ use crate::sb::{self, Back, Board, Cmd, Now, Rec, SbEv};
 use crate::song::{self, Songs};
 use crate::state::*;
 use crate::voice::{Fx, Voice, Way};
-use crate::{duck, level, micprof, sys, tusb, Ev, Proxy};
+use crate::{deck, duck, gate, level, micprof, sys, tusb, Ev, Proxy};
 use serde_json::{json, Value};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
@@ -36,12 +36,29 @@ pub enum Msg {
 const ASK: Duration = Duration::from_secs(15);
 
 const GATE_ATTEN: [i8; 26] = [-6, -7, -8, -9, -10, -11, -12, -13, -14, -15, -16, -17, -18, -19, -20, -21, -22, -23, -24, -25, -26, -27, -28, -30, -32, -61];
+/// سلايدر «القوة» لآخره. فوق 97% وما وصل 100 كان ينقص 30 ديسيبل بس، فيبقى الهوا مسموع
+fn gate_atten(v: u8) -> i8 {
+    GATE_ATTEN[if v >= 97 { 25 } else { (v as f32 * 0.24) as usize }]
+}
 const RATIOS: [f32; 15] = [1.0, 1.1, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.2, 4.0, 5.6, 8.0, 16.0, 32.0, 64.0];
 const HOLD: Duration = Duration::from_millis(500);
 // أرقام أزرار الميني في خريطة الأزرار
 const B_MUTE: [u32; 4] = [4, 9, 14, 19];
 const B_BLEEP: u32 = 22;
 const B_COUGH: u32 = 23;
+/// الأزرار الستة اللي تصير «ستريم ديك»، بترتيبها في الصفحة
+const B_DECK: [u32; deck::KEYS] = [B_MUTE[0], B_MUTE[1], B_MUTE[2], B_MUTE[3], B_BLEEP, B_COUGH];
+
+/// ضغطة زر كتم: تسوي شغلها من أول ما ينضغط
+#[derive(Clone, Copy, PartialEq, Default)]
+enum Press {
+    #[default]
+    No,
+    /// كتمت: لو بقى ماسكه تصير كتم كامل
+    Made,
+    /// مكتوم عن جهة وحدة (الشات مثلاً): ما نفتحه لين يتركه، لأنه ممكن ماسكه عشان يكتم الكل
+    Wait,
+}
 
 struct Feat {
     anim: bool,
@@ -159,6 +176,12 @@ pub struct Engine {
     down: u16,
     dials: [i8; 4],
     clr: bool,                         // زر المسح مضغوط: الزر الجاي ينمسح صوته
+    mute_p: [Press; 5], // الفيدرات الأربعة وزر كتم المايك
+    taken: u32, // أزرار ضغطتها راحت لـ«ستريم ديك»
+    room: gate::Room,
+    room_for: (u8, u16), // نوع المايك وكسبه لما تعلمنا الغرفة
+    gate_sent: i8,       // الحد اللي عند الجهاز
+    heard: Option<Instant>,
     held: [Option<usize>; 4],          // خانة كل زر سامبلر ماسكه الشخص (ممكن يغيّر المجموعة قبل ما يتركه)
     rec_pad: Option<(usize, Instant)>, // تسجيل على زر ماسكه
     rec_to: Option<(usize, bool)>,     // وين يروح التسجيل لما يخلص (false = انرمى)
@@ -295,6 +318,12 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         down: 0,
         dials: [0; 4],
         clr: false,
+        mute_p: [Press::No; 5],
+        taken: 0,
+        room: gate::Room::new(),
+        room_for: (0, 0),
+        gate_sent: 0,
+        heard: None,
         held: [None; 4],
         rec_pad: None,
         rec_to: None,
@@ -405,9 +434,10 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
                 e.poll();
                 last_poll = Instant::now();
             }
-            if (e.visible || (e.duck.is_some() && e.st.duck.me)) && last_level.elapsed() >= Duration::from_millis(33) {
-                e.levels();
+            let seen = e.visible || (e.duck.is_some() && e.st.duck.me);
+            if (seen || e.gate_on()) && last_level.elapsed() >= Duration::from_millis(if seen { 33 } else { 60 }) {
                 last_level = Instant::now();
+                e.levels();
             }
             if last_official.elapsed() >= Duration::from_secs(3) {
                 last_official = Instant::now();
@@ -499,6 +529,7 @@ impl Engine {
     fn push_state(&self) {
         let mut v = serde_json::to_value(&self.st).unwrap_or(Value::Null);
         v["mic_test"] = json!(self.mic_test);
+        v["gate_at"] = json!(self.gate_on().then_some(self.gate_sent));
         v["bleep_on"] = json!(self.bleep_on);
         v["pressed"] = json!(self.pressed);
         v["mix2"] = json!(self.feat.mix2);
@@ -560,6 +591,8 @@ impl Engine {
         self.pressed = 0;
         self.press_t = [None; 32];
         self.hold_done = [false; 32];
+        self.mute_p = [Press::No; 5];
+        self.taken = 0;
         self.bleep_on = false;
         if self.rec_pad.is_some() {
             let _ = self.ex_up(X_PAD);
@@ -2371,54 +2404,102 @@ impl Engine {
         self.mark();
         Ok(())
     }
+    /// نزل زر كتم الفيدر
+    fn mute_down(&mut self, f: usize) -> R {
+        let on = self.st.faders[f].muted || self.st.faders[f].all;
+        self.mute_p[f] = match (on, self.fader_mutes_channel(f)) {
+            (false, _) => Press::Made,
+            (true, true) => Press::No,
+            (true, false) => Press::Wait,
+        };
+        if self.mute_p[f] == Press::Wait { Ok(()) } else { self.fader_mute(f, false) }
+    }
+    /// بقى ماسكه نص ثانية
+    fn mute_hold(&mut self, f: usize) -> R {
+        if std::mem::take(&mut self.mute_p[f]) == Press::No { Ok(()) } else { self.fader_mute(f, true) }
+    }
+    fn mute_up(&mut self, f: usize) -> R {
+        if std::mem::take(&mut self.mute_p[f]) == Press::Wait { self.fader_mute(f, false) } else { Ok(()) }
+    }
     fn cough_down(&mut self) -> R {
-        if self.st.cough.toggle {
+        let c = &mut self.st.cough;
+        if !c.toggle || !(c.on || c.all) {
+            c.on = true;
+            self.mute_p[4] = Press::Made;
+        } else if c.all || c.mfn == 0 {
+            c.on = false;
+            c.all = false;
+            self.mute_p[4] = Press::No;
+        } else {
+            self.mute_p[4] = Press::Wait;
             return Ok(());
         }
-        self.st.cough.on = true;
         self.cough_apply()
     }
     fn cough_hold(&mut self) -> R {
-        if !self.st.cough.toggle {
+        if !self.st.cough.toggle || std::mem::take(&mut self.mute_p[4]) == Press::No {
             return Ok(());
         }
         self.st.cough.on = true;
         self.st.cough.all = true;
         self.cough_apply()
     }
-    fn cough_up(&mut self, held: bool) -> R {
-        let c = &mut self.st.cough;
-        if c.toggle {
-            if held {
-                return Ok(());
-            }
-            if c.on || c.all {
-                c.on = false;
-                c.all = false;
-            } else {
-                c.on = true;
-            }
-        } else {
-            c.on = false;
-            c.all = false;
+    fn cough_up(&mut self) -> R {
+        let p = std::mem::take(&mut self.mute_p[4]);
+        if self.st.cough.toggle && p != Press::Wait {
+            return Ok(());
         }
+        self.st.cough.on = false;
+        self.st.cough.all = false;
         self.cough_apply()
     }
 
     // ---------- المايك ----------
+    /// -59 آخر السلايدر: ما فيه عزل أبداً، والهوا يطلع مثل ما هو. من -58 وفوق يشتغل
+    fn gate_on(&self) -> bool {
+        self.st.mic.gate.on && self.st.mic.gate.thr > gate::OFF
+    }
+    /// الحد اللي يوصل للجهاز: حد الشخص، وما ينزل داخل ضجة الغرفة
+    fn gate_thr(&self) -> i8 {
+        if !self.gate_on() {
+            return gate::OFF;
+        }
+        self.room.floor().map_or(self.st.mic.gate.thr, |f| self.st.mic.gate.thr.max(f))
+    }
+    /// الغرفة تغيرت: نعطي الجهاز الحد الجديد وهو ساكت بس، عشان ما نلمس شي وهو يتكلم
+    fn gate_follow(&mut self) -> R {
+        let thr = self.gate_thr();
+        if !self.gate_on() || !self.room.calm() || (thr - self.gate_sent).abs() < 2 {
+            return Ok(());
+        }
+        self.gate_sent = thr;
+        if self.push_at.is_none() {
+            self.push_at = Some(Instant::now());
+        }
+        self.dev()?.set_mic_params(&[(0x30200, f32b(thr as f32))])?;
+        self.dev()?.set_effects(&[(0x0011, thr as i32)])
+    }
     fn mic_all(&mut self) -> R {
         let m = self.st.mic.clone();
         let mut gain = [0u8; 4];
         let g = m.gain[m.kind.min(2) as usize].min(72);
         gain[2..4].copy_from_slice(&g.to_le_bytes());
-        let atten = GATE_ATTEN[if m.gate.atten > 99 { 25 } else { (m.gate.atten as f32 * 0.24) as usize }];
+        // الكسب تغيّر: ضجة الغرفة تغيرت معه، فنتعلمها من جديد
+        if self.room_for != (m.kind, g) {
+            self.room_for = (m.kind, g);
+            self.room = gate::Room::new();
+        }
+        let on = self.gate_on();
+        let thr = self.gate_thr();
+        self.gate_sent = thr;
+        let atten = if on { gate_atten(m.gate.atten) } else { GATE_ATTEN[0] };
         // الجهاز ما عنده أمر يطفي الكومبريسر، فنرسل له ضبط ما يغير الصوت: 1:1 وبدون تعويض
         let comp = if m.comp.on { m.comp.clone() } else { Comp { thr: 0, ratio: 0, makeup: 0, ..m.comp.clone() } };
         let ratio = RATIOS[(comp.ratio as usize).min(14)];
         let mut p: Vec<(u32, [u8; 4])> = vec![
             (0x000, [(m.kind == 1) as u8, 0, 0, 0]),
             (0x001 + m.kind.min(2) as u32, gain),
-            (0x30200, f32b(m.gate.thr as f32)),
+            (0x30200, f32b(thr as f32)),
             (0x30400, f32b(m.gate.attack as f32)),
             (0x30600, f32b(m.gate.release as f32)),
             (0x30900, f32b(atten as f32)),
@@ -2439,8 +2520,8 @@ impl Engine {
         let mut fx: Vec<(u32, i32)> = vec![
             (0x000b, m.deess as i32),
             (0x0010, m.gate_mode as i32),
-            (0x0011, m.gate.thr as i32),
-            (0x0014, m.gate.on as i32),
+            (0x0011, thr as i32),
+            (0x0014, on as i32),
             (0x0015, atten as i32),
             (0x0016, m.gate.attack as i32),
             (0x0017, m.gate.release as i32),
@@ -2589,9 +2670,8 @@ impl Engine {
                 changed = true;
             }
             if up & (1 << b) != 0 {
-                let held = self.hold_done[b as usize];
                 self.press_t[b as usize] = None;
-                let r = self.on_up(b, held);
+                let r = self.on_up(b);
                 self.guard(r);
                 changed = true;
             }
@@ -2611,11 +2691,25 @@ impl Engine {
             }
         }
     }
+    /// «ستريم ديك» شغال: الزر يفتح اللي عليه وبس، وما يكتم
+    fn deck_open(&mut self, i: usize) {
+        if let Some(k) = self.st.deck.keys.get(i).filter(|k| k.k != deck::NONE) {
+            deck::open(k.clone(), self.px.clone());
+        }
+    }
     fn on_down(&mut self, b: u32) -> R {
+        if let Some(i) = B_DECK.iter().position(|&x| x == b).filter(|_| self.st.deck.on) {
+            self.taken |= 1 << b;
+            self.deck_open(i);
+            return Ok(());
+        }
         if !self.mini {
             if let Some(i) = EX_BTN.iter().position(|&x| x == b) {
                 return self.ex_down(i);
             }
+        }
+        if let Some(f) = B_MUTE.iter().position(|&x| x == b) {
+            return self.mute_down(f);
         }
         match b {
             B_COUGH => self.cough_down(),
@@ -2627,20 +2721,25 @@ impl Engine {
         }
     }
     fn on_hold(&mut self, b: u32) -> R {
+        if self.taken & (1 << b) != 0 {
+            return Ok(());
+        }
         if let Some(f) = B_MUTE.iter().position(|&x| x == b) {
-            return self.fader_mute(f, true);
+            return self.mute_hold(f);
         }
         if b == B_COUGH {
             return self.cough_hold();
         }
         Ok(())
     }
-    fn on_up(&mut self, b: u32, held: bool) -> R {
-        if let Some(f) = B_MUTE.iter().position(|&x| x == b) {
-            if !held {
-                return self.fader_mute(f, false);
-            }
+    fn on_up(&mut self, b: u32) -> R {
+        // ضغطة أخذها «ستريم ديك»: تركها ما يسوي شي، حتى لو انطفى وهو ماسك
+        if self.taken & (1 << b) != 0 {
+            self.taken &= !(1 << b);
             return Ok(());
+        }
+        if let Some(f) = B_MUTE.iter().position(|&x| x == b) {
+            return self.mute_up(f);
         }
         if !self.mini {
             if let Some(i) = EX_BTN.iter().position(|&x| x == b) {
@@ -2648,7 +2747,7 @@ impl Engine {
             }
         }
         match b {
-            B_COUGH => self.cough_up(held),
+            B_COUGH => self.cough_up(),
             B_BLEEP => {
                 self.bleep_on = false;
                 self.buttons()
@@ -2661,9 +2760,16 @@ impl Engine {
         match d.mic_level() {
             Ok(l) => {
                 self.level = l;
+                let muted = self.mic_muted();
                 if let Some(d) = &self.duck {
-                    d.mic(if self.mic_muted() { None } else { Some(l) });
+                    d.mic(if muted { None } else { Some(l) });
                 }
+                let now = Instant::now();
+                let dt = self.heard.replace(now).map_or(0.05, |t| now.duration_since(t).as_secs_f32().min(0.2));
+                // المقياس يقرأ المايك قبل الكتم، فنتعلم الغرفة حتى وهو مكتوم
+                self.room.hear(l, dt);
+                let r = self.gate_follow();
+                self.guard(r);
                 if !self.visible {
                     return;
                 }
@@ -2708,9 +2814,17 @@ impl Engine {
                 self.assign(f, ch)?;
             }
             "mute" => {
+                let f = u("f").min(3);
                 if connected {
-                    self.fader_mute(u("f").min(3), m["hold"].as_bool().unwrap_or(false))?;
-                } else {
+                    match m["k"].as_str() {
+                        Some("down") => self.mute_down(f)?,
+                        Some("hold") => self.mute_hold(f)?,
+                        Some("up") => self.mute_up(f)?,
+                        // طلع الماوس عن الزر وهو ماسك
+                        Some(_) => self.mute_p[f] = Press::No,
+                        None => self.fader_mute(f, false)?,
+                    }
+                } else if matches!(m["k"].as_str(), None | Some("down")) {
                     let fd = &mut self.st.faders[u("f").min(3)];
                     fd.muted = !(fd.muted || fd.all);
                     fd.all = false;
@@ -2739,6 +2853,13 @@ impl Engine {
                     self.cough_apply()?;
                 }
             }
+            "deck" => self.st.deck.on = m["on"].as_bool().unwrap_or(false),
+            "deckkey" => {
+                if let Some(k) = self.st.deck.keys.get_mut(u("i")) {
+                    *k = deck::Key::from(m);
+                }
+            }
+            "deckgo" => self.deck_open(u("i")),
             "coughcfg" => {
                 if let Some(v) = m["toggle"].as_bool() {
                     self.st.cough.toggle = v;
@@ -3706,6 +3827,153 @@ mod tests {
             wait(500);
             assert_eq!((to(0), to(7), vol()), (mic, all, Some(120)), "windows ends, mini {mini}");
             assert!(read_kept::<State>(&data_file()).unwrap().solo.on);
+            tx.send(Msg::Quit).unwrap();
+            t.join().unwrap();
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+    /// الكتم من أول الضغطة، والماسك نص ثانية كتم كامل، و«ستريم ديك» يوقف الكتم، وحد البوابة فوق ضجة الغرفة. لحاله:
+    /// cargo test buttons_and_gate -- --ignored
+    #[cfg(debug_assertions)]
+    #[test]
+    #[ignore]
+    fn buttons_and_gate() {
+        use tao::platform::windows::EventLoopBuilderExtWindows;
+        let el = tao::event_loop::EventLoopBuilder::<Ev>::with_user_event().with_any_thread(true).build();
+        for mini in [true, false] {
+            let d = std::env::temp_dir().join(format!("wxlr-press-{}-{mini}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(d.join("mics")).unwrap();
+            std::fs::create_dir_all(d.join("data")).unwrap();
+            for (k, v) in [("WXLR_DATA", d.join("data")), ("WXLR_FAKE", d.clone()), ("WXLR_MICS", d.join("mics")), ("USERPROFILE", d.clone()), ("APPDATA", d.clone())] {
+                std::env::set_var(k, v);
+            }
+            if mini { std::env::set_var("WXLR_FAKE_MINI", "1") } else { std::env::remove_var("WXLR_FAKE_MINI") }
+            let mut st = State::default();
+            (st.prof_ok, st.comp_ok, st.smp_own) = (true, true, true);
+            (st.mic.kind, st.mic.gain) = (1, [72, 52, 30]);
+            (st.mic.gate.on, st.mic.gate.thr, st.mic.gate.atten) = (true, -50, 99);
+            std::fs::write(d.join("data").join("state.json"), serde_json::to_vec(&st).unwrap()).unwrap();
+            let (px, (tx, rx)) = (el.create_proxy(), std::sync::mpsc::channel());
+            let t = { let tx = tx.clone(); std::thread::spawn(move || run(rx, tx, px, false, 5)) };
+            let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
+            let hand = |s: &str| { std::fs::write(d.join("in.txt"), s).unwrap(); wait(170) };
+            let ui = |v: Value| { tx.send(Msg::Ui(v)).unwrap(); wait(120) };
+            let log = || std::fs::read_to_string(d.join("log.txt")).unwrap();
+            // آخر قيمة وصلت للجهاز لمفتاح في رسالة من أزواج (مفتاح، قيمة)
+            let key = |g: &str, k: u32| {
+                log().lines().rev().find_map(|l| {
+                    let h = l.strip_prefix(&format!("{g} 0 "))?;
+                    let b: Vec<u8> = (0..h.len() / 2).map(|i| u8::from_str_radix(&h[i * 2..i * 2 + 2], 16).unwrap()).collect();
+                    b.chunks(8).find(|c| c[..4] == k.to_le_bytes()).map(|c| [c[4], c[5], c[6], c[7]])
+                })
+            };
+            let fx = |k: u32| key("801", k).map(i32::from_le_bytes).unwrap();
+            let muted = |ch: usize| log().lines().rev().find_map(|x| x.strip_prefix(&format!("809 {ch} ")).map(|x| x.starts_with("01"))).unwrap_or(false);
+            let kept = || { tx.send(Msg::Save).unwrap(); wait(120); read_kept::<State>(&data_file()).unwrap() };
+            let fd = |f: usize| { let k = kept(); (k.faders[f].muted, k.faders[f].all) };
+            wait(1200);
+            let (b, ch) = (B_MUTE[1], MUSIC);
+            // أول ما ينزل الزر، قبل ما يتركه
+            hand(&format!("down {b}\n"));
+            assert_eq!((muted(ch), fd(1)), (true, (true, false)), "press, mini {mini}");
+            hand(&format!("up {b}\n"));
+            assert_eq!((muted(ch), fd(1)), (true, (true, false)), "release, mini {mini}");
+            hand(&format!("down {b}\n"));
+            assert_eq!((muted(ch), fd(1)), (false, (false, false)), "press again, mini {mini}");
+            // ضغطة بطيئة عشان يفتح: تبقى مفتوحة
+            wait(700);
+            assert_eq!(fd(1), (false, false), "slow, mini {mini}");
+            hand(&format!("up {b}\n"));
+            // ماسكه: كتم كامل
+            hand(&format!("down {b}\n"));
+            wait(600);
+            assert_eq!((muted(ch), fd(1)), (true, (true, true)), "held, mini {mini}");
+            hand(&format!("up {b}\n"));
+            assert_eq!(fd(1), (true, true));
+            hand(&format!("down {b}\nup {b}\n"));
+            hand(&format!("down {b}\n"));
+            hand(&format!("up {b}\n"));
+            // مكتوم عن الشات بس: يفتح مع الترك، والماسك يكتم الكل بدون ما يفتح لحظة
+            ui(json!({"t": "mutefn", "f": 1, "v": 2}));
+            if fd(1).0 { ui(json!({"t": "mute", "f": 1})) }
+            hand(&format!("down {b}\n"));
+            hand(&format!("up {b}\n"));
+            assert_eq!((muted(ch), fd(1)), (false, (true, false)), "chat only, mini {mini}");
+            hand(&format!("down {b}\n"));
+            assert_eq!(fd(1), (true, false), "still closed while held, mini {mini}");
+            wait(600);
+            assert_eq!((muted(ch), fd(1)), (true, (true, true)), "chat only then all, mini {mini}");
+            hand(&format!("up {b}\n"));
+            hand(&format!("down {b}\n"));
+            hand(&format!("up {b}\n"));
+            assert_eq!((muted(ch), fd(1)), (false, (false, false)));
+            // من الصفحة نفس الشي
+            ui(json!({"t": "mutefn", "f": 1, "v": 0}));
+            ui(json!({"t": "mute", "f": 1, "k": "down"}));
+            assert!(muted(ch));
+            ui(json!({"t": "mute", "f": 1, "k": "hold"}));
+            ui(json!({"t": "mute", "f": 1, "k": "up"}));
+            assert_eq!(fd(1), (true, true));
+            ui(json!({"t": "mute", "f": 1, "k": "down"}));
+            ui(json!({"t": "mute", "f": 1, "k": "off"}));
+            assert_eq!((muted(ch), fd(1)), (false, (false, false)));
+            // زر كتم المايك بالطريقتين
+            hand(&format!("down {B_COUGH}\n"));
+            assert!(muted(MIC), "cough, mini {mini}");
+            hand(&format!("up {B_COUGH}\n"));
+            assert!(!muted(MIC));
+            ui(json!({"t": "coughcfg", "toggle": true}));
+            hand(&format!("down {B_COUGH}\n"));
+            assert!(muted(MIC), "cough toggle, mini {mini}");
+            hand(&format!("up {B_COUGH}\n"));
+            assert!(muted(MIC));
+            hand(&format!("down {B_COUGH}\n"));
+            assert!(!muted(MIC));
+            wait(600);
+            hand(&format!("up {B_COUGH}\n"));
+            assert!(!muted(MIC), "a slow press opens, mini {mini}");
+            ui(json!({"t": "coughcfg", "toggle": false}));
+            // «ستريم ديك»: ولا زر من الستة يكتم، والفيدرات مثل ما هي
+            ui(json!({"t": "deck", "on": true}));
+            for b in B_DECK {
+                hand(&format!("down {b}\n"));
+                wait(550);
+                hand(&format!("up {b}\n"));
+            }
+            let k = kept();
+            assert!(k.faders.iter().all(|f| !f.muted && !f.all) && !k.cough.on && !k.cough.all && !muted(MIC) && !muted(ch), "deck, mini {mini}");
+            hand("fader 1 77\n");
+            wait(400);
+            assert_eq!(kept().vol[ch], 77, "slider, mini {mini}");
+            // يطفي وهو ماسك زر: الترك ما يسوي شي، وبعدها يرجع الكتم
+            hand(&format!("down {b}\n"));
+            ui(json!({"t": "deck", "on": false}));
+            hand(&format!("up {b}\n"));
+            assert_eq!(fd(1), (false, false));
+            hand(&format!("down {b}\n"));
+            assert!(muted(ch), "mutes again, mini {mini}");
+            hand(&format!("up {b}\n"));
+            ui(json!({"t": "deckkey", "i": 5, "k": 3, "v": "kick.com"}));
+            ui(json!({"t": "deckkey", "i": 9, "k": 3, "v": "kick.com"}));
+            assert_eq!(kept().deck.keys[5].v, "https://kick.com");
+            // البوابة: ضجة الغرفة -41 (الكسب 52) والحد -50، فالجهاز ياخذ حد أعلى من الضجة. واختياره يبقى
+            hand("mic -93\n");
+            wait(4500);
+            assert_eq!((fx(0x14), fx(0x11), fx(0x15), kept().mic.gate.thr), (1, -30, -61, -50), "gate, mini {mini}");
+            assert_eq!(key("80b", 0x30200).map(f32::from_le_bytes), Some(-30.0));
+            // حده أعلى من الغرفة: حده هو
+            ui(json!({"t": "mic", "k": "gate.thr", "v": -20}));
+            assert_eq!(fx(0x11), -20);
+            // آخر السلايدر: مطفية تماماً، وخطوة وحدة فوق ترجع تعزل
+            ui(json!({"t": "mic", "k": "gate.thr", "v": -59}));
+            assert_eq!((fx(0x14), fx(0x11), fx(0x15)), (0, -59, -6), "off, mini {mini}");
+            wait(1500);
+            assert_eq!((fx(0x14), fx(0x11)), (0, -59));
+            ui(json!({"t": "mic", "k": "gate.thr", "v": -58}));
+            assert_eq!((fx(0x14), fx(0x11), fx(0x15)), (1, -30, -61), "on again, mini {mini}");
+            ui(json!({"t": "mic", "k": "gate.on", "v": false}));
+            assert_eq!(fx(0x14), 0);
             tx.send(Msg::Quit).unwrap();
             t.join().unwrap();
             let _ = std::fs::remove_dir_all(&d);

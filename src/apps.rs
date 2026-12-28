@@ -286,13 +286,16 @@ unsafe fn icon(path: &str) -> Option<String> {
             for p in px.chunks_exact_mut(4) {
                 p.swap(0, 2);
             }
-            out = Some(format!("data:image/png;base64,{}", b64(&png(w as u32, t as u32, &px))));
+            out = Some(data_url(w as u32, t as u32, &px));
         }
         let _ = DeleteObject(i.hbmColor.into());
         let _ = DeleteObject(i.hbmMask.into());
     }
     let _ = DestroyIcon(h);
     out
+}
+pub fn data_url(w: u32, h: u32, rgba: &[u8]) -> String {
+    format!("data:image/png;base64,{}", b64(&png(w, h, rgba)))
 }
 fn png(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
     let mut o = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10];

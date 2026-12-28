@@ -98,9 +98,9 @@ const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24">${I[n] || ''
 // ---------- النصوص ----------
 const L = {
   ar: {
-    nav: { mixer: 'الميكسر', route: 'التوجيه', mic: 'المايك', fx: 'مغيّر الصوت', smp: 'السامبلر', sb: 'الساوند بورد', light: 'الإضاءة', settings: 'النظام' },
+    nav: { mixer: 'الميكسر', route: 'التوجيه', mic: 'المايك', fx: 'مغيّر الصوت', smp: 'السامبلر', sb: 'الساوند بورد', light: 'الإضاءة', settings: 'النظام', deck: 'ستريم ديك' },
     sub_set: 'الإعدادات', sub_light: 'الإضاءة', bx_faders: 'الفيدرات', bx_channel: 'الفيدر', bx_input: 'الصوت', bx_mute: 'الكتم', bx_option: 'وش ينكتم', bx_mixer: 'الميكسر', bx_apps: 'البرامج', app_fail: 'ويندوز ما قبل النقل، جرب مرة ثانية', app_own: 'ما انتقل. خل مخرج الصوت Default من إعدادات البرنامج نفسه، أو سكره وشغله من جديد', mute_now: 'اكتم الحين',
-    hint: { smp: 'اختار الزر ووظيفته، وحط عليه صوت أو أكثر. تقدر تسحب الملفات للصفحة', sb: 'حط صوت في أي خانة وشغّله بزره من أي مكان، حتى وانت داخل لعبة', mixer: 'غيّر أي صوت بـ + و − أو الفيدر أو عجلة الماوس، واسحب أي برنامج لقناة ثانية', route: 'اضغط أي مربع عشان توديه للمخرج أو تشيله', mic: 'الصوت يمشي من اليمين: الكسب ثم البوابة ثم الكومبريسر', fx: 'اختار صوت، واضغط اسمع صوتك عشان تسمع التغيير بنفسك', light: 'اضغط على أي جزء في صورة الجهاز فوق عشان تعدل لونه', settings: 'كل التغييرات تنحفظ تلقائي' },
+    hint: { smp: 'اختار الزر ووظيفته، وحط عليه صوت أو أكثر. تقدر تسحب الملفات للصفحة', sb: 'حط صوت في أي خانة وشغّله بزره من أي مكان، حتى وانت داخل لعبة', mixer: 'غيّر أي صوت بـ + و − أو الفيدر أو عجلة الماوس، واسحب أي برنامج لقناة ثانية', route: 'اضغط أي مربع عشان توديه للمخرج أو تشيله', mic: 'الصوت يمشي من اليمين: الكسب ثم البوابة ثم الكومبريسر', fx: 'اختار صوت، واضغط اسمع صوتك عشان تسمع التغيير بنفسك', light: 'اضغط على أي جزء في صورة الجهاز فوق عشان تعدل لونه', settings: 'كل التغييرات تنحفظ تلقائي', deck: 'اضغط أي زر واختار وش يفتح' },
     ch: ['المايك', 'لاين إن', 'الكونسول', 'النظام', 'اللعبة', 'الشات', 'السامبل', 'الموسيقى', 'السماعات', 'مراقبة المايك', 'لاين أوت'],
     outs: ['السماعات', 'الستريم', 'شات مايك', 'السامبلر', 'لاين أوت', 'الستريم 2'],
     inputs: 'المداخل', outputs: 'المخارج', faders_row: 'الفيدرات في الجهاز', to_fader: 'على فيدر', on_fader: 'فيدر',
@@ -108,6 +108,9 @@ const L = {
     hide_dev: 'اخفي الجهاز', show_dev: 'اظهر الجهاز', lang_ar: 'عربي', lang_en: 'English', dark: 'داكن', lightm: 'فاتح',
     fader: 'فيدر', mute: 'كتم', muted: 'مكتوم', muted_all: 'الكل',
     mfn: ['كتم كامل', 'كتم عن الستريم', 'كتم عن الشات', 'كتم عن السماعات', 'كتم عن اللاين أوت', 'كتم عن الستريم 2', 'كتم عن الستريمين'],
+    deck_n: 'أزرار المكسر الستة تفتح لك البرامج والمواقع بضغطة. وهو شغال ما تكتم أبداً، ولما تطفيه يرجع لها الكتم. السلايدات تبقى مثل ما هي',
+    dk_add: 'اختار', dk_prog: 'برنامج', dk_file: 'ملف', dk_dir: 'مجلد', dk_site: 'موقع', dk_find: 'ابحث عن برنامج', dk_none: 'ما فيه برنامج بهذا الاسم', dk_try: 'جرّب', dk_rm: 'شيل', dk_ok: 'تم',
+    dk_site_t: 'وش الموقع اللي يفتحه الزر؟', dk_site_bad: 'اكتب رابط الموقع، مثل youtube.com', dk_gone: 'ما قدرنا نفتحه. اختاره من جديد في صفحة ستريم ديك',
     mfn_h: 'وش يسوي زر الكتم', hold_h: 'ضغطة مطوّلة = كتم كامل لكل شي', mfn_na: 'هذي القناة تنكتم كامل دايم',
     cough: 'كتم المايك', cough_mode: 'طريقة زر الكتم', cough_hold: 'اضغط وامسك', cough_toggle: 'ضغطة تشغيل وطفي', cough_fn: 'وين ينكتم',
     mictest: 'اسمع صوتك', monitor: 'اسمع الستريم', level: 'صوت المايك', assign: 'اختار القناة', pick_fader: 'حطه على أي فيدر',
@@ -117,7 +120,7 @@ const L = {
     solo: 'صوتي بس', solo_n: 'عزل بالذكاء الاصطناعي: يطلع كلامك بس، وصوتك يبقى مثل ما هو. الكيبورد والتصفيق والطرق تنشال', solo_v: 'الشدة', solo_vn: 'زيدها لو ينسمع كيبورد أو ناس حولك، ونقصها لو ينقطع كلامك', solo_me: 'تسمع نفسك بالسماعات بدون تأخير، وتسكت سماعتك إذا سكت',
     dk: 'خفض الأغنية وقت الكلام', dk_n: 'إذا تكلمت أنت أو أحد معك، في أي روم أو برنامج، الأغنية تصير خفيفة مرة وترجع لحالها إذا سكتوا', dk_low: 'واطية الحين', dk_me: 'إذا تكلمت أنا', dk_them: 'إذا تكلم اللي معي', dk_ch: 'الأغنية على',
     kind: 'نوع المايك', kinds: ['دايناميك', 'كوندنسر 48V', 'جاك 3.5'], gain: 'الكسب', gain_n: 'تكلم عادي وخل الشريط يوصل للأصفر بدون الأحمر',
-    gate: 'البوابة', gate_n: 'تسكت المايك لما ما تتكلم', thr: 'الحد', atten: 'القوة', attack: 'الفتح', release: 'القفل',
+    gate: 'البوابة', gate_n: 'تسكت المايك لما ما تتكلم. الحد لآخره تحت = بدون عزل', thr: 'الحد', atten: 'القوة', attack: 'الفتح', release: 'القفل',
     comp: 'الكومبريسر', comp_n: 'يقرب صوتك العالي والواطي من بعض', ratio: 'النسبة', makeup: 'التعويض',
     eq: 'الإيكولايزر', eq_n: 'اسحب النقاط فوق وتحت، دبل كلك يرجعها للصفر', reset: 'تصفير',
     extra: 'إضافات', extra_n: 'مزيل الصفير وصوت الصفارة والمراقبة', deess: 'الصفير', bleep: 'Bleep', micmon: 'المراقبة', on: 'شغال', off: 'طافي',
@@ -200,10 +203,10 @@ const L = {
     }
   },
   en: {
-    nav: { mixer: 'Mixer', route: 'Routing', mic: 'Mic', fx: 'Voice Changer', smp: 'Sampler', sb: 'Soundboard', light: 'Lighting', settings: 'System' },
+    nav: { mixer: 'Mixer', route: 'Routing', mic: 'Mic', fx: 'Voice Changer', smp: 'Sampler', sb: 'Soundboard', light: 'Lighting', settings: 'System', deck: 'Stream Deck' },
     chs: ['Mic', 'Line In', 'Console', 'System', 'Game', 'Chat', 'Sample', 'Music', 'Phones', 'Mic Mon', 'Line Out'],
     sub_set: 'Settings', sub_light: 'Lighting', bx_faders: 'Faders', bx_channel: 'Channel', bx_input: 'Input', bx_mute: 'Mute', bx_option: 'Option', bx_mixer: 'Mixer', bx_apps: 'Apps', app_fail: 'Windows did not accept the move, try again', app_own: 'It did not move. Set its sound output to Default in its own settings, or restart it', mute_now: 'Mute now',
-    hint: { smp: 'Pick a button and how it plays, and put one or more samples on it. You can drop files on the page', sb: 'Put a sound in any slot and play it with its key from anywhere, even inside a game', mixer: 'Change any sound with + and −, the fader or the wheel, and drag an app to another channel', route: 'Click a square to send a source to that output or take it off', mic: 'Sound flows left to right: gain, gate, then compressor', fx: 'Pick a voice, then press Hear yourself to hear the change', light: 'Click any part of the device picture above to change its colour', settings: 'Everything saves on its own' },
+    hint: { smp: 'Pick a button and how it plays, and put one or more samples on it. You can drop files on the page', sb: 'Put a sound in any slot and play it with its key from anywhere, even inside a game', mixer: 'Change any sound with + and −, the fader or the wheel, and drag an app to another channel', route: 'Click a square to send a source to that output or take it off', mic: 'Sound flows left to right: gain, gate, then compressor', fx: 'Pick a voice, then press Hear yourself to hear the change', light: 'Click any part of the device picture above to change its colour', settings: 'Everything saves on its own', deck: 'Click a button and choose what it opens' },
     ch: ['Mic', 'Line In', 'Console', 'System', 'Game', 'Chat', 'Samples', 'Music', 'Headphones', 'Mic Monitor', 'Line Out'],
     outs: ['Headphones', 'Stream', 'Chat Mic', 'Sampler', 'Line Out', 'Stream 2'],
     inputs: 'Inputs', outputs: 'Outputs', faders_row: 'Device faders', to_fader: 'To fader', on_fader: 'Fader',
@@ -211,6 +214,9 @@ const L = {
     hide_dev: 'Hide device', show_dev: 'Show device', lang_ar: 'عربي', lang_en: 'English', dark: 'Dark', lightm: 'Light',
     fader: 'Fader', mute: 'Mute', muted: 'Muted', muted_all: 'All',
     mfn: ['Mute all', 'Mute to stream', 'Mute to chat', 'Mute to headphones', 'Mute to line out', 'Mute to stream 2', 'Mute to both streams'],
+    deck_n: 'The six buttons on the mixer open your apps and sites with one press. While this is on they never mute, and they mute again when you turn it off. The sliders stay as they are',
+    dk_add: 'Choose', dk_prog: 'App', dk_file: 'File', dk_dir: 'Folder', dk_site: 'Website', dk_find: 'Find an app', dk_none: 'No app with that name', dk_try: 'Try', dk_rm: 'Remove', dk_ok: 'Done',
+    dk_site_t: 'Which site should this button open?', dk_site_bad: 'Type the site, like youtube.com', dk_gone: 'Could not open it. Choose it again on the Stream Deck page',
     mfn_h: 'What the mute button does', hold_h: 'Hold = mute everything', mfn_na: 'This channel always mutes fully',
     cough: 'Mute mic', cough_mode: 'Button behaviour', cough_hold: 'Hold to mute', cough_toggle: 'Press to toggle', cough_fn: 'Mute where',
     mictest: 'Hear yourself', monitor: 'Hear the stream', level: 'Mic level', assign: 'Pick a channel', pick_fader: 'Put it on a fader',
@@ -220,7 +226,7 @@ const L = {
     solo: 'Only my voice', solo_n: 'AI noise isolation: only your words go out, and your voice stays as it is. Keys, claps and knocks are taken out', solo_v: 'Strength', solo_vn: 'Raise it if keys or people around you are heard, lower it if your words get cut', solo_me: 'You hear yourself in the headphones with no delay, and only while you talk',
     dk: 'Lower the song while talking', dk_n: 'When you or anyone with you talks, in any room or app, the song goes very low and comes back by itself when it is quiet', dk_low: 'Lowered now', dk_me: 'When I talk', dk_them: 'When others talk', dk_ch: 'Song plays on',
     kind: 'Mic type', kinds: ['Dynamic', 'Condenser 48V', 'Jack 3.5'], gain: 'Gain', gain_n: 'Talk normally and reach yellow without red',
-    gate: 'Gate', gate_n: 'Silences the mic when you are quiet', thr: 'Thresh', atten: 'Amount', attack: 'Attack', release: 'Release',
+    gate: 'Gate', gate_n: 'Silences the mic when you are quiet. Thresh all the way down = no isolation', thr: 'Thresh', atten: 'Amount', attack: 'Attack', release: 'Release',
     comp: 'Compressor', comp_n: 'Brings loud and quiet parts closer', ratio: 'Ratio', makeup: 'Make-up',
     eq: 'Equalizer', eq_n: 'Drag the points up and down, double click resets one', reset: 'Reset',
     extra: 'Extras', extra_n: 'De-esser, bleep and monitoring', deess: 'De-esser', bleep: 'Bleep', micmon: 'Monitor', on: 'On', off: 'Off',
@@ -527,7 +533,7 @@ function hex2hsv(hh) { const [r, g, b] = hx(hh).map(x => x / 255), mx = Math.max
 
 // ---------- الهيكل ----------
 // صفحة السامبلر للمكسر الكبير بس
-const NAV = [['mic', 'mic'], ['mixer', 'mixer'], ['fx', 'fx'], ['smp', 'pads'], ['sb', 'sb'], ['light', 'light'], ['route', 'route'], ['settings', 'gear']];
+const NAV = [['mic', 'mic'], ['mixer', 'mixer'], ['fx', 'fx'], ['smp', 'pads'], ['sb', 'sb'], ['light', 'light'], ['route', 'route'], ['settings', 'gear'], ['deck', 'pads']];
 const tabOf = p => p;
 function shell() {
   const top = $('#top');
@@ -767,7 +773,8 @@ function vs(o) {
   if (o.def !== undefined) s.ondblclick = () => put(o.def);
   show(cur);
   bind(() => { if (drag) return; const v = o.get(); if (v !== cur) { if (C.anim && Math.abs(v - cur) > (o.max - o.min) * .08) { s.classList.add('anim'); setTimeout(() => s.classList.remove('anim'), 400); } cur = v; show(v); } });
-  if (o.lv) lvs.push(db => s.style.setProperty('--l', clamp((db - o.lv[0]) / (o.lv[1] - o.lv[0]), 0, 1)));
+  // خط المستوى يبهت طول ما البوابة قافلة: الصوت هذا ما يطلع
+  if (o.lv) lvs.push(db => { s.style.setProperty('--l', clamp((db - o.lv[0]) / (o.lv[1] - o.lv[0]), 0, 1)); if (o.shut) s.classList.toggle('shut', o.shut(db)); });
   if (o.dis) bind(() => n.classList.toggle('dis', !!o.dis()));
   return n;
 }
@@ -883,13 +890,27 @@ function mfnMenu(a, f) {
   const noR = [8, 9, 10].includes(S.faders[f].ch);
   menu(a, [{ h: noR ? t('mfn_na') : t('mfn_h') }, ...T().mfn.map((l, i) => ({ v: i, l, on: S.faders[f].mfn === i && !noR, dis: noR || (i >= 5 && !S.mix2) })), '-', { h: t('hold_h') }], v => post({ t: 'mutefn', f, v }));
 }
-// زر الكتم: ضغطة = حسب الوظيفة، مطوّل = كتم كامل
-function muteHold(b, f) {
-  let ht = 0, held = false, down = false;
-  b.onpointerdown = e => { if (e.button) return; down = true; held = false; b.classList.add('pressing'); ht = setTimeout(() => { held = true; b.classList.remove('pressing'); post({ t: 'mute', f, hold: true }); }, 500); };
-  b.onpointerup = () => { if (!down) return; down = false; clearTimeout(ht); b.classList.remove('pressing'); if (!held) post({ t: 'mute', f, hold: false }); };
-  b.onpointerleave = () => { if (!down) return; down = false; clearTimeout(ht); b.classList.remove('pressing'); };
+// زر الكتم: يشتغل من أول ما ينضغط، ولو بقى ماسكه نص ثانية يصير كتم كامل.
+// deck: زر في صورة الجهاز، فلو «ستريم ديك» شغال يفتح اللي عليه بدل الكتم
+function muteHold(b, f, deck) {
+  let ht = 0, down = false;
+  const say = k => post({ t: 'mute', f, k });
+  const end = k => { if (!down) return; down = false; clearTimeout(ht); b.classList.remove('pressing'); say(k); };
+  b.onpointerdown = e => {
+    if (e.button) return;
+    if (deck && S.deck.on) return dkHit(f);
+    down = true; b.classList.add('pressing');
+    const x = S.faders[f], on = x.muted || x.all;
+    // مكتوم عن جهة وحدة: المحرك ينتظر لين يتركه
+    if (!on || x.all || !x.mfn || [8, 9, 10].includes(x.ch)) { x.muted = !on; x.all = false; syncSoon(); }
+    say('down');
+    ht = setTimeout(() => { b.classList.remove('pressing'); say('hold'); }, 500);
+  };
+  b.onpointerup = () => end('up');
+  b.onpointerleave = () => end('off');
 }
+// يشتغل مع النزلة مو مع الترك، والكيبورد يبقى يقدر يضغطه
+function onPress(b, f) { b.onpointerdown = e => { if (!e.button) f(e); }; b.onclick = e => { if (!e.detail) f(e); }; }
 // ---------- الجزء العلوي: البروفايلات + الجهاز + التحكم السريع ----------
 function buildDeck() {
   const d = $('#deck');
@@ -941,7 +962,7 @@ function quickPanel() {
   const db = $('.db', p);
   lvs.push(v => db.textContent = (v <= -71 ? '-∞' : v.toFixed(0)) + ' dB');
   const cb = $('.cough', p), mt = $('.mt', p), mo = $('.qmon', p), qo = $('.qo', p);
-  cb.onclick = toggleCough; mt.onclick = toggleMicTest; mo.onclick = toggleMon; qo.onclick = () => coughMenu(qo);
+  onPress(cb, toggleCough); mt.onclick = toggleMicTest; mo.onclick = toggleMon; qo.onclick = () => coughMenu(qo);
   const qf = $('.qfx', p);
   qf.onclick = () => toggleFx();
   bind(() => {
@@ -1008,8 +1029,10 @@ function miniSvg(cur) {
   }
   s += `<g class="hit" data-t="bleep"><rect class="hl" x="68" y="308.5" width="53" height="34" rx="5" fill="none"/><rect class="bll" x="71.5" y="312" width="46" height="27" rx="3.5" fill="none" stroke-width="3" filter="url(#dgl)" opacity="0"/><rect class="bl" x="71.5" y="312" width="46" height="27" rx="3.5" stroke-width="1.4"/><text class="blt" x="94.5" y="328.3" text-anchor="middle" font-size="8.4" font-family="Arial,Segoe UI" font-weight="700" direction="ltr">!@#$?*</text></g>`;
   s += `<g class="hit cgh" data-t="cough"><rect class="hl" x="177.5" y="308.5" width="53" height="34" rx="5" fill="none"/><rect class="cbl" x="181" y="312" width="46" height="27" rx="3.5" fill="none" stroke-width="3" filter="url(#dgl)" opacity="0"/><rect class="cb" x="181" y="312" width="46" height="27" rx="3.5" stroke-width="1.4"/><g class="cic" transform="translate(196.8 318.3) scale(.6)" fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${I.micoff}</g></g>`;
-  return s + '</svg>';
+  return s + dkMarks([...[0, 1, 2, 3].map(f => [DCX(f), 290]), [94.5, 325.5], [204, 325.5]], 19) + '</svg>';
 }
+// «ستريم ديك» شغال: أيقونة اللي يفتحه الزر مكان علامته. ما تاخذ الماوس من الزر
+const dkMarks = (at, z) => at.map(([x, y], i) => `<g class="dkm" data-dk="${i}" transform="translate(${x - z / 2} ${y - z / 2}) scale(${z / 24})"></g>`).join('');
 // ---------- صورة الجهاز الكبير (الجوإكس إل آر الكامل) ----------
 const MINIG = { y: SL_Y, h: SL_H, m: 10 }, FULLG = { y: 250, h: 285, m: 22 };
 let lastFull = /[#&]at=smp\b/.test(location.hash); // آخر صفحة كانت السامبلر = مكسر كبير
@@ -1085,7 +1108,7 @@ function fullSvg(cur) {
   s += `<g class="hit" data-t="bleep"><rect class="hl" x="1062" y="442" width="134" height="90" rx="11" fill="none"/><rect class="bll" x="1070" y="450" width="118" height="74" rx="8" fill="none" stroke-width="6" filter="url(#dgl)" opacity="0"/><rect class="bl" x="1070" y="450" width="118" height="74" rx="8" stroke-width="3"/><text class="blt" x="1129" y="494" text-anchor="middle" font-size="20" font-family="Arial,Segoe UI" font-weight="700" direction="ltr">!@#$?*</text></g>`;
   const cp = 'M1078 549H1180Q1188 549 1188 557V641L1143 686H1078Q1070 686 1070 678V557Q1070 549 1078 549Z';
   s += `<g class="hit cgh" data-t="cough"><path class="hl" d="M1074 541H1184Q1196 541 1196 553V645L1147 694H1074Q1062 694 1062 682V553Q1062 541 1074 541Z" fill="none"/><path class="cbl" d="${cp}" fill="none" stroke-width="6" filter="url(#dgl)" opacity="0"/><path class="cb" d="${cp}" stroke-width="3"/><g class="cic" transform="translate(1109 597) scale(1.65)" fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${I.micoff}</g></g>`;
-  return s + '</svg>';
+  return s + dkMarks([...[0, 1, 2, 3].map(f => [FCX(f) - 1, 663.5]), [1129, 487], [1129, 614]], 38) + '</svg>';
 }
 // ---------- الفيقرات ----------
 // شخصية فوق سن كل صوت، في صورة الجهاز وفي سلايدات «الميكسر». مطفية لين يشغّلها
@@ -1154,8 +1177,9 @@ function devSvg(holder) {
     // الفيقرة تنمسك من أي مكان فيها، حتى لو طلعت فوق السلايد
     sv._fig = () => { for (let f = 0; f < 4; f++) { const n = figCap(sv, f, full); if (n) grab(n, $(`[data-dz="${f}"]`, sv), f); } };
     sv._fig();
-    $$('.mbg', sv).forEach(g => muteHold(g, +g.dataset.mb));
-    $('.cgh', sv).onclick = toggleCough;
+    $$('.mbg', sv).forEach(g => muteHold(g, +g.dataset.mb, true));
+    onPress($('.cgh', sv), () => S.deck.on ? dkHit(5) : toggleCough());
+    onPress($('.hit[data-t="bleep"]', sv), () => { if (S.deck.on) dkHit(4); });
     // أزرار الكبير ودواليبه تشتغل من الصورة
     $$('.xb', sv).forEach(g => {
       const i = +g.dataset.x, p = i - 13;
@@ -1192,13 +1216,14 @@ function devSvg(holder) {
   const draw = () => {
     if (!sv.isConnected) return;
     const L = lightNow();
+    dkDraw(sv);
     for (let f = 0; f < 4; f++) {
       const fd = { ...S.faders[f], ...L.f[f] }, v = S.vol[fd.ch] / 255;
       $(`[data-c="${f}"]`, sv).style.transform = `translateY(${(G.y + G.h * (1 - v)).toFixed(1)}px)`;
       const on = fd.muted || fd.all, g = $(`[data-mb="${f}"]`, sv);
       paint($('.mb', g), $('.mbl', g), bc(on, fd.offs, fd.on, fd.off), on, [$('.mbi', g)], [$('.mbx', g)]);
       g.classList.toggle('blinkr', !!fd.all && C.anim);
-      $('.mbt', g).textContent = fd.all ? t('muted_all') : on ? t('muted') : t('mute');
+      $('.mbt', g).textContent = S.deck.on ? S.deck.keys[f].n : fd.all ? t('muted_all') : on ? t('muted') : t('mute');
     }
     $('.dline', sv).setAttribute('stroke', '#' + L.global); $('.dglow', sv).setAttribute('stroke', '#' + L.global);
     $('.lg', sv).setAttribute('stroke', '#' + L.accent); $('.lgg', sv).setAttribute('stroke', '#' + L.accent);
@@ -1616,7 +1641,7 @@ function pMic() {
   const gd = () => !S.mic.gate.on;
   const g2 = el('<div class="vsr"></div>');
   g2.append(
-    vs({ label: t('thr'), min: -59, max: 0, get: () => S.mic.gate.thr, set: v => { S.mic.gate.thr = v; micSet('gate.thr', v); }, fmt: v => v + ' dB', lv: [-59, 0], dis: gd }),
+    vs({ label: t('thr'), min: -59, max: 0, get: () => S.mic.gate.thr, set: v => { S.mic.gate.thr = v; micSet('gate.thr', v); }, fmt: v => v + ' dB', lv: [-59, 0], shut: db => S.gate_at != null && db <= S.gate_at, dis: gd }),
     vs({ label: t('atten'), min: 0, max: 100, get: () => S.mic.gate.atten, set: v => { S.mic.gate.atten = v; micSet('gate.atten', v); }, fmt: v => v + '%', dis: gd }),
     vs({ label: t('attack'), min: 0, max: 45, get: () => S.mic.gate.attack, set: v => { S.mic.gate.attack = v; micSet('gate.attack', v); }, fmt: v => msf(GT[v]), dis: gd }),
     vs({ label: t('release'), min: 0, max: 45, get: () => S.mic.gate.release, set: v => { S.mic.gate.release = v; micSet('gate.release', v); }, fmt: v => msf(GT[v]), dis: gd }));
@@ -2473,7 +2498,111 @@ function pSettings() {
   return root;
 }
 
-const PAGES = { mixer: pMixer, route: pRoute, mic: pMic, fx: pFx, smp: pSmp, sb: pSb, light: pLight, settings: pSettings };
+const PAGES = { mixer: pMixer, route: pRoute, mic: pMic, fx: pFx, smp: pSmp, sb: pSb, light: pLight, settings: pSettings, deck: pDeck };
+
+// ---------- ستريم ديك ----------
+let DKP = {}, DKL = null, dkAsk = {}; // الأيقونات، وقائمة برامج الكمبيوتر، واللي سألنا عن أيقونته
+const dkId = z => z.k + z.v;
+// صورة الزر: أيقونة البرنامج أو الملف، والموقع له كرة، والفاضي زائد
+const dkGlyph = z => I[!z.k ? 'plus' : z.k === 3 ? 'globe' : z.k === 2 ? 'folder' : 'play'];
+function dkPics() {
+  const l = S.deck.keys.filter(z => (z.k === 1 || z.k === 2) && !(dkId(z) in DKP) && !dkAsk[dkId(z)]);
+  if (!l.length) return;
+  l.forEach(z => dkAsk[dkId(z)] = 1);
+  post({ t: 'deckpics', l: l.map(z => [z.k, z.v]) });
+}
+window.DKI = o => { Object.assign(DKP, o); if (popEl && popEl._pics) popEl._pics(o); sync(); };
+window.DKA = l => { DKL = l; if (popEl && popEl._list) popEl._list(); };
+// ضغطة على زر في صورة الجهاز
+function dkHit(i) { if (S.deck.keys[i].k) post({ t: 'deckgo', i }); else go('deck'); }
+function dkDraw(sv) {
+  const on = !!S.deck.on;
+  sv.classList.toggle('deck', on);
+  if (!on) return;
+  dkPics();
+  $$('.dkm', sv).forEach(g => {
+    const z = S.deck.keys[+g.dataset.dk], pic = DKP[dkId(z)], h = (pic || '') + dkId(z);
+    if (g._h === h) return;
+    g._h = h;
+    g.innerHTML = pic ? '<image width="24" height="24"/>' : `<g class="${z.k ? '' : 'no'}" fill="none" stroke="#e8e8e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${dkGlyph(z)}</g>`;
+    if (pic) $('image', g).setAttribute('href', pic);
+  });
+}
+const dkSet = (i, k, v, n) => { S.deck.keys[i] = { k, v, n }; post({ t: 'deckkey', i, k, v, n }); closePop(); sync(); };
+function dkSite(i) {
+  const z = S.deck.keys[i], b = el(`<div class="mpn"><input class="inp" dir="ltr" maxlength="2000" spellcheck="false" placeholder="youtube.com"><small class="bad"></small></div>`);
+  const inp = $('input', b), er = $('small', b);
+  if (z.k === 3) inp.value = z.v;
+  inp.oninput = () => er.textContent = '';
+  mpDlg(t('dk_site_t'), '', [[t('mp_x')], [t('dk_ok'), () => {
+    const v = inp.value.trim(), u = /^https?:\/\//i.test(v) ? v : 'https://' + v;
+    let h = ''; try { h = new URL(u).hostname; } catch { }
+    if (!v || /\s|\\/.test(v) || !/^[^.].*\.[^.]+$/.test(h) || (u !== v && v.includes('://'))) { er.textContent = t('dk_site_bad'); inp.focus(); return false; }
+    dkSet(i, 3, u, h.replace(/^www\./, ''));
+  }, true]], b);
+}
+function dkPop(a, i) {
+  if (popEl && popEl._src === a) return closePop();
+  closePop();
+  const p = el(`<div class="cp dkp"><div class="dkw"></div><input class="inp" spellcheck="false" placeholder="${esc(t('dk_find'))}"><div class="dkl"></div></div>`);
+  [['filep', 'dk_file', () => post({ t: 'deckpick', i })], ['folder', 'dk_dir', () => post({ t: 'deckpick', i, dir: true })], ['globe', 'dk_site', () => dkSite(i)]].forEach(([c, k, f]) => {
+    const b = el(`<button class="btn sm">${ic(c)}${esc(t(k))}</button>`);
+    b.onclick = () => { closePop(); f(); };
+    $('.dkw', p).appendChild(b);
+  });
+  const inp = $('input', p), list = $('.dkl', p);
+  const imgs = {};
+  const draw = () => {
+    const q = inp.value.trim().toLowerCase(), l = (DKL || []).filter(x => x[0].toLowerCase().includes(q));
+    list.innerHTML = ''; for (const k in imgs) delete imgs[k];
+    if (!l.length) { list.appendChild(el(`<div class="pe">${esc(t(DKL ? 'dk_none' : 'sb_load'))}</div>`)); return; }
+    l.forEach(([n, v]) => {
+      const b = el('<button class="pi"><img alt=""><span></span></button>'), m = $('img', b), id = '1' + v;
+      $('span', b).textContent = b.title = n;
+      if (DKP[id]) m.src = DKP[id]; else imgs[id] = m;
+      b.classList.toggle('on', dkId(S.deck.keys[i]) === id);
+      b.onclick = () => dkSet(i, 1, v, n);
+      list.appendChild(b);
+    });
+  };
+  inp.oninput = draw;
+  inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') closePop(); if (e.key === 'Enter') { const b = $('.pi', list); if (b) b.click(); } };
+  p._list = draw; p._pics = o => { for (const k in o) if (imgs[k] && o[k]) imgs[k].src = o[k]; };
+  draw();
+  $('#pop').appendChild(p); place(p, a);
+  popEl = p; p._src = a;
+  // القائمة تنقرا كل مرة: ممكن نزّل برنامج جديد
+  post({ t: 'deckapps' });
+  inp.focus({ preventScroll: true });
+  setTimeout(() => document.addEventListener('pointerdown', outside, true));
+}
+function pDeck() {
+  const root = el('<div class="pg dkpg"></div>');
+  const n = el(`<div class="panel lwp"><div class="lwh"><div class="lwt"><b>${esc(T().nav.deck)}</b><p>${esc(t('deck_n'))}</p></div></div></div>`);
+  $('.lwh', n).prepend(swt(() => S.deck.on, v => { S.deck.on = v; post({ t: 'deck', on: v }); sync(); }));
+  // نفس أماكنها في الجهاز: الأربعة فوق والاثنين تحت
+  const g = el('<div class="dkg"></div>');
+  for (let i = 0; i < 6; i++) {
+    const c = el(`<div class="panel dkc" data-i="${i}"><small></small><button class="dkb" data-popsrc><span class="dkx"></span><b></b></button><div class="dkf"><button class="btn sm tr">${ic('play')}${esc(t('dk_try'))}</button><button class="btn sm rm" title="${esc(t('dk_rm'))}" aria-label="${esc(t('dk_rm'))}">${ic('trash')}</button></div></div>`);
+    const b = $('.dkb', c), x = $('.dkx', c);
+    b.onclick = () => dkPop(b, i);
+    $('.tr', c).onclick = () => post({ t: 'deckgo', i });
+    $('.rm', c).onclick = () => dkSet(i, 0, '', '');
+    bind(() => {
+      const z = S.deck.keys[i], pic = DKP[dkId(z)], h = (pic || '') + dkId(z);
+      $('small', c).textContent = i < 4 ? chName(S.faders[i].ch) : t(i === 4 ? 'bleep' : 'cough');
+      $('b', c).textContent = b.title = z.k ? z.n : t('dk_add');
+      c.classList.toggle('set', !!z.k);
+      if (x._h === h) return;
+      x._h = h; x.innerHTML = pic ? '<img alt="">' : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${dkGlyph(z)}</svg>`;
+      if (pic) $('img', x).src = pic;
+    });
+    g.appendChild(c);
+  }
+  bind(() => { n.classList.toggle('on', !!S.deck.on); g.classList.toggle('on', !!S.deck.on); dkPics(); });
+  root.append(n, g);
+  return root;
+}
 
 // ---------- من البرنامج ----------
 window.INIT = i => {
@@ -2587,10 +2716,12 @@ document.addEventListener('contextmenu', e => { if (!e.target.closest('input')) 
 
 // ---------- معاينة بدون البرنامج ----------
 function mockState() {
+  const q = new URLSearchParams(location.hash.slice(1));
   const F = (ch, top, bottom) => ({ ch, mfn: 0, muted: false, all: false, top, bottom, style: 2, on: '34d3c4', off: '0a6b66', offs: 0 });
   const route = [...Array(8)].map((_, i) => [i !== 0, i !== 1, i === 0, false, i !== 0, false]);
   return {
     faders: [F(0, '34d3c4', '0a6b66'), F(5, '34d3c4', '0a6b66'), F(7, '34d3c4', '0a6b66'), F(3, '34d3c4', '0a6b66')], vol: [254, 128, 128, 90, 200, 183, 255, 154, 200, 0, 230], route,
+    deck: { on: q.get('deck') === '1', keys: [...Array(6)].map((_, i) => q.get('deck') && i !== 2 ? { k: i === 4 ? 3 : 1, v: ['Discord', 'Steam', '', 'OBS Studio', 'https://youtube.com', 'Notepad'][i], n: ['Discord', 'Steam', '', 'OBS Studio', 'youtube.com', 'Notepad'][i] } : { k: 0, v: '', n: '' }) },
     cough: { toggle: false, mfn: 0, on: false, all: false, con: '34d3c4', coff: '0a6b66', offs: 0 }, bleep: { on: '34d3c4', off: '0a6b66', offs: 0 }, global: ['34d3c4', '000000'], accent: ['34d3c4', 'ffffff'],
     anim: { mode: 5, m1: 50, m2: 50, wf: 0, speed: 50 }, bright: true, mic: { kind: 1, gain: [40, 52, 30], gate: { on: true, thr: -39, atten: 100, attack: 0, release: 19, amount: 0 }, comp: { on: true, thr: 0, ratio: 9, attack: 1, release: 9, makeup: 0 }, eq: [2, 0, -2, 1, 3, 2], freq: [90, 160, 480, 1500, 4500, 7800], deess: 0, bleep: -20, gate_mode: 2, comp_select: 1 },
     mp: { list: ['DEFAULT (2)', 'GoXLR mini - Condenser', 'GoXLR mini - Dynamic', 'GoXLR mini - Headset', 'Stream'], cur: 'DEFAULT (2)', dirty: false },
@@ -2644,6 +2775,9 @@ function mock(m) {
   else if (m.t === 'sbclear') { Object.assign(S.sb.slots[m.i], { name: '', file: '', a: 0, b: 0, more: [] }); ST(S); }
   else if (m.t === 'sbadd') { S.sb.slots.push({ name: '', file: '', gain: 100 }); ST(S); }
   else if (m.t === 'sbdel') { S.sb.slots.pop(); ST(S); }
+  else if (m.t === 'mute') { if (m.k === 'hold') { Object.assign(S.faders[m.f], { muted: true, all: true }); ST(S); } }
+  else if (m.t === 'deckapps') { setTimeout(() => DKA(['Calculator', 'Discord', 'Google Chrome', 'Notepad', 'OBS Studio', 'Steam', 'برنامج عربي'].map(n => [n, n])), 60); }
+  else if (m.t === 'deckpick') { S.deck.keys[m.i] = { k: 2, v: 'C:\\x', n: m.dir ? 'My folder' : 'My file' }; ST(S); }
 }
 
 if (MOCK) window.onerror = (m, u, l, c, e) => { document.title = 'ERR ' + m + ' @' + l; const d = document.createElement('pre'); d.style.cssText = 'position:fixed;bottom:0;left:0;z-index:999;color:#f55;background:#000;font:12px monospace;padding:6px'; d.textContent = m + ' line ' + l + ':' + c; document.body.appendChild(d); };

@@ -75,7 +75,7 @@ body.nodeck #deck{height:0;opacity:0;border-width:0}
 body.light .tab.on{color:var(--tx);text-shadow:none}
 #tabi{position:absolute;bottom:-1px;height:39px;left:0;width:0;border:1.5px solid var(--acc);border-bottom:0;border-radius:7px 7px 0 0;background:var(--bg);transition:left .35s var(--e),width .35s var(--e);z-index:0}
 #tabs .sp{flex:1}
-.dkt{align-self:center;display:flex;align-items:center;gap:6px;color:var(--tx3);font-size:11px;letter-spacing:.06em;padding:0 8px;transition:color var(--t1)}
+.dkt{align-self:center;flex:none;white-space:nowrap;display:flex;align-items:center;gap:6px;color:var(--tx3);font-size:11px;letter-spacing:.06em;padding:0 8px;transition:color var(--t1)}
 .dkt:hover{color:var(--tx)}
 .dkt .ic{width:14px;height:14px}
 
@@ -430,6 +430,7 @@ body.light .rtk:hover{background:rgba(0,0,0,.05)}
 .vt .fl{position:absolute;left:0;right:0;bottom:0;height:calc(var(--p)*100%);background:var(--acc)}
 .vt .lv{position:absolute;left:0;right:0;bottom:0;height:calc(var(--l,0)*100%);background:color-mix(in srgb,var(--tx) 50%,transparent);transition:height 60ms linear}
 .vt .th{position:absolute;left:50%;width:14px;height:14px;margin-left:-7px;bottom:calc(var(--p)*(100% - 18px) + 2px);border-radius:50%;background:var(--acc);border:2px solid var(--acc2);transition:transform var(--t1) var(--e)}
+.vt.shut .lv{background:color-mix(in srgb,var(--tx) 16%,transparent)}
 .vt:hover .th,.vt:focus-visible .th{transform:scale(1.15)}
 .vt.drag .th{transform:scale(1.3)}
 .vt.anim .fl{transition:height .3s var(--e)}.vt.anim .th{transition:bottom .3s var(--e)}
@@ -978,3 +979,33 @@ body.na #ask,body.na #ask .dlg,body.na .rbig,body.na .rbig i{transition:none}
 .mfl>span{flex:1;min-width:0}
 @media (max-width:1240px){.smr{gap:14px}.smr .box{padding-inline:14px}.smb .bxi,.sms .bxi{gap:9px}.sml{flex-basis:150px}.smb{flex-basis:540px}.smb .bk1{flex-basis:70px}.smb .bt1{flex-grow:1.3}.smb .li{gap:6px;padding:0 7px}.swb{gap:7px;padding-inline:7px}.smo{width:30px;height:30px}.box .smb .li,.smr .box .li{letter-spacing:0;font-size:13px}.smr .box .sbh{letter-spacing:.06em;font-size:12px}[dir=rtl] .smr .box .sbh{letter-spacing:0;font-size:12.5px}}
 @media (max-width:1060px){.smr{flex-wrap:wrap;height:auto}.smb,.sms{flex:1 1 100%}.smb{height:404px}.sms{height:300px}}
+
+/* ---------- ستريم ديك ---------- */
+.dkpg{display:flex;flex-direction:column;gap:14px;align-items:center}
+.dkg{direction:ltr;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:12px;width:min(860px,100%)}
+[dir=rtl] .dkc{direction:rtl}
+.dkc{grid-column:span 2;padding:10px 10px 12px;display:flex;flex-direction:column;gap:8px;align-items:stretch;transition:border-color var(--t2)}
+.dkc[data-i="4"]{grid-column:2/span 2}.dkc[data-i="5"]{grid-column:6/span 2}
+.dkc small{text-align:center;font-size:12px;font-weight:600;color:var(--tx2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dkb{height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:8px;border-radius:4px;background:var(--item);color:var(--tx3);transition:background var(--t1),box-shadow var(--t2);min-width:0}
+.dkb:hover{background:var(--hi)}
+.dkb b{max-width:100%;font-size:12.5px;font-weight:600;color:var(--tx2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
+.dkc.set .dkb{color:var(--tx)}.dkc.set .dkb b{color:var(--tx)}
+.dkg.on .dkc.set .dkb{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.dkx{width:44px;height:44px;display:grid;place-items:center;flex:none}
+.dkx img{width:44px;height:44px;object-fit:contain}.dkx svg{width:30px;height:30px}
+.dkf{display:flex;gap:6px;visibility:hidden}.dkc.set .dkf{visibility:visible}
+.dkf .tr{flex:1;justify-content:center}.dkf .rm{flex:none}
+.dkp{width:300px;display:flex;flex-direction:column;gap:9px}
+.dkw{display:flex;gap:6px}.dkw .btn{flex:1;justify-content:center}
+.dkp .inp{flex:none;height:32px}
+.dkl{height:min(320px,46vh);overflow:auto;display:flex;flex-direction:column;gap:1px}
+.dkl .pi{flex:none;height:34px;font-size:12.5px;color:var(--tx)}
+.dkl .pi span{unicode-bidi:plaintext;text-align:start}
+.dkl .pi img{width:22px;height:22px;object-fit:contain;flex:none}.dkl .pi img:not([src]){visibility:hidden}
+.dkm{pointer-events:none;display:none}.dkm .no{opacity:.4}
+.deck .dkm{display:inline}.deck :is(.mbi,.mbx,.blt,.cic){display:none}
+.deck .hit[data-t=bleep]{cursor:pointer}
+/* تسعة أقسام في المكسر الكبير على شاشة ضيقة */
+@media (max-width:1320px){.tab{letter-spacing:.08em;padding:0 8px}}
+@media (max-width:1180px){.tab{letter-spacing:0;font-size:12px;padding:0 5px}}
