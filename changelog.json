@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.16.0",
+    "ar": ["«صوتي بس» صار بعزل ذكي بالذكاء الاصطناعي: يشيل الكيبورد والتصفيق والطرق حتى وأنت تتكلم، وصوتك يبقى مثل ما هو"],
+    "en": ["Only my voice now has AI noise isolation: it takes out keys, claps and knocks even while you talk, and your voice stays as it is"]
+  },
+  {
     "v": "1.15.1",
     "ar": ["الصدى الفضي صار تقدر تخففه أو تقويه: اختره في صفحة «مغيّر الصوت» ويطلع لك تحته سلايدر القوة، ويبقى على اختيارك"],
     "en": ["You can now make the Haunted Cavern echo lighter or stronger: pick it on the Voice Changer page and its strength slider shows up below, and it stays as you set it"]
