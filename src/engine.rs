@@ -5,7 +5,7 @@ use crate::sb::{self, Back, Board, Cmd, Now, Rec, SbEv};
 use crate::song::{self, Songs};
 use crate::state::*;
 use crate::voice::{Fx, Voice, Way};
-use crate::{dc, deck, duck, level, micprof, obs, share, sys, tusb, Ev, Proxy};
+use crate::{dc, deck, duck, hand, level, micprof, obs, share, sys, tusb, Ev, Proxy};
 use serde_json::{json, Value};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
@@ -186,11 +186,15 @@ pub struct Engine {
     taken: u32, // أزرار ضغطتها راحت لـ«ستريم ديك»
     obs: obs::Link,
     dc: dc::Link,
+    /// دسكورد العادي
+    hand: hand::Link,
     deck_page: bool,
     /// تغير شي يخص الأزرار
     deck_look: bool,
     /// وش طلبنا من الاثنين: نبقى متصلين مع OBS، مع دسكورد، والاختصارات اللي يضيفها
     deck_want: (bool, bool, Vec<String>),
+    /// نتابع هل دسكورد العادي مفتوح
+    deck_hand: bool,
     /// لمبة كل زر من حالة اللي عليه. None = ما له حالة
     deck_lit: [Option<u8>; deck::KEYS],
     /// زر دسكورد ماسكينه مع زر المكسر
@@ -277,7 +281,7 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
             }
         }
     };
-    let (obs, dc) = (obs::Link::new(news(&tx, &px)), dc::Link::new(news(&tx, &px)));
+    let (obs, dc, hand) = (obs::Link::new(news(&tx, &px)), dc::Link::new(news(&tx, &px)), hand::Link::new(news(&tx, &px)));
     let mut e = Engine {
         dev: None,
         st,
@@ -349,9 +353,11 @@ pub fn run(rx: Receiver<Msg>, tx: Sender<Msg>, px: Proxy, takeover: bool, step: 
         taken: 0,
         obs,
         dc,
+        hand,
         deck_page: false,
         deck_look: true,
         deck_want: (false, false, vec![]),
+        deck_hand: false,
         deck_lit: [None; deck::KEYS],
         deck_key: Default::default(),
         deck_share: String::new(),
@@ -2733,7 +2739,7 @@ impl Engine {
     fn deck_say(&self, a: &str) {
         let _ = self.px.send_event(Ev::Osd(json!({"k": "deck", "a": a, "bad": true})));
     }
-    /// أمر لدسكورد: مباشر لو دسكورد اينزو مربوط معنا، وإلا باختصاره في دسكورد
+    /// أمر لدسكورد: دسكورد اينزو مربوط معنا، والعادي نضغط أزراره حنا (hand.rs)
     fn deck_chat(&mut self, i: usize, v: String) {
         let l = self.dc.live();
         if l.up {
@@ -2761,19 +2767,25 @@ impl Engine {
             if l.soon.contains(&v.as_str()) {
                 return self.deck_say("dsoon");
             }
-        } else if v.starts_with("share\n") {
-            // دسكورد العادي ما يخلي أحد يختار له الشاشة أو البرنامج
-            return self.deck_say("dneed");
+            self.deck_up(i);
+            deck::press(&v, true);
+            self.deck_key[i] = Some((v, false));
+            return;
         }
         self.deck_up(i);
-        deck::press(&v, true);
-        self.deck_key[i] = Some((v, false));
+        self.hand.go(v.clone(), true);
+        self.deck_key[i] = Some((v, true));
     }
     fn deck_up(&mut self, i: usize) {
         match self.deck_key[i].take() {
             Some((v, false)) => deck::press(&v, false),
-            Some((v, _)) if self.dc.live().up => self.dc.go(format!("{v}\t0")),
-            _ => {}
+            Some((v, _)) if self.dc.live().up => {
+                if matches!(v.as_str(), "ptt" | "ptm") {
+                    self.dc.go(format!("{v}\t0"));
+                }
+            }
+            Some((v, _)) => self.hand.go(v, false),
+            None => {}
         }
     }
     /// الشير الشغال هو حق هالزر؟ واللي فتحه بنفسه من دسكورد يقفله أي زر شير
@@ -2814,6 +2826,12 @@ impl Engine {
         if want.1 != self.deck_want.1 {
             self.dc.want(want.1);
         }
+        // دسكورد اينزو مربوط: ما نحتاج ندور غيره
+        let by_hand = want.1 && !self.dc.live().up;
+        if by_hand != self.deck_hand {
+            self.deck_hand = by_hand;
+            self.hand.want(by_hand);
+        }
         if want.2 != self.deck_want.2 {
             self.dc.binds(want.2.clone());
         }
@@ -2833,7 +2851,7 @@ impl Engine {
     /// الصفحة تعرض مشاهد OBS ومصادره، وهل دسكورد مربوط
     fn deck_news(&mut self) {
         if self.deck_page {
-            self.js(format!("DKO({},{})", json!(self.obs.live()), json!(self.dc.live())));
+            self.js(format!("DKO({},{},{})", json!(self.obs.live()), json!(self.dc.live()), json!(self.hand.via())));
         }
     }
     fn on_down(&mut self, b: u32) -> R {

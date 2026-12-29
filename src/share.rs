@@ -15,6 +15,8 @@ pub struct Screen {
     pub w: i32,
     pub t: i32,
     pub main: bool,
+    /// ترتيبها لما ويندوز يعدّ الشاشات، ودسكورد يعرضها بنفس الترتيب
+    pub at: usize,
 }
 /// الشاشات بترقيم ويندوز
 pub fn screens() -> Vec<Screen> {
@@ -26,7 +28,7 @@ pub fn screens() -> Vec<Screen> {
             let name = String::from_utf16_lossy(&i.szDevice);
             let r = i.monitorInfo.rcMonitor;
             let n = name.trim_end_matches('\0').rsplit("DISPLAY").next().and_then(|x| x.parse().ok()).unwrap_or(v.len() as u32 + 1);
-            v.push(Screen { n, h: m.0 as isize, w: r.right - r.left, t: r.bottom - r.top, main: i.monitorInfo.dwFlags & 1 != 0 });
+            v.push(Screen { n, h: m.0 as isize, w: r.right - r.left, t: r.bottom - r.top, main: i.monitorInfo.dwFlags & 1 != 0, at: v.len() });
         }
         true.into()
     }
@@ -55,7 +57,7 @@ impl Win {
 fn exe(p: &str) -> String {
     Path::new(p).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
-unsafe fn path_of(h: HWND) -> (u32, String) {
+pub unsafe fn path_of(h: HWND) -> (u32, String) {
     let mut pid = 0;
     GetWindowThreadProcessId(h, Some(&mut pid));
     let Ok(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return (pid, String::new()) };
@@ -189,6 +191,21 @@ pub fn source(v: &str) -> Result<String, &'static str> {
         _ => Err("derr"),
     }
 }
+/// وش يختار الشخص في نافذة الشير نفسها: شاشة بترتيبها من كم شاشة، أو نافذة بعنوانها
+#[derive(Debug, PartialEq)]
+pub enum Goal {
+    Screen(usize, usize),
+    Window(String),
+}
+pub fn goal(v: &str) -> Result<Goal, &'static str> {
+    let s = source(v)?;
+    if let Some(h) = s.strip_prefix("screen-handle:") {
+        let l = screens();
+        return l.iter().find(|x| x.h.to_string() == h).map(|x| Goal::Screen(x.at, l.len())).ok_or("dscreen");
+    }
+    let h = s.strip_prefix("window:").and_then(|h| h.parse().ok()).unwrap_or(0isize);
+    windows().into_iter().find(|w| w.h == h).map(|w| Goal::Window(w.title)).ok_or("dapp")
+}
 /// للصفحة: الشاشات، والبرامج الشغالة الحين، واسم اللعبة لو لقيناها
 pub fn list() -> Value {
     let mut seen = HashSet::new();
@@ -228,6 +245,7 @@ mod tests {
         let s = screens();
         assert!(!s.is_empty() && s.iter().filter(|x| x.main).count() == 1);
         assert_eq!(source(&format!("share\nscreen\n{}", s[0].n)), Ok(format!("screen-handle:{}", s[0].h)));
+        assert_eq!(goal(&format!("share\nscreen\n{}", s[0].n)), Ok(Goal::Screen(s[0].at, s.len())));
         assert_eq!(source("share\nscreen\n99"), Err("dscreen"));
         assert_eq!(source("share\napp\nC:\\no\\such-program.exe"), Err("dapp"));
         assert!(known(&["share"]) && known(&["share", "app", "C:\\x\\a.exe"]) && !known(&["share", "app", "x"]) && !known(&["share", "screen", "x"]));

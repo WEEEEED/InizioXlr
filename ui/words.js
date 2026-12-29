@@ -12,7 +12,7 @@ const DW = {
       gone: '@ ما هو موجود في OBS. اختاره من جديد', norec: 'ما فيه تسجيل شغال', nopause: 'التسجيل ما يتوقف مؤقت وجودته مثل البث. غيرها من إعدادات OBS', norb: 'فعّل Replay Buffer من إعدادات OBS أول', novc: 'الكاميرا الوهمية مو موجودة في OBS', err: 'OBS ما قبل الأمر',
       shut: 'افتح OBS أول', off: 'اربط OBS أول من صفحة ستريم ديك', none: 'ما لقينا OBS في جهازك', pass: 'OBS ما قبل كلمة السر. اقفله وافتحه',
       dmute: ['انكتم مايكك في دسكورد', 'انفتح مايكك في دسكورد'], ddeaf: ['اندفنت في دسكورد', 'رجع صوت دسكورد'], dshare: ['بدا الشير', 'وقف الشير'], dleave: 'طلعت من الروم', dcam: ['انفتحت الكاميرا', 'تقفلت الكاميرا'],
-      droom: 'ادخل روم صوتي أول', dgame: 'ما لقينا لعبة شغالة', dapp: 'البرنامج مو شغال', dscreen: 'الشاشة مو موصولة', dneed: 'يحتاج دسكورد اينزو. افتحه من اللانشر بعد ما يتحدّث', dold: 'هالدسكورد ما نقدر نختار له وش يعرض. حدّث اللانشر', dnocam: 'الكاميرا ما انفتحت. شوفها في إعدادات دسكورد', dsoon: 'اقفل دسكورد وافتحه مرة وحدة وبيشتغل الزر', derr: 'دسكورد ما قبل الأمر',
+      droom: 'ادخل روم صوتي أول', dgame: 'ما لقينا لعبة شغالة', dapp: 'البرنامج مو شغال', dscreen: 'الشاشة مو موصولة', dneed: 'افتح دسكورد أول', dnew: 'نسخة دسكورد هذي ما نقدر نختار لها الشاشة أو البرنامج', dold: 'هالدسكورد ما نقدر نختار له وش يعرض. حدّث اللانشر', dnocam: 'الكاميرا ما انفتحت. شوفها في إعدادات دسكورد', dsoon: 'اقفل دسكورد وافتحه مرة وحدة وبيشتغل الزر', derr: 'دسكورد ما قبل الأمر',
     },
   },
   en: {
@@ -27,7 +27,7 @@ const DW = {
       gone: '@ is not in OBS any more. Choose it again', norec: 'Nothing is being recorded', nopause: 'OBS can\'t pause while the recording quality is “Same as stream”. Change it in the OBS settings', norb: 'Turn on Replay Buffer in the OBS settings first', novc: 'OBS has no Virtual Camera here', err: 'OBS refused it',
       shut: 'Open OBS first', off: 'Connect OBS first on the Stream Deck page', none: 'OBS was not found on this PC', pass: 'OBS refused the password. Close and open it',
       dmute: ['Discord mic muted', 'Discord mic on'], ddeaf: ['Discord deafened', 'Discord sound is back'], dshare: ['Screen share started', 'Screen share stopped'], dleave: 'You left the room', dcam: ['Camera is on', 'Camera is off'],
-      droom: 'Join a voice channel first', dgame: 'No game is running', dapp: 'That app is not running', dscreen: 'That screen is not connected', dneed: 'Needs Inizio Discord. Open it from the launcher once it is up to date', dold: 'This Discord can\'t be told what to share. Update the launcher', dnocam: 'The camera did not start. Check it in the Discord settings', dsoon: 'Close Discord and open it once, then the button works', derr: 'Discord refused it',
+      droom: 'Join a voice channel first', dgame: 'No game is running', dapp: 'That app is not running', dscreen: 'That screen is not connected', dneed: 'Open Discord first', dnew: 'This Discord version can\'t be told which screen or app to share', dold: 'This Discord can\'t be told what to share. Update the launcher', dnocam: 'The camera did not start. Check it in the Discord settings', dsoon: 'Close Discord and open it once, then the button works', derr: 'Discord refused it',
     },
   },
 };

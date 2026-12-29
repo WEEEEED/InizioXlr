@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.19.0",
+    "ar": ["«ستريم ديك» مع دسكورد العادي صار يشتغل على طول: ميوت، دفن، كاميرا، شير، تطلع من الروم، واضغط عشان تتكلم. ما تربط شي ولا تفتح إعدادات دسكورد، ويشتغل حتى ودسكورد مصغر أو جنب الساعة", "الشير يفتح الشاشة أو البرنامج أو اللعبة اللي اخترتها لحاله، بدون ما تختار في دسكورد", "يشتغل مع دسكورد فينكس، والقديم بعد (الشير فيه يبقى باختصار). والكليب ووضع الستريمر والساوند بورد تربطها مرة وحدة، لأن دسكورد ما يسويها إلا باختصار"],
+    "en": ["Stream Deck now works right away with regular Discord: mute, deafen, camera, screen share, leaving the room and push to talk. Nothing to connect and no Discord settings to open, even while Discord is minimised or in the tray", "Sharing opens the screen, app or game you chose by itself, with no picking in Discord", "Works with Discord Phoenix and the older Discord too (sharing there still uses a keybind). Clips, Streamer Mode and the soundboard are connected once, because Discord only does them with a keybind"]
+  },
+  {
     "v": "1.18.2",
     "ar": ["البوابة رجعت مثل برنامج GoXLR الأصلي: شغالة على طول على «الحد» اللي أنت حاطه بالضبط، والبرنامج ما يغير فيها شي لحاله. فما يطلع هوا بعد ما تخلص كلامك"],
     "en": ["The gate is back to how the original GoXLR app has it: always on, at exactly the Thresh you set, and the app never changes it by itself. No more air after you finish talking"]

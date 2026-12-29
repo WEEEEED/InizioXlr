@@ -7,6 +7,7 @@ mod engine;
 mod ending;
 mod full;
 mod goxlr;
+mod hand;
 mod level;
 mod micprof;
 mod mouse;
@@ -327,6 +328,10 @@ fn main() {
     #[cfg(debug_assertions)]
     if a.first().map(String::as_str) == Some("--deck") {
         return deck::selftest(&a[1..]);
+    }
+    #[cfg(debug_assertions)]
+    if a.first().map(String::as_str) == Some("--hand") {
+        return hand::selftest(&a[1..]);
     }
     #[cfg(debug_assertions)]
     if a.first().map(String::as_str) == Some("--sbtest") {

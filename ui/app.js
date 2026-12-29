@@ -110,12 +110,12 @@ const L = {
     mfn: ['كتم كامل', 'كتم عن الستريم', 'كتم عن الشات', 'كتم عن السماعات', 'كتم عن اللاين أوت', 'كتم عن الستريم 2', 'كتم عن الستريمين'],
     deck_n: 'أزرار المكسر الستة تفتح لك البرامج والمواقع، وتتحكم في دسكورد و OBS بضغطة. الزر اللي عليه شي ما يكتم، والفاضي يكتم عادي. السلايدات تبقى مثل ما هي',
     dk_t: ['برامج', 'دسكورد', 'OBS'], dk_find2: 'ابحث في OBS', dk_none2: 'ما فيه شي بهذا الاسم', dk_how: 'طريقة الربط',
-    dk_dc1: 'مربوط مع دسكورد اينزو. اختار وخلاص', dk_dc0: '<b>عندك لانشر اينزو؟</b> حدّثه وافتح دسكورد منه، وكل شي هنا يشتغل على طول.<br><b>دسكورد العادي؟</b> اختار الأمر وبيطلع لك كيف تربطه.',
-    dk_sh_t: 'وش يفتح الشير؟', dk_sh_g: 'اللعبة', dk_sh_g1: 'يلقط اللعبة الشغالة لحاله', dk_sh_g2: n => 'الشغالة الحين: ' + n, dk_scr: n => 'شاشة ' + n, dk_scr1: 'الأساسية', dk_sh_a: 'البرامج الشغالة الحين', dk_sh_no: 'اختيار الشاشة والبرنامج يشتغل مع دسكورد اينزو. دسكورد العادي يفتح شير اللعبة بس',
-    dk_g_t: n => `اربط «${n}» مع دسكورد`, dk_g: ['افتح صفحة <em>Keybinds</em> في إعدادات دسكورد', n => `اضغط <em>Add a Keybind</em> واختار <em>${n}</em>`, 'اضغط <em>Record Keybind</em> وبعدها اضغط زر المكسر نفسه، ثم سكّر الإعدادات'], dk_g_o: 'افتحها لي', dk_g_s: 'ما عندك المكسر الحين؟ أرسله أنا بعد 3 ثواني', dk_g_s2: 'روح لدسكورد…', dk_g_n: 'مرة وحدة بس، وبعدها يشتغل حتى وانت داخل اللعبة.',
+    dk_dc1: 'مربوط مع دسكورد اينزو. اختار وخلاص', dk_dc2: 'دسكورد مربوط. اختار وخلاص، ما تحتاج تسوي شي في دسكورد', dk_dc3: 'اختار الأمر وبيطلع لك كيف تربطه', dk_dc0: 'اختار الحين وافتح دسكورد. كل شي يشتغل على طول، وما تحتاج تربط شي',
+    dk_sh_t: 'وش يفتح الشير؟', dk_sh_g: 'اللعبة', dk_sh_g1: 'يلقط اللعبة الشغالة لحاله', dk_sh_g2: n => 'الشغالة الحين: ' + n, dk_scr: n => 'شاشة ' + n, dk_scr1: 'الأساسية', dk_sh_a: 'البرامج الشغالة الحين', dk_sh_no: 'اختيار الشاشة والبرنامج ما يشتغل مع نسخة دسكورد القديمة. شير اللعبة يشتغل',
+    dk_g_t: n => `اربط «${n}» مع دسكورد`, dk_g: ['افتح صفحة <em>Keybinds</em> في إعدادات دسكورد', n => `اضغط <em>Add a Keybind</em> واختار <em>${n}</em>`, 'اضغط <em>Record Keybind</em> وبعدها اضغط زر المكسر نفسه، ثم سكّر الإعدادات'], dk_g_o: 'افتحها لي', dk_g_s: 'ما عندك المكسر الحين؟ أرسله أنا بعد 3 ثواني', dk_g_s2: 'روح لدسكورد…', dk_g_n: 'هذا الأمر دسكورد ما يسويه إلا باختصار. تربطه مرة وحدة بس، وبعدها يشتغل حتى وانت داخل اللعبة.',
     dk_o_ok: 'مربوط مع OBS', dk_o_shut: 'افتح OBS عشان تطلع مشاهدك ومصادرك هنا', dk_o_none: 'ما لقينا OBS في جهازك', dk_o_pass: 'OBS ما قبل كلمة السر. اقفله وافتحه من جديد', dk_o_wait: 'نتصل مع OBS…',
     dk_o_t: 'اربط OBS مرة وحدة', dk_o: ['افتح OBS واضغط <em>Tools</em> فوق، ثم <em>WebSocket Server Settings</em>', 'حط صح على <em>Enable WebSocket server</em>', 'اضغط <em>OK</em>. وبس، حنا نتصل لحالنا'],
-    dk_o_m: 'تحكم', dk_o_s: 'المشاهد', dk_o_i: n => 'إظهار وإخفاء: ' + n, dk_o_a: 'كتم الصوت', dk_s: { on: 'شغال', off: 'طافي', need: 'اضغط هنا عشان تربطه', shut: 'OBS مقفل', dc: 'دسكورد مقفل أو مو مربوط', soon: 'اقفل دسكورد وافتحه مرة وبيشتغل' },
+    dk_o_m: 'تحكم', dk_o_s: 'المشاهد', dk_o_i: n => 'إظهار وإخفاء: ' + n, dk_o_a: 'كتم الصوت', dk_s: { on: 'شغال', off: 'طافي', need: 'اضغط هنا عشان تربطه', shut: 'OBS مقفل', dshut: 'افتح دسكورد', dnew: 'ما يشتغل مع دسكورد القديم', soon: 'اقفل دسكورد وافتحه مرة وبيشتغل' },
     dk_add: 'اختار', dk_prog: 'برنامج', dk_file: 'ملف', dk_dir: 'مجلد', dk_site: 'موقع', dk_find: 'ابحث عن برنامج', dk_none: 'ما فيه برنامج بهذا الاسم', dk_try: 'جرّب', dk_back: 'رجوع', dk_rm: 'شيل', dk_ok: 'تم',
     dk_site_t: 'وش الموقع اللي يفتحه الزر؟', dk_site_bad: 'اكتب رابط الموقع، مثل youtube.com', dk_gone: 'ما قدرنا نفتحه. اختاره من جديد في صفحة ستريم ديك',
     mfn_h: 'وش يسوي زر الكتم', hold_h: 'ضغطة مطوّلة = كتم كامل لكل شي', mfn_na: 'هذي القناة تنكتم كامل دايم',
@@ -223,12 +223,12 @@ const L = {
     mfn: ['Mute all', 'Mute to stream', 'Mute to chat', 'Mute to headphones', 'Mute to line out', 'Mute to stream 2', 'Mute to both streams'],
     deck_n: 'The six buttons on the mixer open your apps and sites, and control Discord and OBS with one press. A button with something on it does not mute, an empty one mutes as usual. The sliders stay as they are',
     dk_t: ['Apps', 'Discord', 'OBS'], dk_find2: 'Find in OBS', dk_none2: 'Nothing with that name', dk_how: 'How to connect',
-    dk_dc1: 'Connected to Inizio Discord. Just choose', dk_dc0: '<b>Have the Inizio launcher?</b> Let it update and open Discord from it, and everything here works right away.<br><b>Regular Discord?</b> Choose what you want and you will see how to connect it.',
-    dk_sh_t: 'What should it share?', dk_sh_g: 'The game', dk_sh_g1: 'Finds the running game by itself', dk_sh_g2: n => 'Running now: ' + n, dk_scr: n => 'Screen ' + n, dk_scr1: 'Main', dk_sh_a: 'Apps running now', dk_sh_no: 'Choosing a screen or an app works with Inizio Discord. Regular Discord only shares the game',
-    dk_g_t: n => `Connect “${n}” to Discord`, dk_g: ['Open <em>Keybinds</em> in the Discord settings', n => `Press <em>Add a Keybind</em> and choose <em>${n}</em>`, 'Press <em>Record Keybind</em>, then press the same mixer button, and close the settings'], dk_g_o: 'Open it for me', dk_g_s: 'Mixer not at hand? Send it after 3 seconds', dk_g_s2: 'Go to Discord…', dk_g_n: 'Only once. After that it works even inside a game.',
+    dk_dc1: 'Connected to Inizio Discord. Just choose', dk_dc2: 'Discord is connected. Just choose, there is nothing to set up in Discord', dk_dc3: 'Choose what you want and you will see how to connect it', dk_dc0: 'Choose now and open Discord. Everything works right away, there is nothing to connect',
+    dk_sh_t: 'What should it share?', dk_sh_g: 'The game', dk_sh_g1: 'Finds the running game by itself', dk_sh_g2: n => 'Running now: ' + n, dk_scr: n => 'Screen ' + n, dk_scr1: 'Main', dk_sh_a: 'Apps running now', dk_sh_no: 'The old Discord version can\'t be told which screen or app to share. Sharing the game works',
+    dk_g_t: n => `Connect “${n}” to Discord`, dk_g: ['Open <em>Keybinds</em> in the Discord settings', n => `Press <em>Add a Keybind</em> and choose <em>${n}</em>`, 'Press <em>Record Keybind</em>, then press the same mixer button, and close the settings'], dk_g_o: 'Open it for me', dk_g_s: 'Mixer not at hand? Send it after 3 seconds', dk_g_s2: 'Go to Discord…', dk_g_n: 'Discord only does this one with a keybind. You connect it once, and after that it works even inside a game.',
     dk_o_ok: 'Connected to OBS', dk_o_shut: 'Open OBS to see your scenes and sources here', dk_o_none: 'OBS was not found on this PC', dk_o_pass: 'OBS refused the password. Close and open it again', dk_o_wait: 'Connecting to OBS…',
     dk_o_t: 'Connect OBS once', dk_o: ['Open OBS and press <em>Tools</em> at the top, then <em>WebSocket Server Settings</em>', 'Tick <em>Enable WebSocket server</em>', 'Press <em>OK</em>. That is all, we connect by ourselves'],
-    dk_o_m: 'Control', dk_o_s: 'Scenes', dk_o_i: n => 'Show and hide: ' + n, dk_o_a: 'Mute sound', dk_s: { on: 'On', off: 'Off', need: 'Press here to connect it', shut: 'OBS is closed', dc: 'Discord is closed or not connected', soon: 'Close Discord and open it once' },
+    dk_o_m: 'Control', dk_o_s: 'Scenes', dk_o_i: n => 'Show and hide: ' + n, dk_o_a: 'Mute sound', dk_s: { on: 'On', off: 'Off', need: 'Press here to connect it', shut: 'OBS is closed', dshut: 'Open Discord', dnew: 'Not with the old Discord', soon: 'Close Discord and open it once' },
     dk_add: 'Choose', dk_prog: 'App', dk_file: 'File', dk_dir: 'Folder', dk_site: 'Website', dk_find: 'Find an app', dk_none: 'No app with that name', dk_try: 'Try', dk_back: 'Back', dk_rm: 'Remove', dk_ok: 'Done',
     dk_site_t: 'Which site should this button open?', dk_site_bad: 'Type the site, like youtube.com', dk_gone: 'Could not open it. Choose it again on the Stream Deck page',
     mfn_h: 'What the mute button does', hold_h: 'Hold = mute everything', mfn_na: 'This channel always mutes fully',
@@ -2521,8 +2521,8 @@ const dkId = z => z.k + z.v;
 const dkGlyph = z => z.k > 3 ? dwIcon(z.k, z.v) : I[!z.k ? 'plus' : z.k === 3 ? 'globe' : z.k === 2 ? 'folder' : 'play'];
 const dkName = z => z.k > 3 ? dwName(z.k, z.v, z.n, C.lang) : z.n;
 // حالة OBS ودسكورد، والشاشات والبرامج الشغالة
-let OBS = { st: '' }, DC = { up: false }, DKW = null;
-window.DKO = (o, d) => { OBS = o; DC = d; if (popEl && popEl._live) popEl._live(); sync(); };
+let OBS = { st: '' }, DC = { up: false }, DCV = '', DKW = null;
+window.DKO = (o, d, via) => { OBS = o; DC = d; DCV = via || ''; if (popEl && popEl._live) popEl._live(); sync(); };
 window.DKS = o => { DKW = o; if (popEl && popEl._list) popEl._list(); };
 window.DKN = d => { const w = dwSay(d, C.lang); toast(w.text, d.bad); };
 function dkPics() {
@@ -2575,8 +2575,16 @@ function dkGuide(v) {
   mpDlg(t('dk_g_t')(dwOf(C.lang).chat[p]), t('dk_g_n'), [[t('dk_ok'), null, true]], b);
 }
 function dkObsGuide() { mpDlg(t('dk_o_t'), '', [[t('dk_ok'), null, true]], dkSteps(t('dk_o'))); }
+// دسكورد العادي (DCV: new فينكس، old القديم، link نسخ ثانية، فاضي = مقفل) البرنامج يضغط أزراره لحاله، إلا أوامر ما لها زر فيه
+const dkCan = v => {
+  const p = v.split('\n'), key = DCV === 'old' || DCV === 'link';
+  if (['clip', 'hide', 'board'].includes(p[0])) return 'dc';
+  if (!DCV) return 'dshut';
+  if (p[0] === 'share') return !key ? '' : p[1] ? 'dnew' : 'dc';
+  return DCV === 'link' ? 'dc' : '';
+};
 // وش يحتاج الزر عشان يشتغل: فاضي = جاهز
-const dkNeed = z => z.k === 4 ? !DC.up ? 'dc' : (DC.soon || []).includes(z.v) ? 'soon' : '' : z.k === 5 && OBS.st && OBS.st !== 'ok' ? OBS.st : '';
+const dkNeed = z => z.k === 4 ? !DC.up ? dkCan(z.v) : (DC.soon || []).includes(z.v) ? 'soon' : '' : z.k === 5 && OBS.st && OBS.st !== 'ok' ? OBS.st : '';
 let dkTab = 0;
 function dkPop(a, i) {
   if (popEl && popEl._src === a) return closePop();
@@ -2605,7 +2613,7 @@ function dkPop(a, i) {
   const title = n => { const s = el('<div class="ps"></div>'); s.textContent = n; list.appendChild(s); };
   const none = n => list.appendChild(el(`<div class="pe">${esc(n)}</div>`));
   const is = (k, v) => S.deck.keys[i].k === k && S.deck.keys[i].v === v;
-  const pick = (v, n) => { dkSet(i, 4, v, n); if (!DC.up) dkGuide(v); };
+  const pick = (v, n) => { dkSet(i, 4, v, n); if (dkNeed({ k: 4, v }) === 'dc') dkGuide(v); };
   const apps = q => {
     const l = (DKL || []).filter(x => x[0].toLowerCase().includes(q));
     if (!l.length) return none(t(DKL ? 'dk_none' : 'sb_load'));
@@ -2614,10 +2622,11 @@ function dkPop(a, i) {
   const chat = () => Object.keys(w.chat).forEach(k => k === 'share'
     ? line(w.sh, { g: DG.share, more: w.sh_m, sub: true, on: z.k === 4 && z.v.startsWith('share'), f: () => { sub = true; list.scrollTop = 0; DKW = null; post({ t: 'sharelist' }); show(); } })
     : line(w.chat[k], { g: DG[k], more: w.more[k], on: is(4, k), f: () => pick(k, w.chat[k]) }));
+  const old = () => !DC.up && (DCV === 'old' || DCV === 'link');
   const share = () => {
     line(t('dk_sh_g'), { g: DG.game, more: DKW && DKW.game ? t('dk_sh_g2')(DKW.game) : t('dk_sh_g1'), on: is(4, 'share'), f: () => pick('share', w.chat.share) });
     if (!DKW) return none(t('sb_load'));
-    const no = !DC.up;
+    const no = old();
     DKW.screens.forEach(s => { const v = 'share\nscreen\n' + s.n; line(t('dk_scr')(s.n), { g: DG.share, more: `${s.w} × ${s.h}${s.main ? ' · ' + t('dk_scr1') : ''}`, no, on: is(4, v), f: () => pick(v, w.scr(s.n)) }); });
     if (DKW.apps.length) title(t('dk_sh_a'));
     const ask = DKW.apps.filter(x => !(('2' + x.v) in DKP) && !dkAsk['2' + x.v]);
@@ -2638,15 +2647,15 @@ function dkPop(a, i) {
   const hint = () => {
     head.style.display = tab ? '' : 'none';
     if (!tab) return;
-    const ok = tab === 1 ? DC.up : OBS.st === 'ok';
+    const ok = tab === 1 ? DC.up || !!DCV : OBS.st === 'ok';
     head.classList.toggle('ok', ok);
     head.innerHTML = '<i></i><div></div>';
     const d = $('div', head);
     if (tab === 1 && sub) {
-      d.innerHTML = `<b>${esc(t('dk_sh_t'))}</b>${DC.up ? '' : '<br>' + esc(t('dk_sh_no'))}`;
+      d.innerHTML = `<b>${esc(t('dk_sh_t'))}</b>${old() ? '<br>' + esc(t('dk_sh_no')) : ''}`;
       const b = el(`<button class="btn sm">${esc(t('dk_back'))}</button>`); b.onclick = () => { sub = false; show(); }; head.appendChild(b); return;
     }
-    if (tab === 1) d.innerHTML = t(DC.up ? 'dk_dc1' : 'dk_dc0');
+    if (tab === 1) d.textContent = t(DC.up ? 'dk_dc1' : DCV === 'link' ? 'dk_dc3' : DCV ? 'dk_dc2' : 'dk_dc0');
     else if (OBS.st === 'off') { d.innerHTML = `<b>${esc(t('dk_o_t'))}</b>`; d.appendChild(dkSteps(t('dk_o'))); }
     else d.textContent = t('dk_o_' + (OBS.st || 'wait'));
   };
@@ -2667,7 +2676,7 @@ function dkPop(a, i) {
   p.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') closePop(); if (e.key === 'Enter' && e.target === inp) { const b = $('.pi', list); if (b) b.click(); } };
   let was = '';
   // حالة جديدة: نرسم بس لو تغير شي نعرضه، عشان القائمة ما ترجف
-  p._live = () => { const n = JSON.stringify([DC.up, OBS.st, (OBS.scenes || []).map(s => [s.n, s.items.map(x => x.n)]), (OBS.inputs || []).map(x => x[0])]); if (n !== was) { was = n; hint(); draw(); } };
+  p._live = () => { const n = JSON.stringify([DC.up, DCV, OBS.st, (OBS.scenes || []).map(s => [s.n, s.items.map(x => x.n)]), (OBS.inputs || []).map(x => x[0])]); if (n !== was) { was = n; hint(); draw(); } };
   p._list = draw; p._pics = o => { for (const k in o) if (imgs[k] && o[k]) imgs[k].src = o[k]; };
   $('#pop').appendChild(p); popEl = p; p._src = a;
   show();
@@ -2884,7 +2893,7 @@ function mock(m) {
   else if (m.t === 'mute') { if (m.k === 'hold') { Object.assign(S.faders[m.f], { muted: true, all: true }); ST(S); } }
   else if (m.t === 'deckapps') { setTimeout(() => DKA(['Calculator', 'Discord', 'Google Chrome', 'Notepad', 'OBS Studio', 'Steam', 'برنامج عربي'].map(n => [n, n])), 60); }
   else if (m.t === 'sharelist') { setTimeout(() => DKS({ screens: [{ n: 1, w: 2560, h: 1440, main: true }, { n: 2, w: 1920, h: 1080 }], apps: [['Google Chrome', 'YouTube'], ['Notepad', 'notes.txt'], ['Rust', 'Rust']].map(([n, x]) => ({ v: 'C:\\' + n + '.exe', n, t: x })), game: 'Rust' }), 60); }
-  else if (m.t === 'decklive') { const q = new URLSearchParams(location.hash.slice(1)), ok = q.get('obs') === 'ok'; DKO({ st: q.get('obs') || 'shut', cur: 'Game', scenes: ok ? [['Game', ['Game Capture', 'Camera', 'Alerts']], ['Just Chatting', ['Camera', 'Chat box']], ['نهاية البث', ['صورة']]].map(([n, l]) => ({ n, items: l.map((x, id) => ({ id, n: x, on: true, g: '' })) })) : [], inputs: ok ? [['Desktop Audio', false], ['Mic/Aux', true]] : [] }, { up: q.get('dc') === '1' }); }
+  else if (m.t === 'decklive') { const q = new URLSearchParams(location.hash.slice(1)), ok = q.get('obs') === 'ok'; DKO({ st: q.get('obs') || 'shut', cur: 'Game', scenes: ok ? [['Game', ['Game Capture', 'Camera', 'Alerts']], ['Just Chatting', ['Camera', 'Chat box']], ['نهاية البث', ['صورة']]].map(([n, l]) => ({ n, items: l.map((x, id) => ({ id, n: x, on: true, g: '' })) })) : [], inputs: ok ? [['Desktop Audio', false], ['Mic/Aux', true]] : [] }, { up: q.get('dc') === '1' }, q.get('via')); }
   else if (m.t === 'deckkey') { S.deck.keys[m.i] = { k: m.k, v: m.v, n: m.n }; S.deck_lit = S.deck.keys.map(z => z.k > 3 ? 1 : null); ST(S); }
   else if (m.t === 'deckpick') { S.deck.keys[m.i] = { k: 2, v: 'C:\\x', n: m.dir ? 'My folder' : 'My file' }; ST(S); }
 }
